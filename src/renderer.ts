@@ -1,15 +1,11 @@
 import {lens} from './lens'
 import {lightField} from './irradiance'
 import * as T from 'three'
-import {Kit} from './kit'
-import {train, track, advance} from './train'
-import {sizzler,turn} from './sizzler'
-import {midway} from './midway'
-import {fair,winter} from './motion'
-import {lapland} from './lapland'
-import {Lightmap} from './lightmap'
+import {makeWorld} from './world'
+import {sampleTransport,transportUniforms,type Transport} from './transport'
+import {advance} from './train'
+import {turn} from './sizzler'
 import {flurries} from './flurries'
-import {christmasTrain,makeSupports} from './train'
 import * as shader from './shaders'
 
 const quad=(frag:string, uniforms:Record<string,T.IUniform>) => new T.ShaderMaterial({
@@ -37,6 +33,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const beamShadow=new T.WebGLRenderTarget(768,768)
   beamShadow.depthTexture=new T.DepthTexture(768,768)
   const u={
+    ...transportUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
     cycle:{value:0},winter:{value:false},
     baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
@@ -56,23 +53,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }
   const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.paint})
   function build(snow:boolean){
-    const course=snow?winter:fair
-    const map=new Lightmap(),kit=new Kit(),models=new T.Scene()
-    kit.zone=2
-    if(snow)christmasTrain(kit)
-    else train(kit)
-    kit.zone=1
-    track(kit,course)
-    for(const {top,shared} of makeSupports(course))if(!shared)map.occlude(top.x,top.z,.55,.52)
-    if(snow)lapland(kit,map)
-    else {
-      sizzler(kit)
-      kit.zone=0
-      midway(kit)
-      map.occlude(8,-9,12.2,.9)
-    }
+    const {course,kit,map}=makeWorld(snow)
+    const models=new T.Scene()
     kit.finish(models,surface)
-    return {kit,models,course,field:lightField(kit,u),baked:map.texture()}
+    return {kit,models,course,field:lightField(kit,u),baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds=[build(false),build(true)]
   const weather=flurries(u)
@@ -116,11 +100,12 @@ export function createRenderer(canvas:HTMLCanvasElement){
     })
   }
   resize()
-  function render(time:number,snow=false){
-    const {kit,models,course,field,baked}=worlds[Number(snow)]
+  function render(time:number,snow:boolean,mode:number,transport?:Transport){
+    const {kit,models,course,field,baked,direct}=worlds[Number(snow)]
     const {position,point,duration}=course
     u.joints.value=kit.joints
-    u.baked.value=baked
+    u.mode.value=transport?mode:0
+    u.baked.value=u.mode.value!==0&&direct?direct:baked
     u.fluxMap.value=field.volume.textures[0]
     u.directionMap.value=field.volume.textures[1]
     u.winter.value=snow
@@ -137,6 +122,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
         puff.set(p.x-age*.47,p.y+age*2.45,p.z+.24*Math.sin(5*age),age)
       })
     }
+    if(transport)sampleTransport(u,transport,course,x)
     u.travel.value=x
     u.trainPos.value.copy(point(x))
     u.power.value=snow?0:turn(kit,x)

@@ -1,6 +1,6 @@
-import {Kit, matrix, origin, type V, aqua, gold, cream, pink, plum, navy, lemon} from './kit'
-import {tau, drive, rideX, rideZ} from './motion'
-import {figure} from './midway'
+import {Kit, matrix, origin, type V, aqua, gold, cream, pink, plum, navy, lemon} from './kit.ts'
+import {tau, drive, rideX, rideZ} from './motion.ts'
+import {figure} from './midway.ts'
 
 const colors=[0xff388b,0x24dfe5,0xff9615]
 const radius=6.12
@@ -81,10 +81,13 @@ export function sizzler(k:Kit){
 }
 export function turn(k:Kit,s:number){
   const {angle,rotor,power}=drive(s)
+  poseRide(k,angle,rotor)
+  return power
+}
+export function poseRide(k:Kit,angle:number,rotor=-3*angle){
   k.joints[1].copy(matrix([rideX,0,rideZ],[0,angle+.3,0]))
   for(let i=0;i<3;i++){
     const a=angle+.3+i*tau/3
     k.joints[i+2].copy(matrix([rideX+radius*Math.cos(a),0,rideZ-radius*Math.sin(a)],[0,rotor+i*tau/3,0]))
   }
-  return power
 }

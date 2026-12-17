@@ -1,3 +1,4 @@
+import {loadTransport,type Transport} from './transport'
 import './style.css'
 import {fair,winter} from './motion'
 import {createRenderer} from './renderer'
@@ -8,6 +9,42 @@ const slider=find<HTMLInputElement>('seek')
 const toggle=find('toggle')
 const speeds=document.querySelectorAll<HTMLButtonElement>('[data-speed]')
 const worlds=document.querySelectorAll<HTMLButtonElement>('[data-world]')
+const lighting=find<HTMLSelectElement>('lighting')
+const cache=new Map<boolean,Promise<Transport>>()
+let transport:Transport|undefined
+let notice:number|undefined
+let preference=lighting.value
+function changeMode(mode:number){
+  lighting.value=preference=String(mode)
+  dirty=true
+}
+lighting.onchange=()=>changeMode(Number(lighting.value))
+async function prepare(world:boolean){
+  if(notice!==undefined){clearTimeout(notice);notice=undefined;status.hidden=true}
+  transport=undefined
+  lighting.disabled=true
+  lighting.parentElement!.classList.add('loading')
+  if(!cache.has(world))cache.set(world,loadTransport(world))
+  try{
+    const data=await cache.get(world)
+    if(world===snow){transport=data;lighting.value=preference;dirty=true}
+  }catch(error){
+    cache.delete(world)
+    if(world===snow){
+      lighting.value='0'
+      dirty=true
+      status.textContent='Lighting data unavailable. Showing original lighting.'
+      status.hidden=false
+      notice=window.setTimeout(()=>{status.hidden=true;notice=undefined},5000)
+    }
+    console.error(error)
+  }finally{
+    if(world===snow){
+      lighting.disabled=!transport
+      lighting.parentElement!.classList.remove('loading')
+    }
+  }
+}
 let snow=false, duration=fair.duration
 function selectWorld(){
   snow=location.hash==='#lapland'
@@ -18,6 +55,7 @@ function selectWorld(){
   document.title='Keep it going! · '+name
   document.querySelector('canvas')!.setAttribute('aria-label',snow?'A Christmas train in a snowy village':'A toy rollercoaster powers the Sizzler at a night fairground')
   time=0;last=0;dirty=true
+  void prepare(snow)
 }
 let time=0, speed=1, paused=false, seeking=false, last=0, dirty=true
 worlds.forEach(b=>b.onclick=()=>{location.hash=b.dataset.world!})
@@ -51,7 +89,7 @@ if(!document.fullscreenEnabled)find('full').style.display='none'
 document.onfullscreenchange=()=>find('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 window.onkeydown=e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
-  if(e.code==='Space'){e.preventDefault();setPause(!paused)}
+  if(e.code==='Space'&&e.target!==lighting){e.preventDefault();setPause(!paused)}
   if(e.code==='KeyR')replay()
   if(e.code==='KeyF')full()
 }
@@ -60,7 +98,9 @@ try{
   const scene=createRenderer(document.querySelector('canvas')!)
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
-    const option=e.code==='KeyG'?scene.lighting:e.code==='KeyD'?scene.defocus:null
+    if(e.code==='KeyG'&&transport)changeMode(lighting.value==='2'?1:2)
+    if(e.code==='KeyB'&&transport)changeMode(lighting.value==='0'?2:0)
+    const option=e.code==='KeyD'?scene.defocus:null
     if(option){
       option.value=!option.value
       dirty=true
@@ -74,10 +114,10 @@ try{
     }
     last=now
     if(dirty){
-      scene.render(time,snow)
+      scene.render(time,snow,Number(lighting.value),transport)
       if(!seeking)slider.value=String(1000*time/duration)
       slider.style.setProperty('--at',time*100/duration+'%')
-      status.hidden=true
+      if(notice===undefined)status.hidden=true
       dirty=false
     }
     requestAnimationFrame(tick)

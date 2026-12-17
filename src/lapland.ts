@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {Kit,origin,type V,navy,cream,gold} from './kit'
-import {tau} from './motion'
-import type {Lightmap} from './lightmap'
+import {Kit,origin,type V,navy,cream,gold} from './kit.ts'
+import {tau} from './motion.ts'
+import type {Lightmap} from './lightmap.ts'
 
 const snow=0xe5edff,wood=0x704037,red=0xc63441, fir=0x177069, honey=0xffb64f
 const gable=new T.CylinderGeometry(1,1,1,3).rotateX(-Math.PI/2)
@@ -145,6 +145,7 @@ export function lapland(k:Kit,map:Lightmap){
   snowman(k,map,-4.4,-1.55)
   snowman(k,map,12,4.59)
   snowman(k,map,-21,-15.6)
+  k.zone=5 // Shallow snowdrifts share the lightmap of the ground.
   for(let i=0;i<38;i++){
     const x=30*Math.sin(i*912.13), z=-8+21*Math.cos(i*5.41)
     if(Math.hypot(x+7,z+5)>10)k.part('bead',snow,[x,-.19,z],[1.72,.388,1.06])

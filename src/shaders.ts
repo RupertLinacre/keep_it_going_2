@@ -1,3 +1,4 @@
+import {transportShader} from './transport'
 import {driveLight,sampleField} from './irradiance'
 export const vertex = /* glsl */`
 attribute vec3 paint;
@@ -17,8 +18,12 @@ void main(){
   lightCoord=(lightVP*p).xyz*.5+.5;
   gl_Position=projectionMatrix*viewMatrix*p;
 }`
-export const shading = driveLight+sampleField+/* glsl */`
+const noise=/* glsl */`
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+`
+export const shading = driveLight+sampleField+noise+/* glsl */`
 uniform bool lighting,winter;
+${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
 uniform sampler2D baked;
@@ -115,6 +120,30 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   }
   return c;
 }
+vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 traced){
+    vec2 a=world.xz;
+    vec3 received=traced.rgb*traced.rgb;
+    // Small wind ripples, grain and occasional sharp glints in the snow.
+    vec2 slope=.047*vec2(sin(2.3*a.x+a.y*.3)+.56*sin(a.y*3.7),cos(1.6*a.y+.54*a.x));
+    float flake=hash(floor(a*39.));
+    vec3 n=normalize(normal+vec3(slope.x+.034*(flake-.5),0.,slope.y));
+    vec3 moon=vec3(.038,.066,.153)+sun*vec3(.065,.106,.218);
+    vec3 spill=illuminate(world,n,v,vec3(.53,.401,.279));
+    if(mode==0){
+      if(lighting)spill+=lightmap.rgb*vec3(2.24,1.89,1.38);
+    }else{
+      moon*=vec3(.61,.64,.76);
+      spill=spill*.83+lightmap.rgb*vec3(1.93,1.51,1.07)+received*vec3(1.57,1.28,1.);
+    }
+    float grain=1.+.057*(flake-.5)+.38*slope.y;
+    vec3 col=grain*(moon+spill)*mix(.28,1.,lightmap.a);
+    col+=smoothstep(.991,1.,flake)*(.075+spill*.154)*sun;
+    if(mode!=0){
+      col*=mix(.3,1.,traced.a);
+      col+=indirect(world,vec3(0,1,0),vec3(.83,.85,.94),true);
+    }
+    return col;
+}
 vec3 fogged(vec3 rgb,vec3 p){
   float haze=1.-smoothstep(-55.,-23.,p.z);
   return mix(rgb,winter?vec3(.054,.099,.214):vec3(.048,.021,.074),haze*.92);
@@ -127,6 +156,12 @@ void main(){
   vec3 n=normalize(N), v=normalize(cameraPosition-world);
   float fres=pow(1.-max(dot(n,v),0.),3.);
   float light=visibility(lightCoord+n*.00076);
+  if(mode!=0 && emission.z==5.){
+    vec2 uv=(world.xz+vec2(40.,36.))/vec2(80.,56.);
+    vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
+    gl_FragColor=vec4(fogged(surface,world),1.);
+    return;
+  }
   vec3 sky=mix(vec3(.067,.033,.155),vec3(.264,.32,.608),.5+.5*n.y);
   vec3 base=albedo*(sky+vec3(.98,.82,.69)*light*max(0.,dot(n,key)));
   vec3 r=reflect(-v,n);
@@ -142,7 +177,16 @@ void main(){
     vec3 cool=vec3(.052,.097,.209)*(.66+.34*n.y);
     cool+=vec3(.087,.129,.223)*light*max(0.,dot(n,key));
     col=albedo*(cool+vec3(.053,.08,.14)*max(0.,-n.y))+.24*spec+vec3(.029,.065,.12)*fres;
-    if(lighting)col+=1.4*bounce*albedo*exp(-world.y*.57);
+    if(lighting&&mode==0)col+=1.4*bounce*albedo*exp(-world.y*.57);
+  }
+  if(mode!=0){
+    // The baseline carries a uniform tint into every shadow. Let geometry
+    // control the sky contribution and reserve that range for traced light.
+    float access=texture2D(skyAccess,(world.xz+vec2(40.,36.))/vec2(80.,56.)).a;
+    // Upward-facing snowdrifts must not inherit their own ground shadows.
+    access=mix(access,1.,smoothstep(.38,.91,n.y));
+    col*=mix(.56,.91,light)*mix(.52,1.,mix(access,1.,smoothstep(0.,3.,world.y)));
+    col+=indirect(world,n,albedo,false);
   }
   col+=.74*illuminate(world,n,v,albedo);
 
@@ -161,9 +205,6 @@ export const fullscreen=/* glsl */`
 varying vec2 st;
 void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
 
-const noise=/* glsl */`
-float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
-`
 export const sky = noise+/* glsl */`
 varying vec2 st;
 uniform float travel, power, aspect, fov, tilt;
@@ -204,7 +245,7 @@ void main(){
   world=p.xyz; lightCoord=(lightVP*p).xyz*.5+.5;
   gl_Position=projectionMatrix*viewMatrix*p;
 }`
-export const floorF=shading+noise+/* glsl */`
+export const floorF=shading+/* glsl */`
 uniform vec2 size;
 uniform sampler2D mirror;
 varying vec3 world,lightCoord;
@@ -215,17 +256,11 @@ void main(){
   vec4 lightmap=texture2D(baked,(a+vec2(40.,36.))/vec2(80.,56.));
   float sun=visibility(lightCoord);
   vec3 col;
+  vec2 lightUV=(a+vec2(40.,36.))/vec2(80.,56.);
+  vec4 traced=texture2D(skyAccess,lightUV);
+  vec3 received=traced.rgb*traced.rgb;
   if(winter){
-    // Small wind ripples, grain and occasional sharp glints in the snow.
-    vec2 slope=.047*vec2(sin(2.3*a.x+a.y*.3)+.56*sin(a.y*3.7),cos(1.6*a.y+.54*a.x));
-    float flake=hash(floor(a*39.));
-    vec3 n=normalize(vec3(slope.x+.034*(flake-.5),1.,slope.y));
-    vec3 moon=vec3(.038,.066,.153)+sun*vec3(.065,.106,.218);
-    vec3 spill=illuminate(world,n,v,vec3(.53,.401,.279));
-    if(lighting)spill+=lightmap.rgb*vec3(2.24,1.89,1.38);
-    float grain=1.+.057*(flake-.5)+.38*slope.y;
-    col=grain*(moon+spill)*mix(.28,1.,lightmap.a);
-    col+=smoothstep(.991,1.,flake)*(.075+spill*.154)*sun;
+    col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
   }else{
     float ripple=hash(floor(a*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);
@@ -236,8 +271,13 @@ void main(){
     }
     vec3 base=vec3(.061,.029,.102);
     col=base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
+    if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
     col*=mix(.34,1.,lightmap.a);
+    if(mode!=0){
+      col*=mix(.3,1.,traced.a);
+      col+=indirect(world,vec3(0,1,0),vec3(.31,.16,.39),true);
+    }
   }
   gl_FragColor=vec4(fogged(col,world),1.);
 }`

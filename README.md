@@ -18,10 +18,42 @@ remote assets are needed.
   Links ending in `#fairground` and `#lapland` open those scenes directly.
 - **Space** pauses or resumes, **R** replays and **F** toggles full screen.
   Use the timeline to scrub and the speed buttons for 0.5×, 1× or 2× playback.
-- Pause and press **G** to see how much light the lamps, windows and ride
-  throw onto their surroundings. The bulbs, bloom, moonlight and fairground
-  reflections stay visible for comparison. **D** toggles the depth of field.
-  Both settings start enabled.
+- Pause and press **G** to isolate the effect of bounced light. It switches
+  between **Global illumination** (the default) and **Direct light**, keeping
+  the camera, exposure, direct lights and sky visibility fixed. Watch the
+  chalet walls, the undersides of the cars and the Sizzler platform.
+- Press **B** to compare global illumination with the **Original** lighting
+  from the `before-global-illumination` tag. **D** toggles depth of field.
+  The top-right menu also selects any of the three lighting modes.
+
+## Global illumination
+
+The browser combines dynamic HDR lighting with precomputed diffuse reflections.
+The two compressed files in `src/gi/` ship with the project. Vite gives them
+content-based filenames. Each loop loads its own file on first use, about
+1.88 MB for Christmas or 3.29 MB for the fairground. The browser uses the
+original lighting during loading or if the asset is unavailable.
+
+To update the lighting after changing geometry, emitters, materials or motion,
+run `npm run bake` before building. This optional step requires a C++17 compiler
+(`c++` or the executable named by `CXX`) and uses six worker threads. Commit the
+updated binaries alongside the source changes. Normal builds use Node alone.
+
+1. `bake/export.mjs` builds the same models as the renderer using `src/world.ts`
+   and exports triangles, linear colours, emissive surfaces and joint transforms.
+2. `bake/transport.cpp` builds a bounding volume hierarchy and traces 10.5 million
+   paths per static scene. It samples emitting triangles by area and intensity,
+   follows up to four diffuse bounces and records the colour and vertical
+   direction of reflected light in a 3D grid. Separate ground maps capture
+   direct light, reflected light and sky visibility at eight samples per world unit.
+3. The tracer also solves 240 train positions per loop and 96 Sizzler angles
+   at 30,000 paths each. `bake/pack.mjs` quantises and compresses the data.
+   `src/transport.ts` samples the adjacent 3D grids and blends the decoded
+   light according to track distance and ride rotation, including when scrubbing.
+4. The train and ride are solved separately against fixed scenery. They cannot
+   block each other's baked light. Filtering can soften small details and leak
+   light across thin surfaces. Direct light, soft headlamp shadows, moving
+   spotlights and reflections still update in real time.
 
 ## How it works
 
@@ -46,18 +78,18 @@ remote assets are needed.
   contact shading, shafts and selective focus before bloom and tone mapping.
   The main buffer is capped at 3.2 million pixels.
 - `npm test` checks track closure, carriage alignment, support clearance,
-  the speed profile and Sizzler motion. These are graphics showcases with
+  the speed profile, Sizzler motion, lighting assets and loop transitions. These are graphics showcases with
   playback controls. There are no maths questions or multiplayer sessions.
 
 ## Performance sample
 
 Chrome on Apple M4 using Metal, 1,440 × 900 viewport, 1,944 × 1,215 render
-buffer. Each production run sampled 22 seconds of animation callbacks after
+buffer. With global illumination enabled, each production run sampled 22 seconds of animation callbacks after
 warm-up at normal speed, covering a complete loop.
 
 | Loop | Mean fps | 95th percentile | 99th percentile | Intervals above 25 ms |
 | --- | ---: | ---: | ---: | ---: |
-| Midnight Midway | 60.0 | 17.6 ms | 18.6 ms | 0 / 1,320 |
-| Twilight Lapland | 60.0 | 17.6 ms | 17.7 ms | 0 / 1,320 |
+| Midnight Midway | 60.0 | 16.8 ms | 17.4 ms | 0 / 1,320 |
+| Twilight Lapland | 60.0 | 16.8 ms | 17.4 ms | 0 / 1,321 |
 
 These results apply to this machine and exclude page load and initial shader compilation.

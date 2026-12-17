@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {Kit, type V, origin, aqua, blue, cream, gold, lemon, mint, navy, pink, plum, rose} from './kit'
-import {tau} from './motion'
+import {Kit, type V, origin, aqua, blue, cream, gold, lemon, mint, navy, pink, plum, rose} from './kit.ts'
+import {tau} from './motion.ts'
 
 const red=0xe93a58, amber=0xff9f35, wood=0xbd6e46, iron=0x4b4064
 const stripe=new T.CylinderGeometry(0,1,1,1,1,true,0,tau/12).translate(0,-.5,0)

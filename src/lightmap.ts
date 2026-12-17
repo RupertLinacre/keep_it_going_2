@@ -11,8 +11,13 @@ export class Lightmap {
   constructor(){
     for(let i=3;i<this.data.length;i+=4)this.data[i]=255
   }
-  texture(){
-    const tex=new T.DataTexture(this.data,W,H)
+  private direct=new Uint8Array(W*H*3)
+  texture(directOnly=false){
+    const data=this.data.slice()
+    if(directOnly){
+      for(let i=0;i<W*H;i++)for(let j=0;j<3;j++)data[i*4+j]=this.direct[i*3+j]
+    }
+    const tex=new T.DataTexture(data,W,H)
     tex.minFilter=tex.magFilter=T.LinearFilter
     tex.needsUpdate=true
     return tex
@@ -44,6 +49,10 @@ export class Lightmap {
       const sash=fade((u-.024+pen)/(2*pen))*fade((Math.abs(v)-.041+pen)/(2*pen))
       const direct=border*(.18+.82*sash)*1.7/(1+.31*d*d)
       const bounce=.32*Math.exp(-.33*l*l-.21*d*d)
+      const k=i/4*3
+      for(const [j,gain] of [118,48,10].entries()){
+        this.direct[k+j]=Math.min(255,this.direct[k+j]+direct*gain)
+      }
       const e=direct+bounce
       this.data[i]=Math.min(255,this.data[i]+e*118)
       this.data[i+1]=Math.min(255,this.data[i+1]+e*48)
