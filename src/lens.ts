@@ -1,0 +1,88 @@
+// Depth in camera space is linearised before computing blur or fog. Keep
+// the strip containing the train sharp even when it climbs above the horizon.
+export const lens = /* glsl */`
+in vec2 st;
+layout(location=0) out vec4 blurred;
+layout(location=1) out vec4 scatter;
+uniform sampler2D src,depthMap;
+uniform float aspect,fov;
+uniform bool defocus,lighting;
+uniform mat4 viewToWorld;
+uniform vec3 trainPos;
+uniform vec3 spotPos[3],spotDir[3];
+uniform vec3 spotColor[3];
+float depth(vec2 p){
+  float z=texture2D(depthMap,p).r;
+  return 2300./(230.-z*220.);
+}
+vec3 rayAt(vec2 p){
+  return mat3(viewToWorld)*vec3((p-.5)*vec2(aspect,1.)*fov,-1.);
+}
+float coc(float d,vec2 p){
+  float trainDepth=dot(trainPos-viewToWorld[3].xyz,-viewToWorld[2].xyz);
+  float depthBlur=smoothstep(9.,34.,abs(d-97.));
+  float tilt=smoothstep(.268,.536,abs(p.y-.515));
+  return (.47*depthBlur+.59*tilt)*smoothstep(1.,7.,abs(d-trainDepth));
+}
+vec3 shafts(vec3 ray,float d){
+  vec3 eye=viewToWorld[3].xyz;
+  vec3 total=vec3(0.);
+  // Integrate a soft Gaussian cone along each viewing ray. Evaluate its
+  // width at the point of closest approach, then clip against scene depth.
+  for(int i=0;i<3;i++){
+    vec3 axis=spotDir[i],o=eye-spotPos[i];
+    float a=dot(ray,axis), b=dot(o,axis);
+    vec3 q=ray-axis*a, r=o-axis*b;
+    float u=-dot(q,r)/max(dot(q,q),.001);
+    float t=b+a*u;
+    float width=i==0?.135+.165*max(t,0.):.12+.089*max(t,0.);
+    vec3 delta=r+u*q;
+    float gauss=exp(-dot(delta,delta)/(width*width));
+    float end=i==0?9.:18.;
+    float fade=smoothstep(-.32,.45,t)*(1.-smoothstep(.2*end,end,t));
+    fade*=smoothstep(-width,width,d-u);
+    total+=spotColor[i]*gauss*fade/(1.+.22*max(t,0.));
+  }
+  return total;
+}
+// Approximate contact occlusion using neighbouring visible surfaces. Depth
+// differences larger than the toy-scale search radius do not cast a shadow.
+float contact(float d){
+  vec3 center=rayAt(st)*d;
+  vec3 normal=normalize(cross(dFdx(center),dFdy(center)));
+  vec2 disk=vec2(.71,.71);
+  float occlusion=0.;
+  for(int i=0;i<12;i++){
+    disk=mat2(-.73737,-.67549,.67549,-.73737)*disk;
+    float t=(float(i)+1.)/12.;
+    vec2 uv=st+vec2(1./aspect,1.)*disk*(.049+.77*t*t)/(d*fov);
+    vec3 delta=rayAt(uv)*depth(uv)-center;
+    float len=length(delta);
+    occlusion+=max(0.,dot(normal,delta)/(len+.0001)-.12)*(1.-smoothstep(.08,1.1,len));
+  }
+  return max(.39,1.-occlusion*.165);
+}
+void main(){
+  float d=depth(st), blur=defocus?coc(d,st):0.;
+  vec2 stepSize=vec2(1./aspect,1.)*.0095*blur;
+  vec3 color=texture2D(src,st).rgb;
+  if(blur>.045){
+    vec3 sum=color;
+    float weights=1.;
+    vec2 disk=vec2(1.,0.);
+    for(int i=0;i<20;i++){
+      disk=mat2(-.73737,-.67549,.67549,-.73737)*disk;
+      vec2 p=st+disk*stepSize*sqrt((float(i)+.5)*.05);
+      float other=depth(p);
+      // Reject nearer occluders when blurring the distant fairground.
+      float w=smoothstep(-3.,-.4,other-d);
+      vec3 rgb=textureLod(src,p,clamp(blur*2.25,0.,2.)).rgb;
+      w*=1.+min(1.8,max(rgb.r,max(rgb.g,rgb.b)));
+      sum+=w*rgb;
+      weights+=w;
+    }
+    color=sum/weights;
+  }
+  blurred=vec4(color,smoothstep(.025,.235,blur));
+  scatter=vec4(lighting?shafts(rayAt(st),d):vec3(0.),contact(d));
+}`

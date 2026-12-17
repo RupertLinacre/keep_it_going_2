@@ -1,0 +1,268 @@
+import {driveLight,sampleField} from './irradiance'
+export const vertex = /* glsl */`
+attribute vec3 paint;
+attribute vec4 info;
+uniform mat4 joints[24];
+uniform mat4 lightVP;
+varying vec3 world, N, albedo, lightCoord;
+varying vec3 emission;
+void main(){
+  mat4 m=joints[int(info.x)]*instanceMatrix;
+  vec4 p=m*vec4(position,1.);
+  world=p.xyz;
+  mat3 b=mat3(m);
+  N=normalize(b*(normal/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
+  albedo=paint;
+  emission=info.yzw;
+  lightCoord=(lightVP*p).xyz*.5+.5;
+  gl_Position=projectionMatrix*viewMatrix*p;
+}`
+export const shading = driveLight+sampleField+/* glsl */`
+uniform bool lighting,winter;
+uniform highp sampler2D beamShadow;
+uniform mat4 beamVP;
+uniform sampler2D baked;
+uniform vec3 lamps[4],coach[4];
+uniform float cycle;
+vec3 windowLight(vec3 p,vec3 n){
+  vec3 color=vec3(0.);
+  for(int i=0;i<4;i++){
+    vec3 d=coach[i]-p;
+    float r2=dot(d,d);
+    float angle=max(0.,dot(n,d)*inversesqrt(.01+r2));
+    float fall=1.-smoothstep(5.,37.,r2);
+    color+=vec3(1.,.36,.064)*angle*fall/(r2+1.);
+  }
+  return color;
+}
+
+uniform vec3 spotDir[3],spotPos[3],spotColor[3];
+uniform highp sampler2D shadowTex;
+const vec3 key=vec3(.473,.675,.568);
+float visibility(vec3 coords){
+  if(any(greaterThan(abs(coords-.5),vec3(.499))))return 1.;
+  float lit=0.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    float z=texture2D(shadowTex,coords.xy+vec2(float(i),float(j))*.00049).x;
+    lit+=smoothstep(-.0006,.0006,z-coords.z+.001);
+  }
+  return lit/9.;
+}
+vec3 localLight(vec3 p,vec3 n,vec3 v,vec3 pos,vec3 tint,vec3 base,float gain){
+  vec3 delta=pos-p;
+  float a=dot(delta,delta);
+  vec3 l=delta*inversesqrt(a+.0001);
+  float diffuse=max(dot(l,n),0.);
+  float spec=pow(max(0.,dot(n,normalize(l+v))),34.);
+  return gain*tint*(base*(.12+diffuse)+.57*spec)/(a+2.);
+}
+float lampVisibility(vec3 p){
+  vec4 clip=beamVP*vec4(p,1.);
+  vec3 q=clip.xyz/clip.w*.5+.5;
+  if(clip.w<=0.||any(greaterThan(abs(q-.5),vec3(.498))))return 0.;
+  // Treat the headlight as a finite emitter. Estimate blocker distance
+  // first so sleepers cast progressively softer shadows on distant banks.
+  float z=texture2D(beamShadow,q.xy).r;
+  float blocker=1.26/(12.-11.895*z);
+  float radius=.008+.031*clamp((clip.w-blocker)/clip.w,0.,1.);
+  float hit=0.;
+  vec2 disk=vec2(.76,.65);
+  for(int i=0;i<16;i++){
+    disk=mat2(-.73737,-.67549,.67549,-.73737)*disk;
+    float sampleZ=texture2D(beamShadow,q.xy+disk*radius*sqrt((float(i)+.5)/16.)).r;
+    hit+=smoothstep(-.0004,.0004,sampleZ-q.z+.00055);
+  }
+  return .15+.85*hit/16.;
+}
+// Coloured strips underneath the Sizzler cars sweep across the dark
+// platform. Integrate a short sector behind each rotor to soften the motion.
+vec3 trail(vec3 p,vec3 hub,float offset,vec3 color){
+  vec2 q=p.xz-hub.xz;
+  float r=length(q);
+  vec2 rel=hub.xz-vec2(8.,-9.);
+  float a=atan(q.y,q.x)+offset+3.*(atan(rel.y,rel.x)+.3);
+  float u=fract(-a*.63661977);
+  float streak=smoothstep(.0,.081,u)*(1.-smoothstep(.1,.79,u));
+  return color*streak*exp(-6.*(r-2.85)*(r-2.85));
+}
+vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
+  if(!lighting)return vec3(0.);
+  vec3 c=field(p,n,v,base)*(winter?.59:1.55)+.83*power*(
+    localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
+    localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
+    localLight(p,n,v,lamps[2],vec3(1.,.48,.016),base,32.));
+  if(power>.01 && p.y<.4 && length(p.xz-vec2(8.,-9.))<10.55)
+    c+=power*.37*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
+  if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
+  c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
+
+  for(int i=0;i<3;i++){
+    vec3 path=p-spotPos[i];
+    float a=dot(path,spotDir[i]);
+    vec3 delta=path-a*spotDir[i];
+    float radius=i==0?.18+.346*a:.25+.191*a;
+    float falloff=1.-smoothstep(0.,radius*radius,dot(delta,delta));
+    float gain=falloff*smoothstep(0.,.32,a)*(1.-smoothstep(1.,i==0?10.:19.,a));
+    if(i==0&&gain>0.)gain*=lampVisibility(p+.018*n);
+    if(i>0){
+      // A rotating cutout in the two show lights produces a scalloped
+      // edge, and breaks the colour across objects as they cross the beam.
+      float theta=atan(delta.z,delta.x);
+      float contour=.80+.18*cos(5.*theta+cycle*37.699);
+      gain*=.32+.68*(1.-smoothstep(.25*contour,.94*contour,dot(delta,delta)/(radius*radius)));
+    }
+    c+=gain*spotColor[i]*(i==0?5.6:3.9)*(base*(.2+max(0.,dot(n,-spotDir[i])))+.18);
+  }
+  return c;
+}
+vec3 fogged(vec3 rgb,vec3 p){
+  float haze=1.-smoothstep(-55.,-23.,p.z);
+  return mix(rgb,winter?vec3(.054,.099,.214):vec3(.048,.021,.074),haze*.92);
+}
+`
+export const paint = shading + /* glsl */`
+varying vec3 world,N,albedo,lightCoord;
+varying vec3 emission;
+void main(){
+  vec3 n=normalize(N), v=normalize(cameraPosition-world);
+  float fres=pow(1.-max(dot(n,v),0.),3.);
+  float light=visibility(lightCoord+n*.00076);
+  vec3 sky=mix(vec3(.067,.033,.155),vec3(.264,.32,.608),.5+.5*n.y);
+  vec3 base=albedo*(sky+vec3(.98,.82,.69)*light*max(0.,dot(n,key)));
+  vec3 r=reflect(-v,n);
+  vec3 spec=vec3(1.,.88,.69)*light*pow(max(dot(r,key),0.),50.)*.78;
+  spec+=vec3(.24,.59,1.)*pow(max(dot(r,normalize(vec3(-.73,.49,-.56))),0.),16.);
+  spec+=vec3(1.,.079,.32)*pow(max(dot(r,normalize(vec3(.82,.22,-.65))),0.),16.)*.66;
+  float fill=emission.z==2.?.71:(emission.z>=3.?.29+.112*power:.318);
+  vec3 col=base*fill*vec3(.69,.76,1.23)
+    +spec*(.06+fill*.52)+fres*vec3(.071,.087,.21)*(.58+n.y*.36);
+  if(winter){
+    // A cool key on the snow and diffuse light reflected up from the ground.
+    vec3 bounce=texture2D(baked,(world.xz+vec2(40.,36.))/vec2(80.,56.)).rgb;
+    vec3 cool=vec3(.052,.097,.209)*(.66+.34*n.y);
+    cool+=vec3(.087,.129,.223)*light*max(0.,dot(n,key));
+    col=albedo*(cool+vec3(.053,.08,.14)*max(0.,-n.y))+.24*spec+vec3(.029,.065,.12)*fres;
+    if(lighting)col+=1.4*bounce*albedo*exp(-world.y*.57);
+  }
+  col+=.74*illuminate(world,n,v,albedo);
+
+  if(emission.z==3. && power>0. && world.y>.265 && world.y<.288){
+    vec2 rel=world.xz-vec2(8.,-9.);
+    float radial=length(rel);
+    float stripes=.5+.5*sin(12.*atan(rel.y,rel.x)+travel*.61+radial*.8);
+    col+=power*.052*pow(stripes,4.)*vec3(.31,.38,1.);
+  }
+  float g=intensity(world,emission);
+  col+=g*(albedo+.009);
+  gl_FragColor=vec4(fogged(col,world),1.);
+}`
+
+export const fullscreen=/* glsl */`
+varying vec2 st;
+void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
+
+const noise=/* glsl */`
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+`
+export const sky = noise+/* glsl */`
+varying vec2 st;
+uniform float travel, power, aspect, fov, tilt;
+float star(vec2 p,float scale){
+  vec2 grid=p*scale;
+  vec2 i=floor(grid);
+  float seed=hash(i);
+  vec2 d=abs(fract(grid)-.25-.5*vec2(hash(i+1.),hash(i-1.)));
+  float r=.016+.045*seed*seed;
+  float point=1.-smoothstep(r*.12,r,length(d));
+  float rays=1.-smoothstep(.01,.018,d.x*d.y*8.+.1*(d.x+d.y));
+  return step(.56,seed)*(point+step(.947,seed)*rays)*(.72+.28*sin(seed*176.+travel*.4712389));
+}
+void main(){
+  vec2 uv=(st-.5)*vec2(aspect,1.);
+  vec2 p=uv*fov+vec2(.019*sin(travel*.078539816),-tilt);
+  vec3 col=mix(vec3(.058,.018,.124),vec3(.029,.012,.112),smoothstep(-.25,.085,p.y));
+  col=mix(col,vec3(.008,.009,.062),smoothstep(.055,.24,p.y));
+  col+=vec3(.57,.73,1.)*star(p,24.)+vec3(.9,.44,.52)*star(p+33.,41.)*.42;
+  vec2 q=uv-vec2(.34*aspect,.335);
+  float moon=1.-smoothstep(.056,.057,length(q));
+  moon*=smoothstep(.05,.051,length(q-vec2(.021,.019)));
+  col+=vec3(1.,.68,.29)*(moon*3.+.18*exp(-length(q)*14.));
+  for(int i=0;i<4;i++){
+    float side=mod(float(i),2.)*2.-1.;
+    float a=side*(.39+.12*sin(travel*.15708+float(i)*2.4));
+    float beam=abs(uv.x-side*(.37+floor(float(i)/2.)*.105)+a*(uv.y+.22));
+    float b=1.-smoothstep(.001,.009+.084*max(.0,uv.y+.22),beam);
+    col+=mix(vec3(.043,.14,.39),vec3(.36,.037,.18),step(1.5,float(i)))*b*(1.-smoothstep(.04,.48,uv.y))*(.35+power);
+  }
+  gl_FragColor=vec4(col,1.);
+}`
+export const floorV=/* glsl */`
+uniform mat4 lightVP;
+varying vec3 world,lightCoord;
+void main(){
+  vec4 p=modelMatrix*vec4(position,1.);
+  world=p.xyz; lightCoord=(lightVP*p).xyz*.5+.5;
+  gl_Position=projectionMatrix*viewMatrix*p;
+}`
+export const floorF=shading+noise+/* glsl */`
+uniform vec2 size;
+uniform sampler2D mirror;
+varying vec3 world,lightCoord;
+void main(){
+  vec2 uv=gl_FragCoord.xy/size;
+  vec2 a=world.xz;
+  vec3 v=normalize(cameraPosition-world);
+  vec4 lightmap=texture2D(baked,(a+vec2(40.,36.))/vec2(80.,56.));
+  float sun=visibility(lightCoord);
+  vec3 col;
+  if(winter){
+    // Small wind ripples, grain and occasional sharp glints in the snow.
+    vec2 slope=.047*vec2(sin(2.3*a.x+a.y*.3)+.56*sin(a.y*3.7),cos(1.6*a.y+.54*a.x));
+    float flake=hash(floor(a*39.));
+    vec3 n=normalize(vec3(slope.x+.034*(flake-.5),1.,slope.y));
+    vec3 moon=vec3(.038,.066,.153)+sun*vec3(.065,.106,.218);
+    vec3 spill=illuminate(world,n,v,vec3(.53,.401,.279));
+    if(lighting)spill+=lightmap.rgb*vec3(2.24,1.89,1.38);
+    float grain=1.+.057*(flake-.5)+.38*slope.y;
+    col=grain*(moon+spill)*mix(.28,1.,lightmap.a);
+    col+=smoothstep(.991,1.,flake)*(.075+spill*.154)*sun;
+  }else{
+    float ripple=hash(floor(a*vec2(4.,32.)));
+    vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);
+    vec3 reflected=texture2D(mirror,q).rgb*.4;
+    for(int i=1;i<=3;i++){
+      vec2 d=vec2(.001,.004)*float(i);
+      reflected+=.1*(texture2D(mirror,q+d).rgb+texture2D(mirror,q-d).rgb);
+    }
+    vec3 base=vec3(.061,.029,.102);
+    col=base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
+    col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
+    col*=mix(.34,1.,lightmap.a);
+  }
+  gl_FragColor=vec4(fogged(col,world),1.);
+}`
+export const down=/* glsl */`
+varying vec2 st;
+uniform sampler2D src;
+uniform vec2 stepUV;
+uniform bool first;
+void main(){
+  vec2 d=stepUV*.67;
+  vec3 a=(texture2D(src,st+d).rgb+texture2D(src,st-d).rgb+texture2D(src,st+vec2(d.x,-d.y)).rgb+texture2D(src,st+vec2(-d.x,d.y)).rgb)*.25;
+  float m=max(a.r,max(a.g,a.b));
+  if(first)a*=smoothstep(.68,1.62,m);
+  gl_FragColor=vec4(a,1.);
+}`
+export const composite=/* glsl */`
+varying vec2 st;
+uniform sampler2D src,lensColor,scattering,b0,b1,b2,b3,b4,b5;
+void main(){
+  vec3 glow=texture2D(b1,st).rgb*.25+texture2D(b2,st).rgb*.18+texture2D(b3,st).rgb*.21+texture2D(b4,st).rgb*.255+texture2D(b5,st).rgb*.315;
+  vec4 blurred=texture2D(lensColor,st);
+  vec3 c=mix(texture2D(src,st).rgb,blurred.rgb,blurred.a)+texture2D(scattering,st).rgb+glow*.31;
+  c*=texture2D(scattering,st).a;
+  c*= .86-.57*dot(st-.5,st-.5);
+  c=max(c-.003,vec3(0.));
+  c=(c*(2.1*c+.078))/(c*(2.07*c+.79)+.202);
+  gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(.4545)),1.);
+}`

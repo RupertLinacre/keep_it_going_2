@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100c31">
+<title>Keep it going! · Midnight Midway</title>
+<link rel="icon" href="./star.svg">
+</head>
+<body>
+<canvas aria-label="A toy rollercoaster powers the Sizzler at a night fairground"></canvas>
+<header><img src="./star.svg" alt=""><div>Keep it going!<small>Midnight Midway</small></div></header>
+<nav aria-label="Railway loop">
+<button data-world="fairground"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="8"/><path d="M6 22l6-12 6 12M4 10h16M12 2v8M6 4l12 12M6 16 18 4"/></svg>Fairground</button>
+<button data-world="lapland"><svg viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4M3 14l4 1-1 4M21 10l-4-1 1-4M21 14l-4 1 1 4"/></svg>Christmas</button>
+</nav>
+<button id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+<p id="status" role="status">Lighting the midway…</p>
+<section aria-label="Playback controls">
+<button id="replay" aria-label="Replay" title="Replay (R)"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+<button id="toggle" aria-label="Pause" title="Pause (Space)"><svg viewBox="0 0 24 24"><path id="pause" d="M8 6v12M16 6v12"/><path id="play" d="M7 5l12 7-12 7Z"/></svg></button>
+<input id="seek" aria-label="Ride position" type="range" min="0" max="1000" step="1" value="0">
+<div id="speeds" role="group" aria-label="Playback speed">
+<button data-speed=".5" aria-pressed="false">0.5×</button>
+<button data-speed="1" aria-pressed="true">1×</button>
+<button data-speed="2" aria-pressed="false">2×</button>
+</div>
+</section>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

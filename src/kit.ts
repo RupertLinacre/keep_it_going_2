@@ -1,0 +1,104 @@
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {tau} from './motion.ts'
+
+export type V = [number,number,number]
+export const origin:V=[0,0,0]
+export const pink=0xff2266, rose=0xff64b0, blue=0x2564ff, aqua=0x12edff, gold=0xffb213,
+  lemon=0xffe473, cream=0xfff2cc, navy=0x211852, plum=0x6525ce, mint=0x00e8b2
+export const star = (n=5, r=.52) => {
+  const shape=new T.Shape()
+  for(let i=0;i<2*n;i++){
+    const a=tau*i/(2*n), l=i%2?r:1
+    shape[i?'lineTo':'moveTo'](Math.sin(a)*l,Math.cos(a)*l)
+  }
+  shape.closePath()
+  return new T.ExtrudeGeometry(shape,{depth:.16,bevelSegments:2,bevelSize:.052,bevelThickness:.055}).translate(0,0,-.08)
+}
+export const shapes = {
+  box: new T.BoxGeometry(), round:new RoundedBoxGeometry(1,1,1,2,.21),
+  soft:new RoundedBoxGeometry(1,1,1,1,.13),
+  ball:new T.SphereGeometry(1,20,14), bead:new T.SphereGeometry(1,10,7),
+  bulb:new T.IcosahedronGeometry(1,0),
+  pole:new T.CylinderGeometry(1,1,1,10), drum:new T.CylinderGeometry(1,1,1,40),
+  disc:new T.CylinderGeometry(1,1,1,96), cone:new T.ConeGeometry(1,1,14),
+  taper:new T.CylinderGeometry(.62,1,1,20),
+  star:star(), spark:star(4,.34),
+}
+export type Shape=keyof typeof shapes | T.BufferGeometry
+export const matrix = (p:V=origin,r:V=origin,s:V=[1,1,1]) =>
+  new T.Matrix4().compose(new T.Vector3(...p),new T.Quaternion().setFromEuler(new T.Euler(...r,'YXZ')),new T.Vector3(...s))
+type Batch = { matrices:T.Matrix4[], data:number[], paint:number[] }
+// The instance transform describes the fixed part. A second transform in the
+// shader animates its parent, so the CPU only updates a few matrices per frame.
+export class Kit {
+  readonly joints=Array.from({length:24},()=>new T.Matrix4())
+  private batches=new Map<T.BufferGeometry,Batch>()
+  joint=0
+  zone=0
+  readonly sources:{point:number[],properties:number[],flux:number[]}={point:[],properties:[],flux:[]}
+  base=new T.Matrix4()
+  local(p:V,r:V,build:()=>void) {
+    const saved=this.base
+    this.base=saved.clone().multiply(matrix(p,r))
+    build()
+    this.base=saved
+  }
+  // Diffuse spill below shaded lamps and awnings. Place the secondary
+  // source in the downlit area, where the shade directs most of the flux.
+  spill(p:V,color:number,strength:number){
+    this.sources.point.push(...new T.Vector3(...p).applyMatrix4(this.base).toArray())
+    this.sources.properties.push(this.joint,1,-1,this.zone)
+    this.sources.flux.push(...new T.Color(color).multiplyScalar(strength).toArray())
+  }
+  part(shape:Shape, color:number, p:V,s:V,r:V=origin,glow=0,phase=-1){
+    const g=typeof shape==='string'?shapes[shape]:shape
+    if(!this.batches.has(g)) this.batches.set(g,{matrices:[],data:[],paint:[]})
+    const b=this.batches.get(g)!
+    const pose=matrix(p,r,s).premultiply(this.base)
+    const rgb=new T.Color(color)
+    b.matrices.push(pose)
+    b.data.push(this.joint,glow,phase,this.zone)
+    b.paint.push(...rgb.toArray())
+    if(glow<.5||shape==='disc') return
+    // Split long strips into a line of small sources. Estimate emitted power
+    // from luminous area, so a row of tiny bulbs behaves like a larger lamp.
+    const strip=shape==='pole'
+    const count=strip ? Math.ceil(s[1]/.7) : 1
+    const area=strip ? s[0]*s[1]*.7 : s[0]*s[0]
+    const flux=rgb.multiplyScalar(Math.min(.43,area)*1.62/count*(this.zone===2?.25:1))
+    for(let j=0;j<count;j++){
+      const q=new T.Vector3(0,(j+.5)/count-.5,0).applyMatrix4(pose)
+      this.sources.point.push(...q.toArray())
+      this.sources.properties.push(this.joint,glow,phase,this.zone)
+      this.sources.flux.push(...flux.toArray())
+    }
+  }
+  dot(c:number,p:V,r:number,glow=0,phase=-1){
+    this.part(r<.105?'bulb':'bead',c,p,[r,r,r],origin,glow,phase)
+  }
+  bar(c:number,p:V,q:V,r:number,glow=0,phase=-1){
+    const a=new T.Vector3(...p), b=new T.Vector3(...q)
+    const axis=b.clone().sub(a), l=axis.length()
+    const rot=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize()),'YXZ')
+    this.part('pole',c,a.lerp(b,.5).toArray(),[r,l,r],[rot.x,rot.y,rot.z],glow,phase)
+  }
+  ring(c:number,p:V,r:number,w:number,glow=0,n=64){
+    for(let i=0;i<n;i++){
+      const at=(j:number):V=>[p[0]+r*Math.cos(tau*j/n),p[1],p[2]+r*Math.sin(tau*j/n)]
+      this.bar(c,at(i),at(i+1),w,glow)
+    }
+  }
+  finish(scene:T.Scene,material:T.ShaderMaterial){
+    for (const [geo,b] of this.batches) {
+      const g=geo.clone()
+      g.setAttribute('paint',new T.InstancedBufferAttribute(new Float32Array(b.paint),3))
+      g.setAttribute('info',new T.InstancedBufferAttribute(new Float32Array(b.data),4))
+      const mesh=new T.InstancedMesh(g,material,b.matrices.length)
+      b.matrices.forEach((m,i)=>mesh.setMatrixAt(i,m))
+      mesh.frustumCulled=false
+      scene.add(mesh)
+    }
+    this.batches.clear()
+  }
+}
