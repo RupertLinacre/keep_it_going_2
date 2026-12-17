@@ -53,7 +53,7 @@ function selectWorld(){
   const name=snow?'Twilight Lapland':'Midnight Midway'
   document.querySelector('small')!.textContent=name
   document.title='Keep it going! · '+name
-  document.querySelector('canvas')!.setAttribute('aria-label',snow?'A Christmas train in a snowy village':'A toy rollercoaster powers the Sizzler at a night fairground')
+  document.querySelector('canvas')!.setAttribute('aria-label',snow?'A Christmas sleigh coaster trailing glitter in a snowy village':'A toy rollercoaster powers the Sizzler and Waveswinger at a night fairground')
   time=0;last=0;dirty=true
   void prepare(snow)
 }

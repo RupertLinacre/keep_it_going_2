@@ -18,7 +18,6 @@ export function flurries(uniforms:Record<string,T.IUniform>){
     vertexShader:`
       uniform float cycle;
       uniform vec2 size;
-      uniform vec4 steam[20];
       uniform vec3 spotPos[3],spotDir[3];
       uniform bool lighting;
       varying float warm;
@@ -34,11 +33,6 @@ export function flurries(uniforms:Record<string,T.IUniform>){
           kind=1.;
           brightness=.135*(1.-age);
           gl_PointSize=(.58+1.25*age)*size.y/33.;
-        }else if(gl_VertexID<120){
-          vec4 puff=steam[gl_VertexID-100];
-          p=puff.xyz;
-          brightness=.62*(1.-puff.w);
-          gl_PointSize=(.23+puff.w*.91)*size.y/33.;
         }else{
           p.y=mod(position.y-cycle*36.,18.);
           p.x+=sin(position.y+cycle*12.56637)*.91;

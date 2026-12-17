@@ -28,15 +28,15 @@ export const shapes = {
 export type Shape=keyof typeof shapes | T.BufferGeometry
 export const matrix = (p:V=origin,r:V=origin,s:V=[1,1,1]) =>
   new T.Matrix4().compose(new T.Vector3(...p),new T.Quaternion().setFromEuler(new T.Euler(...r,'YXZ')),new T.Vector3(...s))
-type Batch = { matrices:T.Matrix4[], data:number[], paint:number[] }
+type Batch = { matrices:T.Matrix4[], data:number[], paint:number[], bulb:number[] }
 // The instance transform describes the fixed part. A second transform in the
 // shader animates its parent, so the CPU only updates a few matrices per frame.
 export class Kit {
-  readonly joints=Array.from({length:24},()=>new T.Matrix4())
+  readonly joints=Array.from({length:36},()=>new T.Matrix4())
   private batches=new Map<T.BufferGeometry,Batch>()
   joint=0
   zone=0
-  readonly sources:{point:number[],properties:number[],flux:number[]}={point:[],properties:[],flux:[]}
+  readonly sources:{point:number[],properties:number[],flux:number[],bulb:number[]}={point:[],properties:[],flux:[],bulb:[]}
   base=new T.Matrix4()
   local(p:V,r:V,build:()=>void) {
     const saved=this.base
@@ -48,18 +48,23 @@ export class Kit {
   // source in the downlit area, where the shade directs most of the flux.
   spill(p:V,color:number,strength:number){
     this.sources.point.push(...new T.Vector3(...p).applyMatrix4(this.base).toArray())
+    this.sources.bulb.push(0,0)
     this.sources.properties.push(this.joint,1,-1,this.zone)
     this.sources.flux.push(...new T.Color(color).multiplyScalar(strength).toArray())
   }
   part(shape:Shape, color:number, p:V,s:V,r:V=origin,glow=0,phase=-1){
     const g=typeof shape==='string'?shapes[shape]:shape
-    if(!this.batches.has(g)) this.batches.set(g,{matrices:[],data:[],paint:[]})
+    if(!this.batches.has(g)) this.batches.set(g,{matrices:[],data:[],paint:[],bulb:[]})
     const b=this.batches.get(g)!
     const pose=matrix(p,r,s).premultiply(this.base)
     const rgb=new T.Color(color)
     b.matrices.push(pose)
     b.data.push(this.joint,glow,phase,this.zone)
     b.paint.push(...rgb.toArray())
+    // The same radius and stable phase follow a bulb into all three passes.
+    const radius=glow>=2&&(shape==='bulb'||shape==='bead')?s[0]:0
+    const seed=(this.sources.point.length*.20601133)%1
+    b.bulb.push(radius,seed)
     if(glow<.5||shape==='disc') return
     // Split long strips into a line of small sources. Estimate emitted power
     // from luminous area, so a row of tiny bulbs behaves like a larger lamp.
@@ -71,6 +76,7 @@ export class Kit {
       const q=new T.Vector3(0,(j+.5)/count-.5,0).applyMatrix4(pose)
       this.sources.point.push(...q.toArray())
       this.sources.properties.push(this.joint,glow,phase,this.zone)
+      this.sources.bulb.push(radius,seed)
       this.sources.flux.push(...flux.toArray())
     }
   }
@@ -93,6 +99,7 @@ export class Kit {
     for (const [geo,b] of this.batches) {
       const g=geo.clone()
       g.setAttribute('paint',new T.InstancedBufferAttribute(new Float32Array(b.paint),3))
+      g.setAttribute('bulb',new T.InstancedBufferAttribute(new Float32Array(b.bulb),2))
       g.setAttribute('info',new T.InstancedBufferAttribute(new Float32Array(b.data),4))
       const mesh=new T.InstancedMesh(g,material,b.matrices.length)
       b.matrices.forEach((m,i)=>mesh.setMatrixAt(i,m))

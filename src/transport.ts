@@ -70,7 +70,6 @@ export function sampleTransport(u:ReturnType<typeof transportUniforms>,data:Tran
 }
 
 export const transportShader=/* glsl */`
-uniform int mode;
 uniform highp sampler3D sceneGI,trainGI,rideGI;
 uniform sampler2D skyAccess,floorBounce;
 uniform vec4 fromPose,toPose;

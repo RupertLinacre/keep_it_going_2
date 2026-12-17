@@ -1,8 +1,10 @@
 import {Kit} from './kit.ts'
-import {christmasTrain,makeSupports,track,train} from './train.ts'
+import {christmasTrain} from './sleigh.ts'
+import {makeSupports,track,train} from './train.ts'
 import {fair,winter} from './motion.ts'
 import {Lightmap} from './lightmap.ts'
 import {lapland} from './lapland.ts'
+import {swingBase,swingX,swingZ} from './waveswinger.ts'
 import {sizzler} from './sizzler.ts'
 import {midway} from './midway.ts'
 
@@ -19,6 +21,8 @@ export function makeWorld(snow:boolean){
   if(snow)lapland(kit,map)
   else {
     sizzler(kit)
+    swingBase(kit)
+    map.occlude(swingX,swingZ,8.4,.85)
     kit.zone=0
     midway(kit)
     map.occlude(8,-9,12.2,.9)

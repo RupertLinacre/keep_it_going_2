@@ -1,10 +1,14 @@
+import {glitter} from './sleigh'
+import {glints} from './glints'
 import {lens} from './lens'
 import {lightField} from './irradiance'
 import * as T from 'three'
 import {makeWorld} from './world'
 import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {advance} from './train'
-import {turn} from './sizzler'
+import {drive} from './motion'
+import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
+import {turn,marquee} from './sizzler'
 import {flurries} from './flurries'
 import * as shader from './shaders'
 
@@ -35,17 +39,17 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const u={
     ...transportUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
-    cycle:{value:0},winter:{value:false},
+    swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
+    cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
     lighting:{value:true},defocus:{value:true},
     trainPos:{value:new T.Vector3()},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
-    aspect:{value:1}, fov:{value:1}, tilt:{value:0},
+    focusDepth:{value:97},aspect:{value:1}, fov:{value:1}, tilt:{value:0},
     viewToWorld:{value:camera.matrixWorld},
     spotPos:{value:[new T.Vector3(),new T.Vector3(1.1,.7,-15.5),new T.Vector3(15,.7,-15.5)]},
     spotDir:{value:Array.from({length:3},()=>new T.Vector3())},
     spotColor:{value:[new T.Vector3(.68,.39,.13),new T.Vector3(),new T.Vector3()]},
-    steam:{value:Array.from({length:20},()=>new T.Vector4())},
     coach:{value:Array.from({length:4},()=>new T.Vector3())},
     lamps:{value:Array.from({length:4},()=>new T.Vector3())},
     shadowTex:{value:shadow.depthTexture},lightVP:{value:new T.Matrix4()},
@@ -54,13 +58,15 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.paint})
   function build(snow:boolean){
     const {course,kit,map}=makeWorld(snow)
+    if(!snow){marquee(kit);waveswinger(kit)}
+    const magic=snow?glitter(kit,u):null
     const models=new T.Scene()
     kit.finish(models,surface)
-    return {kit,models,course,field:lightField(kit,u),baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,course,magic,stars:glints(kit,u),field:lightField(kit,u),baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds=[build(false),build(true)]
   const weather=flurries(u)
-  const depth=new T.ShaderMaterial({uniforms:{joints:u.joints},vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
+  const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
     uniforms:u,vertexShader:shader.floorV,fragmentShader:shader.floorF
   }))
@@ -101,7 +107,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport){
-    const {kit,models,course,field,baked,direct}=worlds[Number(snow)]
+    const {kit,models,course,magic,stars,field,baked,direct}=worlds[Number(snow)]
     const {position,point,duration}=course
     u.joints.value=kit.joints
     u.mode.value=transport?mode:0
@@ -110,22 +116,22 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.directionMap.value=field.volume.textures[1]
     u.winter.value=snow
     u.cycle.value=time/duration
+    if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0)
+    else kit.joints[11].makeTranslation(0,u.mode.value?0:-500,0)
     gpu.info.reset()
     const x=position(time)
-    if(snow){
-      // Reconstruct the stack at emission time instead of dragging old
-      // steam along with the engine or losing it on a backwards seek.
-      u.steam.value.forEach((puff,i)=>{
-        const age=(u.cycle.value*20+i/20)%1
-        const {p,t,up}=course.frame(position(time-age*duration/20)+2.55)
-        p.addScaledVector(t,.35).addScaledVector(up,1.21)
-        puff.set(p.x-age*.47,p.y+age*2.45,p.z+.24*Math.sin(5*age),age)
-      })
-    }
     if(transport)sampleTransport(u,transport,course,x)
     u.travel.value=x
     u.trainPos.value.copy(point(x))
+    u.rideAngle.value=snow?0:drive(x).angle
     u.power.value=snow?0:turn(kit,x)
+    const swing=snow?null:swingDrive(x)
+    u.swingPower.value=swing?.power??0
+    u.swingAngle.value=swing?.angle??0
+    if(swing){
+      poseSwing(kit,swing)
+      u.chairs.value.forEach((p,i)=>p.set(0,-chain,0).applyMatrix4(kit.joints[13+i]))
+    }
     advance(kit,x,course)
     for(let i=0;i<3;i++) u.lamps.value[i].set(0,2.17,0).applyMatrix4(kit.joints[2+i])
     for(let i=0;i<4;i++)u.coach.value[i].set(0,1.39,0).applyMatrix4(kit.joints[i+6])
@@ -157,10 +163,15 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // Broad tracking, with the train's position averaged across several
     // metres of rail. The lens stays level as it negotiates the helix.
     const focusPoint=point(x-4).add(point(x+4)).add(point(x)).multiplyScalar(1/3)
-    const lookX=focusPoint.x*.258
+    // Ease out to show both rides at replay, then follow the driven one.
+    const overview=snow?0:1-T.MathUtils.smoothstep(Math.abs(course.wrap(x+21)),1,24)
+    const trackX=focusPoint.x*.258-(swing?.follow??0)*15.7
+    const lookX=T.MathUtils.lerp(trackX,-10.1,overview)
+    const zoom=1+.17*overview
+    u.focusDepth.value=97*zoom
     const lookZ=-8+.237*(focusPoint.z+8)
     const aimY=2.28+.24*focusPoint.y
-    const eyeX=lookX-12,eyeY=aimY+48,eyeZ=lookZ+84
+    const eyeX=lookX-12*zoom,eyeY=aimY+48*zoom,eyeZ=lookZ+84*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
     u.tilt.value=48/84
@@ -189,12 +200,15 @@ export function createRenderer(canvas:HTMLCanvasElement){
       gpu.setRenderTarget(mirror)
       gpu.clear()
       gpu.render(models,reflection)
+      if(u.mode.value)gpu.render(stars,reflection)
     }
     gpu.setRenderTarget(hdr)
     gpu.clear()
     blit(sky,hdr)
     gpu.render(floor,camera)
     gpu.render(models,camera)
+    if(u.mode.value)gpu.render(stars,camera)
+    if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(snow)gpu.render(weather,camera)
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)

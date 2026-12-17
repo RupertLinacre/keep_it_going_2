@@ -79,6 +79,22 @@ export function sizzler(k:Kit){
   }
   k.joint=0
 }
+// Dynamic marquee lamps live outside the static light bake. The same joint
+// lets the comparison view retract them below the platform.
+export function marquee(k:Kit){
+  k.zone=8
+  k.joint=11
+  for(let i=0;i<144;i++){
+    const a=tau*i/144
+    k.dot(0xffffff,[rideX+10.69*Math.cos(a),.29,rideZ-10.69*Math.sin(a)],.091,6.8,a)
+  }
+  for(let i=0;i<36;i++){
+    const a=tau*i/36
+    k.dot(0xffffff,[rideX+1.5*Math.cos(a),.53,rideZ-1.5*Math.sin(a)],.083,4,a)
+  }
+  k.joint=0
+  k.zone=0
+}
 export function turn(k:Kit,s:number){
   const {angle,rotor,power}=drive(s)
   poseRide(k,angle,rotor)

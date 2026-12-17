@@ -1,9 +1,10 @@
 import {transportShader} from './transport'
 import {driveLight,sampleField} from './irradiance'
-export const vertex = /* glsl */`
+export const vertex = driveLight+/* glsl */`
+attribute vec2 bulb;
 attribute vec3 paint;
 attribute vec4 info;
-uniform mat4 joints[24];
+uniform mat4 joints[36];
 uniform mat4 lightVP;
 varying vec3 world, N, albedo, lightCoord;
 varying vec3 emission;
@@ -13,7 +14,8 @@ void main(){
   world=p.xyz;
   mat3 b=mat3(m);
   N=normalize(b*(normal/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
-  albedo=paint;
+  float flash;
+  albedo=bulbLight(paint,info,bulb,flash);
   emission=info.yzw;
   lightCoord=(lightVP*p).xyz*.5+.5;
   gl_Position=projectionMatrix*viewMatrix*p;
@@ -28,7 +30,6 @@ uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
 uniform sampler2D baked;
 uniform vec3 lamps[4],coach[4];
-uniform float cycle;
 vec3 windowLight(vec3 p,vec3 n){
   vec3 color=vec3(0.);
   for(int i=0;i<4;i++){
@@ -88,16 +89,38 @@ vec3 trail(vec3 p,vec3 hub,float offset,vec3 color){
   float a=atan(q.y,q.x)+offset+3.*(atan(rel.y,rel.x)+.3);
   float u=fract(-a*.63661977);
   float streak=smoothstep(.0,.081,u)*(1.-smoothstep(.1,.79,u));
-  return color*streak*exp(-6.*(r-2.85)*(r-2.85));
+  float dist=r-2.85;
+  if(mode==0)return color*streak*exp(-6.*dist*dist);
+  // The leading pool sits under the car. Taper the reflected streak
+  // behind it, with a narrower specular core on the polished deck.
+  float head=exp(-22.*min(u,1.-u)*min(u,1.-u));
+  float ribbon=exp(-18.*dist*dist);
+  return color*((.77*streak+1.44*head)*exp(-2.5*dist*dist)+1.52*streak*ribbon);
+}
+uniform vec3 chairs[10];
+vec3 chairLights(vec3 p){
+  vec3 color=vec3(0.);
+  const vec3 hues[5]=vec3[5](vec3(1.,.014,.15),vec3(.009,.76,1.),vec3(1.,.55,.038),vec3(.52,.061,1.),vec3(.019,1.,.42));
+  for(int i=0;i<10;i++){
+    vec3 delta=chairs[i]-p;
+    float h=max(0.,delta.y);
+    float r2=dot(delta.xz,delta.xz);
+    float pool=exp(-r2/(.56+.22*h*h))/(1.+.31*h*h);
+    color+=hues[i%5]*pool;
+  }
+  return color*(.09+1.18*swingPower);
 }
 vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(!lighting)return vec3(0.);
-  vec3 c=field(p,n,v,base)*(winter?.59:1.55)+.83*power*(
+  float sweep=mode==0?.83:.41+.145*cos(rideAngle*7.);
+  vec3 c=field(p,n,v,base)*(winter?.59:1.55)+sweep*power*(
     localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
     localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
     localLight(p,n,v,lamps[2],vec3(1.,.48,.016),base,32.));
   if(power>.01 && p.y<.4 && length(p.xz-vec2(8.,-9.))<10.55)
     c+=power*.37*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
+  if(!winter && p.y<.34 && length(p.xz-vec2(-31.9,-7.7))<7.18)
+    c+=chairLights(p);
   if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
 
@@ -168,7 +191,7 @@ void main(){
   vec3 spec=vec3(1.,.88,.69)*light*pow(max(dot(r,key),0.),50.)*.78;
   spec+=vec3(.24,.59,1.)*pow(max(dot(r,normalize(vec3(-.73,.49,-.56))),0.),16.);
   spec+=vec3(1.,.079,.32)*pow(max(dot(r,normalize(vec3(.82,.22,-.65))),0.),16.)*.66;
-  float fill=emission.z==2.?.71:(emission.z>=3.?.29+.112*power:.318);
+  float fill=emission.z==9.?.34+.46*swingPower:emission.z==2.?.71:(emission.z>=3.?.29+.112*power:.318);
   vec3 col=base*fill*vec3(.69,.76,1.23)
     +spec*(.06+fill*.52)+fres*vec3(.071,.087,.21)*(.58+n.y*.36);
   if(winter){

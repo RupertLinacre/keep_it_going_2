@@ -4,12 +4,17 @@ import type {Kit} from './kit'
 // The visible material and the light volume share this function so a bulb
 // can never blink out of step with the pool of light it casts.
 export const driveLight=/* glsl */`
-uniform float power,travel;
+uniform int mode;
+uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
+  if(g==0.)return 0.;
   float d=length(p-trainPos);
-  if(zone==0.){
+  if(zone==9.){
+    if(phase<0.)g*=.21+.85*swingPower;
+    else if(mode==0)g*=.2+swingPower;
+  }else if(zone==0.){
     float lit=1.-smoothstep(2.,13.,d);
     g*=.72+lit*lit*.48;
   }else if(zone==1.){
@@ -19,13 +24,67 @@ float intensity(vec3 p,vec3 data){
   }else if(zone==4.){
     float nearTrain=1.-smoothstep(2.,12.,d);
     g*=.74+.48*nearTrain;
-    if(phase>=0.)g*=.64+nearTrain*(1.15+.77*cos(phase-travel*1.15));
-  }else if(zone>=3.){
+    if(phase>=0. && mode==0)g*=.64+nearTrain*(1.15+.77*cos(phase-travel*1.15));
+  }else if(zone==3.){
+    if(mode!=0 && phase>=0.)return g;
     float chase=.5+.5*cos(travel*1.5-phase);
     float pulse=phase<0.?1.:.19+1.38*chase*chase;
     g*=((phase<0.?.21:.115)+power*pulse);
   }
   return g;
+}
+// Integer oscillations per lap keep every sparkle periodic when seeking.
+// The output controls the bulb, its irradiance and its diffraction glint.
+vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
+  flash=0.;
+  if(bulb.x==0.||mode==0)return rgb;
+  float seed=bulb.y,phase=info.z,zone=info.w;
+  float t=6.2831853*cycle;
+  float beat=.5+.5*cos(t*(9.+floor(13.*seed))+seed*109.);
+  float slow=.5+.5*sin(t*(2.+floor(seed*5.))+seed*93.);
+  flash=pow(beat,9.)*smoothstep(.38,.97,slow);
+  float gain=.54+.48*slow+.31*beat+2.7*flash;
+  if(zone==9. && phase>=0.){
+    float wave=info.x==0.?4.*(phase-swingAngle):info.x==12.?phase-swingAngle*4.:phase+swingAngle*5.;
+    float pulse=.5+.5*cos(wave);
+    flash*=.13+.87*swingPower;
+    float chase=.23+1.66*pulse*pulse;
+    return rgb*(.14+swingPower*chase+flash*2.2);
+  }else if(zone==8.){
+    // Phase is the azimuth of a stationary bulb. Three coloured crests
+    // rotate in step with the actual hubs, with a short trailing ripple.
+    float a=phase-rideAngle-.3;
+    vec3 weight=.5+.5*cos(a-vec3(0.,2.094395,4.18879));
+    weight*=weight;
+    weight*=weight;
+    weight*=weight;
+    float ripple=.5+.5*cos(18.*a-rideAngle*5.);
+    vec3 wash=mat3(vec3(1.,.01,.24),vec3(.01,.78,1.),vec3(1.,.33,.016))*weight;
+    flash*=.64*power;
+    return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.36+1.84*ripple*ripple+flash));
+  }else if(zone==4.){
+    // Intermittent clear, ruby, jade and ice-blue bulbs amid warm gold.
+    vec3 tint=seed<.135?vec3(1.,.012,.082):seed<.27?vec3(.015,1.,.48):
+      seed<.41?vec3(.032,.38,1.):seed<.49?vec3(1.,.065,.52):vec3(1.,.48,.072);
+    rgb=max(rgb.r,max(rgb.g,rgb.b))*tint;
+    float wave=phase<0.?slow:.5+.5*cos(phase-t*6.);
+    gain=.21+.69*slow+.89*wave*wave+4.7*flash;
+  }else if(zone==3. && phase>=0.){
+    // Outward pairs along the arms, a counter-chase on the cars and
+    // the slower ring around the platform all follow the train clutch.
+    float run=info.x==0.?rideAngle*3.-phase:
+      info.x==1.?rideAngle*7.-phase:rideAngle*5.+phase+info.x*2.094395;
+    float chase=.5+.5*cos(run);
+    float peak=chase*chase*chase;
+    flash*=power*(.42+.58*peak);
+    gain=.075+.12*slow+power*(.07+1.95*peak)+flash*1.8;
+    if(info.x>1.)gain*=.92;
+  }else if(zone==1.){
+    gain=.55+.52*slow+3.6*flash;
+  }else if(zone==2.){
+    gain=.75+.31*slow+.86*flash;
+  }
+  return rgb*gain;
 }`
 
 // A 144 x 16 x 112 lattice of irradiance probes. Rasterise a slice of each
@@ -38,17 +97,18 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
   geom.index=plane.index
   geom.setAttribute('position',plane.attributes.position)
   for(const [key,array] of Object.entries(kit.sources)){
-    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:3,false,16))
+    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,16))
   }
   geom.instanceCount=kit.sources.flux.length/3*16
   const material=new T.ShaderMaterial({
-    glslVersion:T.GLSL3,uniforms:{trainPos:uniforms.trainPos,joints:uniforms.joints,travel:uniforms.travel,power:uniforms.power},
+    glslVersion:T.GLSL3,uniforms,
     depthWrite:false,depthTest:false,transparent:true,blending:T.CustomBlending,
     blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
     vertexShader:driveLight+/* glsl */`
       in vec3 point,flux;
+      in vec2 bulb;
       in vec4 properties;
-      uniform mat4 joints[24];
+      uniform mat4 joints[36];
       out vec3 toLamp,energy;
       out vec2 tileUV;
       out float range2;
@@ -56,11 +116,13 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
         float layer=float(gl_InstanceID%16);
         vec3 p=(joints[int(properties.x)]*vec4(point,1.)).xyz;
         float gain=intensity(p,properties.yzw);
-        energy=flux*gain;
+        float flash;
+        energy=bulbLight(flux,properties,bulb,flash)*gain;
+        if(mode!=0 && properties.w==4. && bulb.x>0.)energy*=1.66;
         float radius=min(7.,sqrt(max(energy.r,max(energy.g,energy.b)))*9.);
         range2=radius*radius;
         float dy=p.y-layer*.9;
-        vec2 center=vec2(0.,-8.);
+        vec2 center=vec2(-4.,-8.);
         vec2 v=p.xz-center;
         if(abs(dy)>radius||abs(v.x)>40.+radius||abs(v.y)>28.+radius||radius<.32){
           gl_Position=vec4(2.,2.,2.,1.);
@@ -98,7 +160,7 @@ uniform sampler2D fluxMap,directionMap;
 vec2 atlas(vec2 f,float y){return (f+vec2(mod(y,4.),floor(y*.25)))*.25;}
 vec3 field(vec3 p,vec3 n,vec3 v,vec3 pigment){
   vec3 q=p+.16*n;
-  vec2 f=(q.xz-vec2(0.,-8.))/vec2(80.,56.);
+  vec2 f=(q.xz-vec2(-4.,-8.))/vec2(80.,56.);
   float edge=1.-smoothstep(.44,.494,max(abs(f.x),abs(f.y)));
   float y=clamp(q.y/.9,0.,14.999);
   vec2 a=atlas(f+.5,floor(y)), b=atlas(f+.5,floor(y)+1.);

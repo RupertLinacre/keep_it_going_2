@@ -1,8 +1,9 @@
 # Keep it going! · Miniature railways
 
 Two complete circuits for recent desktop browsers with WebGL 2 and floating-point
-colour buffers. Midnight Midway has a train-driven Sizzler. Twilight Lapland
-winds between chalets and climbs around a Christmas tree. The original game
+colour buffers. The Midnight Midway train powers a Sizzler and a Waveswinger.
+In Twilight Lapland, five connected sleighs wind between chalets and climb
+around a Christmas tree. The original game
 remains a separate project.
 
 ## Running locally
@@ -23,7 +24,7 @@ remote assets are needed.
   the camera, exposure, direct lights and sky visibility fixed. Watch the
   chalet walls, the undersides of the cars and the Sizzler platform.
 - Press **B** to compare global illumination with the **Original** lighting
-  from the `before-global-illumination` tag. **D** toggles depth of field.
+  model on the current geometry, without glitter or glints. **D** toggles depth of field.
   The top-right menu also selects any of the three lighting modes.
 
 ## Global illumination
@@ -31,7 +32,7 @@ remote assets are needed.
 The browser combines dynamic HDR lighting with precomputed diffuse reflections.
 The two compressed files in `src/gi/` ship with the project. Vite gives them
 content-based filenames. Each loop loads its own file on first use, about
-1.88 MB for Christmas or 3.29 MB for the fairground. The browser uses the
+2.03 MB for Christmas or 3.32 MB for the fairground. The browser uses the
 original lighting during loading or if the asset is unavailable.
 
 To update the lighting after changing geometry, emitters, materials or motion,
@@ -53,7 +54,9 @@ updated binaries alongside the source changes. Normal builds use Node alone.
 4. The train and ride are solved separately against fixed scenery. They cannot
    block each other's baked light. Filtering can soften small details and leak
    light across thin surfaces. Direct light, soft headlamp shadows, moving
-   spotlights and reflections still update in real time.
+   spotlights and reflections still update in real time. The bake includes
+   the Waveswinger base. Its moving parts, Sizzler marquee, glitter and
+   variations in bulb brightness use real-time lighting only.
 
 ## How it works
 
@@ -61,6 +64,16 @@ updated binaries alongside the source changes. Normal builds use Node alone.
   speed on hills. The five cars share a path with fixed spacing. The Sizzler
   engages gradually as the train approaches. During each pass the arms turn
   twice and the three clusters each make six opposite revolutions.
+- `waveswinger.ts` uses the train's distance to rotate and lift the canopy.
+  Ten chairs hang from fixed-length chains. The swing angle follows the
+  conical pendulum equation, with a small phase offset and a tilting canopy.
+  Coloured pools on the platform follow the actual seats. Scrub to 70–85%
+  of the fairground loop for the widest swings.
+- `sleigh.ts` samples both runners of the last sleigh at 1,600 points along
+  the track. It reconstructs 650 particles from emission time, with the
+  brightest 56 casting coloured light. `glints.ts` adds depth-tested glints
+  to the HDR buffer before bloom. Bulbs use the same animation in the
+  material, glint and light passes.
 - `kit.ts` groups instances by shape. Each uses a fixed local transform and
   references an animated parent matrix. The same geometry supplies the lights.
 - `irradiance.ts` rasterises light from bulbs and strips into 16 horizontal
@@ -78,18 +91,17 @@ updated binaries alongside the source changes. Normal builds use Node alone.
   contact shading, shafts and selective focus before bloom and tone mapping.
   The main buffer is capped at 3.2 million pixels.
 - `npm test` checks track closure, carriage alignment, support clearance,
-  the speed profile, Sizzler motion, lighting assets and loop transitions. These are graphics showcases with
-  playback controls. There are no maths questions or multiplayer sessions.
+  the speed profile, both rides, glitter continuity and lighting assets.
 
 ## Performance sample
 
-Chrome on Apple M4 using Metal, 1,440 × 900 viewport, 1,944 × 1,215 render
-buffer. With global illumination enabled, each production run sampled 22 seconds of animation callbacks after
-warm-up at normal speed, covering a complete loop.
+Headless Chrome on Apple M4 using Metal, 1,440 × 900 viewport, 1,944 × 1,215 render
+buffer. With global illumination enabled, each production run sampled 11 seconds
+of animation callbacks after warm-up at 2× speed, covering a complete loop.
 
 | Loop | Mean fps | 95th percentile | 99th percentile | Intervals above 25 ms |
 | --- | ---: | ---: | ---: | ---: |
-| Midnight Midway | 60.0 | 16.8 ms | 17.4 ms | 0 / 1,320 |
-| Twilight Lapland | 60.0 | 16.8 ms | 17.4 ms | 0 / 1,321 |
+| Midnight Midway | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
+| Twilight Lapland | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
 
 These results apply to this machine and exclude page load and initial shader compilation.

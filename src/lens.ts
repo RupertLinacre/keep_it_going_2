@@ -5,7 +5,7 @@ in vec2 st;
 layout(location=0) out vec4 blurred;
 layout(location=1) out vec4 scatter;
 uniform sampler2D src,depthMap;
-uniform float aspect,fov;
+uniform float aspect,fov,focusDepth;
 uniform bool defocus,lighting;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
@@ -20,7 +20,7 @@ vec3 rayAt(vec2 p){
 }
 float coc(float d,vec2 p){
   float trainDepth=dot(trainPos-viewToWorld[3].xyz,-viewToWorld[2].xyz);
-  float depthBlur=smoothstep(9.,34.,abs(d-97.));
+  float depthBlur=smoothstep(9.,34.,abs(d-focusDepth));
   float tilt=smoothstep(.268,.536,abs(p.y-.515));
   return (.47*depthBlur+.59*tilt)*smoothstep(1.,7.,abs(d-trainDepth));
 }
