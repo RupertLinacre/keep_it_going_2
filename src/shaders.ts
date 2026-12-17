@@ -6,8 +6,7 @@ attribute vec2 bulb;
 attribute vec3 paint;
 attribute vec4 info;
 uniform mat4 joints[36];
-uniform mat4 lightVP;
-varying vec3 world, N, albedo, lightCoord;
+varying vec3 world, N, albedo;
 varying vec3 emission;
 void main(){
   mat4 m=joints[int(info.x)]*instanceMatrix;
@@ -18,7 +17,6 @@ void main(){
   float flash;
   albedo=bulbLight(paint,info,bulb,flash);
   emission=info.yzw;
-  lightCoord=(lightVP*p).xyz*.5+.5;
   gl_Position=projectionMatrix*viewMatrix*p;
 }`
 const noise=/* glsl */`
@@ -117,7 +115,8 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(bulbOnly)return pointLights(p,n,v,base);
   if(!lighting)return vec3(0.);
   float sweep=mode==0?.83:(clustered?.28:.41)+.145*cos(rideAngle*7.);
-  vec3 c=field(p,n,v,base)*(winter?.59:1.55)+sweep*power*(
+  vec3 c=field(p,n,v,base)*(winter?.59:1.55);
+  if(power>0.)c+=sweep*power*(
     localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
     localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
     localLight(p,n,v,lamps[2],vec3(1.,.48,.016),base,32.));
@@ -130,6 +129,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
 
   for(int i=0;i<3;i++){
+    if(i>0&&winter)break;
     vec3 path=p-spotPos[i];
     float a=dot(path,spotDir[i]);
     vec3 delta=path-a*spotDir[i];
@@ -137,6 +137,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     float falloff=1.-smoothstep(0.,radius*radius,dot(delta,delta));
     float gain=falloff*smoothstep(0.,.32,a)*(1.-smoothstep(1.,i==0?10.:19.,a));
     if(i==0&&gain>0.)gain*=lampVisibility(p+.018*n);
+    if(gain<=0.)continue;
     if(i>0){
       // A rotating cutout in the two show lights produces a scalloped
       // edge, and breaks the colour across objects as they cross the beam.
@@ -179,21 +180,57 @@ vec3 fogged(vec3 rgb,vec3 p){
   return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
 }
 `
-export const paint = shading + /* glsl */`
-varying vec3 world,N,albedo,lightCoord;
-varying vec3 emission;
+// Store the nearest visible surface before running the long light loops.
+// The first attachment holds normal, zone and exact window depth.
+// The second holds HDR pigment and the animated emission multiplier.
+export const geometry=driveLight+/* glsl */`
+in vec3 world,N,albedo,emission;
+layout(location=0) out vec2 surface;
+layout(location=1) out vec4 colour;
 void main(){
-  vec3 n=normalize(N), v=normalize(cameraPosition-world);
+  vec3 n=normalize(N);
+  n/=abs(n.x)+abs(n.y)+abs(n.z);
+  if(n.z<0.)n.xy=(1.-abs(n.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),n.xy));
+  // Two 10-bit octahedral coordinates and a 4-bit zone fit exactly in
+  // one float. Reserve zero for background and keep full depth precision.
+  uvec2 oct=uvec2(round((n.xy*.5+.5)*1023.));
+  uint packedNormal=oct.x|(oct.y<<10u)|((uint(round(emission.z))+1u)<<20u);
+  surface=vec2(float(packedNormal),gl_FragCoord.z);
+  colour=vec4(albedo,intensity(world,emission));
+}`
+export const paint = shading + /* glsl */`
+uniform highp sampler2D surfaces,colours;
+uniform mat4 viewToWorld,lightVP;
+uniform float aspect,fov;
+varying vec2 st;
+void main(){
+  ivec2 pixel=ivec2(gl_FragCoord.xy);
+  vec2 packedSurface=texelFetch(surfaces,pixel,0).rg;
+  uint bits=uint(packedSurface.x);
+  if(bits==0u)discard;
+  gl_FragDepth=packedSurface.y;
+  float d=2300./(230.-packedSurface.y*220.);
+  vec3 ray=mat3(viewToWorld)*vec3((st-.5)*vec2(aspect,1.)*fov,-1.);
+  vec3 world=cameraPosition+d*ray;
+  vec3 lightCoord=(lightVP*vec4(world,1.)).xyz*.5+.5;
+  vec4 colour=texelFetch(colours,pixel,0);
+  vec3 albedo=colour.rgb;
+  float zone=float((bits>>20u)-1u);
+  vec2 oct=vec2(bits&1023u,(bits>>10u)&1023u)*(2./1023.)-1.;
+  vec3 n=vec3(oct,1.-abs(oct.x)-abs(oct.y));
+  n.xy-=clamp(-n.z,0.,1.)*mix(vec2(-1.),vec2(1.),step(vec2(0.),n.xy));
+  n=normalize(n);
+  vec3 v=-normalize(ray);
   float fres=pow(1.-max(dot(n,v),0.),3.);
   float light=visibility(lightCoord+n*.00076);
-  if(mode!=0 && emission.z==5.){
+  if(mode!=0 && zone==5.){
     vec2 uv=(world.xz+vec2(40.,36.))/vec2(80.,56.);
     vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
     gl_FragColor=vec4(fogged(surface,world),1.);
     return;
   }
   if(bulbOnly){
-    gl_FragColor=vec4(emission.x>=.5?vec3(0.):.74*pointLights(world,n,v,albedo),1.);
+    gl_FragColor=vec4(colour.a>=.5?vec3(0.):.74*pointLights(world,n,v,albedo),1.);
     return;
   }
   vec3 sky=mix(vec3(.067,.033,.155),vec3(.264,.32,.608),.5+.5*n.y);
@@ -202,7 +239,7 @@ void main(){
   vec3 spec=vec3(1.,.88,.69)*light*pow(max(dot(r,key),0.),50.)*.78;
   spec+=vec3(.24,.59,1.)*pow(max(dot(r,normalize(vec3(-.73,.49,-.56))),0.),16.);
   spec+=vec3(1.,.079,.32)*pow(max(dot(r,normalize(vec3(.82,.22,-.65))),0.),16.)*.66;
-  float fill=emission.z==9.?.34+.46*swingPower:emission.z==2.?.71:(emission.z>=3.?.29+.112*power:.318);
+  float fill=zone==9.?.34+.46*swingPower:zone==2.?.71:(zone>=3.?.29+.112*power:.318);
   vec3 col=base*fill*vec3(.69,.76,1.23)
     +spec*(.06+fill*.52)+fres*vec3(.071,.087,.21)*(.58+n.y*.36);
   if(winter){
@@ -229,17 +266,27 @@ void main(){
   }
   col+=.74*illuminate(world,n,v,albedo);
 
-  if(emission.z==3. && power>0. && world.y>.265 && world.y<.288){
+  if(zone==3. && power>0. && world.y>.265 && world.y<.288){
     vec2 rel=world.xz-vec2(8.,-9.);
     float radial=length(rel);
     float stripes=.5+.5*sin(12.*atan(rel.y,rel.x)+travel*.61+radial*.8);
     col+=power*.052*pow(stripes,4.)*vec3(.31,.38,1.);
   }
-  float g=intensity(world,emission);
-  col+=g*(albedo+.009);
+  col+=colour.a*(albedo+.009);
   gl_FragColor=vec4(fogged(col,world),1.);
 }`
 
+// The wet midway reflects points of light, with a faint contribution from
+// their surroundings. The reflection is heavily filtered on the ground.
+export const reflected=driveLight+sampleField+/* glsl */`
+varying vec3 world,N,albedo,emission;
+uniform float ambient;
+void main(){
+  vec3 n=normalize(N);
+  vec3 c=albedo*(ambient*.14)+intensity(world,emission)*(albedo+.009);
+  c+=field(world,n,normalize(cameraPosition-world),albedo);
+  gl_FragColor=vec4(c,1.);
+}`
 export const fullscreen=/* glsl */`
 varying vec2 st;
 void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`

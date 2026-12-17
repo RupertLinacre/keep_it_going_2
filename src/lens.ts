@@ -70,9 +70,9 @@ void main(){
     vec3 sum=color;
     float weights=1.;
     vec2 disk=vec2(1.,0.);
-    for(int i=0;i<20;i++){
+    for(int i=0;i<12;i++){
       disk=mat2(-.73737,-.67549,.67549,-.73737)*disk;
-      vec2 p=st+disk*stepSize*sqrt((float(i)+.5)*.05);
+      vec2 p=st+disk*stepSize*sqrt((float(i)+.5)/12.);
       float other=depth(p);
       // Reject nearer occluders when blurring the distant fairground.
       float w=smoothstep(-3.,-.4,other-d);

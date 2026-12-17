@@ -51,7 +51,8 @@ for(const snow of [false,true])test((snow?'Christmas':'Fairground')+' lamps foll
   if(!snow){marquee(kit);waveswinger(kit)}
   const magic=snow?glitter(kit,{}):null
   const field=lightField(kit,{}).mesh.geometry
-  const lights=clusteredLights(kit,field,clusterUniforms())
+  const uniforms=clusterUniforms()
+  const lights=clusteredLights(kit,field,uniforms)
   const {grid}=lights
   const {point,weights}=field.attributes
   assert.equal(kit.kinds.length,point.count)
@@ -65,6 +66,14 @@ for(const snow of [false,true])test((snow?'Christmas':'Fairground')+' lamps foll
     else {turn(kit,d);poseSwing(kit,swingDrive(d))}
     advance(kit,d,course)
     lights.update(true)
+    // A gather draw covers the final partial row, but never reads past
+    // the list allocation, even as the ride changes the number of hits.
+    const {ordered,gather}=lights
+    assert.equal(ordered.viewport.w,Math.ceil(grid.ranges.at(-1)/ordered.width))
+    assert.ok(ordered.viewport.w<=ordered.height)
+    assert.equal(gather.uniforms.ids.value,grid.list)
+    assert.equal(uniforms.lightPositions.value,ordered.textures[0])
+    assert.equal(uniforms.lightEnergy.value,ordered.textures[1])
     for(const [j,id] of ids.entries()){
       assert.equal(weights.getY(id),0)
       assert.ok(at(grid,...centers.subarray(3*j,3*j+3)).includes(j))

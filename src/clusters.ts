@@ -102,7 +102,7 @@ export class ClusterGrid {
 export function clusterUniforms(){
   return {
     clustered:{value:false},bulbOnly:{value:false},
-    lightCells:{value:null as T.DataTexture|null},lightIDs:{value:null as T.DataTexture|null},
+    lightCells:{value:null as T.DataTexture|null},
     lightPositions:{value:null as T.Texture|null},lightEnergy:{value:null as T.Texture|null},
   }
 }
@@ -161,12 +161,32 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
       void main(){light=locationRange;energy=emitted;}`
   }))
   mesh.frustumCulled=false
+  // Gather the active part of each list once. Adjacent pixels in a cell
+  // then stream the same contiguous records, without a dependent ID lookup.
+  const ordered=new T.WebGLRenderTarget(row,grid.indices.length/row,{
+    type:T.FloatType,count:2,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
+  })
+  const gather=new T.ShaderMaterial({
+    uniforms:{ids:{value:grid.list},locations:{value:lights.textures[0]},energy:{value:lights.textures[1]}},
+    depthTest:false,depthWrite:false,glslVersion:T.GLSL3,
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:/* glsl */`
+      uniform highp usampler2D ids;
+      uniform highp sampler2D locations,energy;
+      layout(location=0) out vec4 center;
+      layout(location=1) out vec4 emitted;
+      void main(){
+        uint id=texelFetch(ids,ivec2(gl_FragCoord.xy),0).r;
+        ivec2 at=ivec2(id%${row}u,id/${row}u);
+        center=texelFetch(locations,at,0);
+        emitted=texelFetch(energy,at,0);
+      }`
+  })
   const v=new T.Vector3()
   function update(active:boolean){
     uniforms.lightCells.value=grid.table
-    uniforms.lightIDs.value=grid.list
-    uniforms.lightPositions.value=lights.textures[0]
-    uniforms.lightEnergy.value=lights.textures[1]
+    uniforms.lightPositions.value=ordered.textures[0]
+    uniforms.lightEnergy.value=ordered.textures[1]
     if(!active)return
     for(let j=0;j<ids.length;j++){
       const i=ids[j]
@@ -175,14 +195,15 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
       energy.setXYZ(j,src.flux.getX(i),src.flux.getY(i),src.flux.getZ(i))
     }
     centers.needsUpdate=energy.needsUpdate=true
-    grid.rebuild(centers.array as Float32Array)
+    const count=grid.rebuild(centers.array as Float32Array)
+    ordered.viewport.w=Math.ceil(count/row)
   }
-  return {mesh,lights,update,grid}
+  return {mesh,lights,update,grid,gather,ordered}
 }
 
 export const sampleClusters=/* glsl */`
 uniform bool bulbOnly;
-uniform highp usampler2D lightCells,lightIDs;
+uniform highp usampler2D lightCells;
 uniform highp sampler2D lightPositions,lightEnergy;
 vec3 pointLights(vec3 p,vec3 n,vec3 v,vec3 pigment){
   ivec3 cell=ivec3(floor((p-vec3(${ox},${oy},${oz}))/${pitch}));
@@ -191,8 +212,7 @@ vec3 pointLights(vec3 p,vec3 n,vec3 v,vec3 pigment){
   vec3 sum=vec3(0.);
   vec3 mirrorDir=reflect(-v,n);
   for(int j=limits.x;j<limits.y;j++){
-    int id=int(texelFetch(lightIDs,ivec2(j%${row},j/${row}),0).r);
-    ivec2 at=ivec2(id%${row},id/${row});
+    ivec2 at=ivec2(j%${row},j/${row});
     vec4 source=texelFetch(lightPositions,at,0);
     vec3 delta=source.xyz-p;
     float r2=dot(delta,delta);

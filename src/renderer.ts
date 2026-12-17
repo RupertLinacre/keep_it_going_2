@@ -56,7 +56,15 @@ export function createRenderer(canvas:HTMLCanvasElement){
     shadowTex:{value:shadow.depthTexture},lightVP:{value:new T.Matrix4()},
     mirror:{value:mirror.texture}, size:{value:new T.Vector2()},
   }
-  const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.paint})
+  // RG32F for normal/zone and depth, RGBA16F for colour and emission.
+  // Neither attachment is interpolated when resolving the visible samples.
+  const gbuffer=new T.WebGLRenderTarget(1,1,{count:2,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+  gbuffer.textures[0].format=T.RGFormat
+  gbuffer.textures[1].type=T.HalfFloatType
+  const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.geometry,glslVersion:T.GLSL3})
+  const reflected=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.reflected})
+  const resolve=quad(shader.paint,{...u,surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
+  resolve.depthWrite=resolve.depthTest=true
   function build(snow:boolean){
     const {course,kit,map}=makeWorld(snow)
     if(!snow){marquee(kit);waveswinger(kit)}
@@ -70,10 +78,22 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const worlds=[build(false),build(true)]
   const weather=flurries(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
+  // Shade the broad ground lighting once per 2x2 block. Rasterise the same
+  // plane at output resolution to retain exact depth at feet and railings.
+  const ground=target()
+  const groundSize={value:new T.Vector2()}
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
-    uniforms:u,vertexShader:shader.floorV,fragmentShader:shader.floorF
+    uniforms:{...u,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
+    depthTest:false,depthWrite:false
   }))
-  floor.rotation.x=-Math.PI/2
+  const base=new T.Mesh(floor.geometry,new T.ShaderMaterial({
+    uniforms:{size:u.size,src:{value:ground.texture}},
+    vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform sampler2D src;
+      uniform vec2 size;
+      void main(){gl_FragColor=texture2D(src,gl_FragCoord.xy/size);}`
+  }))
+  base.rotation.x=floor.rotation.x=-Math.PI/2
   const sky=quad(shader.sky,u)
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),sky)
   screen.frustumCulled=false
@@ -81,6 +101,18 @@ export function createRenderer(canvas:HTMLCanvasElement){
     screen.material=material
     gpu.setRenderTarget(dest)
     gpu.render(screen,camera)
+  }
+  function background(){
+    gpu.setRenderTarget(ground)
+    // The plane fills the whole frame along both paths at normal landscape
+    // aspect ratios. Tall and very wide windows can see past its edges.
+    const beyond=camera.aspect<1.2||camera.aspect>3
+    if(beyond)gpu.clear()
+    gpu.render(floor,camera)
+    gpu.setRenderTarget(hdr)
+    gpu.clear()
+    if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
+    gpu.render(base,camera)
   }
   const downs=bloom.map((_,i)=>quad(shader.down,{
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
@@ -99,6 +131,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     camera.fov=2*Math.atan(Math.max(.177,.286/camera.aspect))*180/Math.PI
     u.fov.value=Math.tan(camera.fov*Math.PI/360)*2
     camera.updateProjectionMatrix()
+    ground.setSize(Math.max(1,x>>1),Math.max(1,y>>1))
+    groundSize.value.set(ground.width,ground.height)
+    gbuffer.setSize(x,y)
     hdr.setSize(x,y)
     optics.setSize(x>>1,y>>1)
     mirror.setSize(x>>1,y>>1)
@@ -193,39 +228,40 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(u.clustered.value){
       gpu.setRenderTarget(clusters.lights)
       gpu.render(clusters.mesh,camera)
+      blit(clusters.gather,clusters.ordered)
     }
-    if(u.bulbOnly.value){
-      gpu.setRenderTarget(hdr)
+    if(!u.bulbOnly.value){
+      gpu.setRenderTarget(field.volume)
       gpu.clear()
-      gpu.render(floor,camera)
-      gpu.render(models,camera)
+      if(u.lighting.value)gpu.render(field.mesh,camera)
+      gpu.setRenderTarget(shadow)
+      gpu.clear()
+      models.overrideMaterial=depth
+      gpu.render(models,sun)
+      if(u.lighting.value){
+        gpu.setRenderTarget(beamShadow)
+        gpu.clear()
+        gpu.render(models,lamp)
+      }
+      models.overrideMaterial=null
+      if(!snow){
+        gpu.setRenderTarget(mirror)
+        gpu.clear()
+        models.overrideMaterial=reflected
+        gpu.render(models,reflection)
+        models.overrideMaterial=null
+        if(u.mode.value)gpu.render(stars,reflection)
+      }
+    }
+    gpu.setRenderTarget(gbuffer)
+    gpu.clear()
+    gpu.render(models,camera)
+    background()
+    blit(resolve,hdr)
+    if(u.bulbOnly.value){
       blit(final,null)
       return
     }
-    gpu.setRenderTarget(field.volume)
-    gpu.clear()
-    if(u.lighting.value)gpu.render(field.mesh,camera)
-    gpu.setRenderTarget(shadow)
-    gpu.clear()
-    models.overrideMaterial=depth
-    gpu.render(models,sun)
-    if(u.lighting.value){
-      gpu.setRenderTarget(beamShadow)
-      gpu.clear()
-      gpu.render(models,lamp)
-    }
-    models.overrideMaterial=null
-    if(!snow){
-      gpu.setRenderTarget(mirror)
-      gpu.clear()
-      gpu.render(models,reflection)
-      if(u.mode.value)gpu.render(stars,reflection)
-    }
-    gpu.setRenderTarget(hdr)
-    gpu.clear()
-    blit(sky,hdr)
-    gpu.render(floor,camera)
-    gpu.render(models,camera)
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(snow)gpu.render(weather,camera)

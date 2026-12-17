@@ -47,11 +47,12 @@ and chairs. Christmas has 1,071, including 193 individual tree lights and
 
 1. `clusters.ts` bins each light's sphere into a 64 × 12 × 40 world-space
    grid. Cells store offsets into a packed list of source IDs. The main
-   camera and planar reflection share it. The grid is rebuilt from the
+   camera and ground pass share it. The grid is rebuilt from the
    current pose so seeking needs no history.
 2. A single GPU pass writes position, range, intensity, colour and falloff
    parameters into two floating-point textures. The lamp glass, glint and
-   light use the same GLSL animation.
+   light use the same GLSL animation. A second pass gathers these records
+   in cell order so surface pixels read consecutive texels directly.
 3. Each surface pixel evaluates the lights in its cell, with a softened
    inverse-square falloff, smooth cutoff and individual specular highlights.
    The grid stores indices only. The diffuse volume still handles broad
@@ -128,15 +129,47 @@ updated binaries alongside the source changes. Normal builds use Node alone.
   the speed profile, both rides, glitter continuity, lighting assets and
   cluster membership, including a stress case with 4,096 overlapping lights.
 
+## Fullscreen rendering
+
+The camera and geometry use the same 3.2 million pixel budget as before.
+The renderer first stores depth, surface normal, material zone, colour and
+emission for the frontmost model at each pixel. The lighting pass reconstructs
+its world position and evaluates the lights once. The RG32F and RGBA16F
+attachments use 16 bytes per pixel together, plus a depth buffer.
+
+The ground uses one lighting sample per 2 × 2 block. A second draw restores
+full-resolution plane depth for the models, glints and particles. The wet
+floor reflects animated bulbs, glints and broad diffuse light, skipping a
+second evaluation of clustered lighting and GI. The lens uses 12 depth-aware
+blur samples. These shortcuts can soften fine snow grain, reflections and
+shadow edges. The primary view retains all the lights and moving shadows.
+
 ## Performance sample
 
-Headless Chrome on Apple M4 using Metal, 1,440 × 900 viewport, 1,944 × 1,215 render
-buffer. With **Clustered + GI** enabled, each production run sampled 11 seconds
-of animation callbacks after warm-up at 2× speed, covering a complete loop.
+Headless Chrome on Apple M4 using Metal, 2,560 × 1,440 viewport, 2,385 × 1,341
+drawing buffer, **Clustered + GI** and 35% background light. The paired test
+alternated the old and new renderers on the same page. Each batch drew 24
+equally spaced poses over a lap followed by a single pixel readback to wait
+for the GPU. Values are median elapsed milliseconds per frame over five
+batches after warm-up. This measures rendering throughput without display
+pacing or browser compositing.
+
+| Loop | Previous (`d79ade4`) | Optimised | Speedup |
+| --- | ---: | ---: | ---: |
+| Midnight Midway | 15.32 ms | 6.97 ms | 2.20× |
+| Twilight Lapland | 12.18 ms | 6.24 ms | 1.95× |
+
+At 15% and 78.5% of the fairground loop and 9.5% and 43.6% of Christmas,
+mean absolute channel differences from the previous renderer were 0.12–0.29
+on an 8-bit RGB scale.
+
+Each final fullscreen production run sampled 11 seconds of animation
+callbacks after warm-up at 2× playback speed, covering a complete loop.
 
 | Loop | Mean fps | 95th percentile | 99th percentile | Intervals above 25 ms |
 | --- | ---: | ---: | ---: | ---: |
 | Midnight Midway | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
-| Twilight Lapland | 60.0 | 16.8 ms | 16.8 ms | 0 / 661 |
+| Twilight Lapland | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
 
-These results apply to this machine and exclude page load and initial shader compilation.
+Results vary with system load and the browser. These samples exclude startup
+and shader compilation.
