@@ -29,9 +29,12 @@ export type Shape=keyof typeof shapes | T.BufferGeometry
 export const matrix = (p:V=origin,r:V=origin,s:V=[1,1,1]) =>
   new T.Matrix4().compose(new T.Vector3(...p),new T.Quaternion().setFromEuler(new T.Euler(...r,'YXZ')),new T.Vector3(...s))
 type Batch = { matrices:T.Matrix4[], data:number[], paint:number[], bulb:number[] }
+export type LightKind='area'|'bulb'|'tree'|'smallTree'|'treeFill'|'downlight'|'glitter'|'dust'
+
 // The instance transform describes the fixed part. A second transform in the
 // shader animates its parent, so the CPU only updates a few matrices per frame.
 export class Kit {
+  readonly kinds:LightKind[]=[]
   readonly joints=Array.from({length:36},()=>new T.Matrix4())
   private batches=new Map<T.BufferGeometry,Batch>()
   joint=0
@@ -46,13 +49,14 @@ export class Kit {
   }
   // Diffuse spill below shaded lamps and awnings. Place the secondary
   // source in the downlit area, where the shade directs most of the flux.
-  spill(p:V,color:number,strength:number){
+  spill(p:V,color:number,strength:number,kind:LightKind='area'){
+    this.kinds.push(kind)
     this.sources.point.push(...new T.Vector3(...p).applyMatrix4(this.base).toArray())
     this.sources.bulb.push(0,0)
     this.sources.properties.push(this.joint,1,-1,this.zone)
     this.sources.flux.push(...new T.Color(color).multiplyScalar(strength).toArray())
   }
-  part(shape:Shape, color:number, p:V,s:V,r:V=origin,glow=0,phase=-1){
+  part(shape:Shape, color:number, p:V,s:V,r:V=origin,glow=0,phase=-1,kind?:LightKind){
     const g=typeof shape==='string'?shapes[shape]:shape
     if(!this.batches.has(g)) this.batches.set(g,{matrices:[],data:[],paint:[],bulb:[]})
     const b=this.batches.get(g)!
@@ -74,14 +78,15 @@ export class Kit {
     const flux=rgb.multiplyScalar(Math.min(.43,area)*1.62/count*(this.zone===2?.25:1))
     for(let j=0;j<count;j++){
       const q=new T.Vector3(0,(j+.5)/count-.5,0).applyMatrix4(pose)
+      this.kinds.push(kind??(radius?'bulb':'area'))
       this.sources.point.push(...q.toArray())
       this.sources.properties.push(this.joint,glow,phase,this.zone)
       this.sources.bulb.push(radius,seed)
       this.sources.flux.push(...flux.toArray())
     }
   }
-  dot(c:number,p:V,r:number,glow=0,phase=-1){
-    this.part(r<.105?'bulb':'bead',c,p,[r,r,r],origin,glow,phase)
+  dot(c:number,p:V,r:number,glow=0,phase=-1,kind?:LightKind){
+    this.part(r<.105?'bulb':'bead',c,p,[r,r,r],origin,glow,phase,kind)
   }
   bar(c:number,p:V,q:V,r:number,glow=0,phase=-1){
     const a=new T.Vector3(...p), b=new T.Vector3(...q)

@@ -83,3 +83,5 @@ nav svg{width:18px;height:18px;stroke-width:1.7}
  .lighting svg{display:block}
  .ambient{align-self:center}
 }
+
+.ambient:has(#ambient:disabled){opacity:.4;pointer-events:none}

@@ -1,3 +1,4 @@
+import {clusteredLights,clusterUniforms} from './clusters'
 import {glitter} from './sleigh'
 import {glints} from './glints'
 import {lens} from './lens'
@@ -37,7 +38,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const beamShadow=new T.WebGLRenderTarget(768,768)
   beamShadow.depthTexture=new T.DepthTexture(768,768)
   const u={
-    ...transportUniforms(),
+    ...transportUniforms(),...clusterUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
@@ -62,7 +63,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const magic=snow?glitter(kit,u):null
     const models=new T.Scene()
     kit.finish(models,surface)
-    return {kit,models,course,magic,stars:glints(kit,u),field:lightField(kit,u),baked:map.texture(),direct:snow?map.texture(true):null}
+    const field=lightField(kit,u)
+    const clusters=clusteredLights(kit,field.mesh.geometry,u)
+    return {kit,models,course,magic,stars:glints(kit,u),field,clusters,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds=[build(false),build(true)]
   const weather=flurries(u)
@@ -84,7 +87,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }))
   const focus=quad(lens,{...u,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
-  const final=quad(shader.composite,{lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
+  const final=quad(shader.composite,{bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
   function resize(){
     const w=innerWidth,h=innerHeight
     const ratio=Math.min(devicePixelRatio*1.35,Math.sqrt(3200000/(w*h)))
@@ -107,10 +110,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport){
-    const {kit,models,course,magic,stars,field,baked,direct}=worlds[Number(snow)]
+    const {kit,models,course,magic,stars,field,clusters,baked,direct}=worlds[Number(snow)]
     const {position,point,duration}=course
     u.joints.value=kit.joints
-    u.mode.value=transport?mode:0
+    // The grid comparison keeps the camera, glow, GI and light phases fixed.
+    u.mode.value=transport?(mode===3?2:mode):0
+    u.clustered.value=u.mode.value!==0&&mode!==3
+    u.bulbOnly.value=mode===4&&u.clustered.value
     u.baked.value=u.mode.value!==0&&direct?direct:baked
     u.fluxMap.value=field.volume.textures[0]
     u.directionMap.value=field.volume.textures[1]
@@ -183,6 +189,19 @@ export function createRenderer(canvas:HTMLCanvasElement){
     sun.lookAt(0,0,-8)
     sun.updateMatrixWorld()
     u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
+    clusters.update(u.clustered.value)
+    if(u.clustered.value){
+      gpu.setRenderTarget(clusters.lights)
+      gpu.render(clusters.mesh,camera)
+    }
+    if(u.bulbOnly.value){
+      gpu.setRenderTarget(hdr)
+      gpu.clear()
+      gpu.render(floor,camera)
+      gpu.render(models,camera)
+      blit(final,null)
+      return
+    }
     gpu.setRenderTarget(field.volume)
     gpu.clear()
     if(u.lighting.value)gpu.render(field.mesh,camera)

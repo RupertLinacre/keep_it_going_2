@@ -16,9 +16,11 @@ const lighting=find<HTMLSelectElement>('lighting')
 const cache=new Map<boolean,Promise<Transport>>()
 let transport:Transport|undefined
 let notice:number|undefined
-let preference=lighting.value
+let preference=lighting.value, beforeSpill=2
 function changeMode(mode:number){
+  if(mode===4&&preference!=='4')beforeSpill=Number(preference)
   lighting.value=preference=String(mode)
+  compare.disabled=ambient.disabled=mode===4
   dirty=true
 }
 lighting.onchange=()=>changeMode(Number(lighting.value))
@@ -30,11 +32,12 @@ async function prepare(world:boolean){
   if(!cache.has(world))cache.set(world,loadTransport(world))
   try{
     const data=await cache.get(world)
-    if(world===snow){transport=data;lighting.value=preference;dirty=true}
+    if(world===snow){transport=data;changeMode(Number(preference))}
   }catch(error){
     cache.delete(world)
     if(world===snow){
       lighting.value='0'
+      compare.disabled=ambient.disabled=false
       dirty=true
       status.textContent='Lighting data unavailable. Showing original lighting.'
       status.hidden=false
@@ -122,7 +125,9 @@ try{
   updateAmbient()
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
-    if(e.code==='KeyL')compareAmbient()
+    if(e.code==='KeyL'&&!ambient.disabled)compareAmbient()
+    if(e.code==='KeyP'&&transport)changeMode(lighting.value==='4'?beforeSpill:4)
+    if(e.code==='KeyC'&&transport)changeMode(lighting.value==='3'?2:3)
     if(e.code==='KeyG'&&transport)changeMode(lighting.value==='2'?1:2)
     if(e.code==='KeyB'&&transport)changeMode(lighting.value==='0'?2:0)
     const option=e.code==='KeyD'?scene.defocus:null

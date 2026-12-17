@@ -88,7 +88,7 @@ const palette=[0xffbe35,0xffed90,0xff7621,0xff3680,0xc449ff,0x33dfff,0xffdc4c].m
 export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
   k.zone=7
   const start=k.sources.flux.length/3
-  for(let i=0;i<lights;i++)k.spill(origin,0,0)
+  for(let i=0;i<count;i++)k.spill(origin,0,0,i<lights?'glitter':'dust')
   k.zone=0
   const geo=new T.BufferGeometry()
   function buffer(name:string,n:number){
@@ -127,7 +127,7 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
     const centers=field.getAttribute('point') as T.InstancedBufferAttribute
     const energy=field.getAttribute('flux') as T.InstancedBufferAttribute
     if(!enabled){
-      energy.array.fill(0,start*3,(start+lights)*3)
+      energy.array.fill(0,start*3,(start+count)*3)
       energy.needsUpdate=true
       return
     }
@@ -150,14 +150,14 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
       point.setXYZ(i,p.x,p.y,p.z)
       flux.setXYZ(i,rgb.r*brightness,rgb.g*brightness,rgb.b*brightness)
       rays.setXYZ(i,star?.31+f.size*.23+pulse*.86:.105+.205*f.size,star?.3+pulse*2.7:0,f.spin+age*1.2)
-      if(star){
-        const gain=brightness*.27
-        centers.setXYZ(start+i,p.x,p.y,p.z)
-        energy.setXYZ(start+i,rgb.r*gain,rgb.g*gain,rgb.b*gain)
-      }
+      const gain=brightness*(star?.27:.011)
+      centers.setXYZ(start+i,p.x,p.y,p.z)
+      energy.setXYZ(start+i,rgb.r*gain,rgb.g*gain,rgb.b*gain)
     }
     for(const attr of [centers,energy]){
-      attr.addUpdateRange(start*3,lights*3)
+      // The isolated view skips the field draw. Only the latest pose matters.
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(start*3,count*3)
       attr.needsUpdate=true
     }
     for(const attr of [point,flux,rays])attr.needsUpdate=true

@@ -79,17 +79,18 @@ function tree(k:Kit,map:Lightmap,x:number,z:number,h:number,festive=false){
       for(let i=0;i<n;i++){
         const a=tau*i/n, f=.085+.052*Math.sin(5*a)
         const p:V=[x+Math.cos(a)*r*(1.04-f),y+ht*(f-.5),z+Math.sin(a)*r*(1.04-f)]
-        k.dot([red,honey,0x54ffdc,honey,cream][i%5],p,.114,8.5,a*3+j*2.)
+        k.dot([red,honey,0x54ffdc,honey,cream][i%5],p,.114,8.5,a*3+j*2.,h<8?'smallTree':'tree')
       }
     }
   }
   if(festive){
     k.part('star',gold,[x,h*1.043,z],[h*.094,h*.094,.94],[0,-.13,0],3.4)
     k.part('star',cream,[x,h*1.043,z+.16],[h*.059,h*.059,.75],[0,-.13,0],3)
-    k.spill([x,h*.267,z],honey,3)
+    // Mark the legacy tree fill so individual bulbs can take it over.
+    k.spill([x,h*.267,z],honey,3,'treeFill')
     for(let j=0;j<8;j++){
       const a=tau*j/8
-      k.spill([x+h*.235*Math.cos(a),h*.141,z+h*.235*Math.sin(a)],j%2?honey:0xff5630,.82)
+      k.spill([x+h*.235*Math.cos(a),h*.141,z+h*.235*Math.sin(a)],j%2?honey:0xff5630,.82,'treeFill')
     }
   }
 }

@@ -24,13 +24,42 @@ remote assets are needed.
   with the previous 100% background and press again to return. The setting
   is shared across both worlds until reload. Local light sources, their
   bounced light, glitter and animated glints keep their own brightness.
+- Press **C** to compare **Clustered + GI** (the default) with **Grid + GI**,
+  the previous renderer. Pause near 15% for the Sizzler or 78% for the
+  Waveswinger. In Christmas, look at the snow on the trees and the rails
+  behind the sleighs.
+- Press **P** for **Bulb spill only**. It hides the glowing bulbs, bloom,
+  ambient light and other light sources so you can see the coloured light
+  falling on geometry. Press **P** again to restore the previous view.
 - Pause and press **G** to isolate the effect of bounced light. It switches
-  between **Global illumination** (the default) and **Direct light**, keeping
+  between **Clustered + GI** and **Direct light**, keeping
   the camera, exposure, direct lights and sky visibility fixed. Watch the
   chalet walls, the undersides of the cars and the Sizzler platform.
 - Press **B** to compare global illumination with the **Original** lighting
   model on the current geometry, without glitter or glints. **D** toggles depth of field.
-  The top-right menu also selects any of the three lighting modes.
+  The top-right menu also selects any of the five lighting modes.
+
+## Clustered lighting
+
+The fairground has 1,424 local sources, including 22 lamps under the cars
+and chairs. Christmas has 1,071, including 193 individual tree lights and
+650 particles. Each light follows its own animated parent or particle.
+
+1. `clusters.ts` bins each light's sphere into a 64 × 12 × 40 world-space
+   grid. Cells store offsets into a packed list of source IDs. The main
+   camera and planar reflection share it. The grid is rebuilt from the
+   current pose so seeking needs no history.
+2. A single GPU pass writes position, range, intensity, colour and falloff
+   parameters into two floating-point textures. The lamp glass, glint and
+   light use the same GLSL animation.
+3. Each surface pixel evaluates the lights in its cell, with a softened
+   inverse-square falloff, smooth cutoff and individual specular highlights.
+   The grid stores indices only. The diffuse volume still handles broad
+   sources such as windows and strips, plus a reduced fill under the trees.
+4. Individual bulbs cast direct light without their own shadow maps, so
+   light can pass through thin objects. Twinkling does not update the
+   precomputed diffuse bounces. The Sizzler retains a faint stylised streak
+   behind each moving pool in the full view.
 
 ## Global illumination
 
@@ -75,13 +104,13 @@ updated binaries alongside the source changes. Normal builds use Node alone.
   Coloured pools on the platform follow the actual seats. Scrub to 70–85%
   of the fairground loop for the widest swings.
 - `sleigh.ts` samples both runners of the last sleigh at 1,600 points along
-  the track. It reconstructs 650 particles from emission time, with the
-  brightest 56 casting coloured light. `glints.ts` adds depth-tested glints
-  to the HDR buffer before bloom. Bulbs use the same animation in the
+  the track. It reconstructs particles from emission time. All 650 contribute
+  light in clustered mode and the brightest 56 in grid mode. `glints.ts` adds
+  depth-tested glints to the HDR buffer before bloom. Bulbs use the same animation in the
   material, glint and light passes.
 - `kit.ts` groups instances by shape. Each uses a fixed local transform and
   references an animated parent matrix. The same geometry supplies the lights.
-- `irradiance.ts` rasterises light from bulbs and strips into 16 horizontal
+- `irradiance.ts` rasterises broad sources (all lamps in grid mode) into 16 horizontal
   layers. Two HDR textures store incoming colour and its dominant direction.
   The material shader interpolates between layers. This is approximate and
   local light can leak through thin surfaces.
@@ -96,12 +125,13 @@ updated binaries alongside the source changes. Normal builds use Node alone.
   contact shading, shafts and selective focus before bloom and tone mapping.
   The main buffer is capped at 3.2 million pixels.
 - `npm test` checks track closure, carriage alignment, support clearance,
-  the speed profile, both rides, glitter continuity and lighting assets.
+  the speed profile, both rides, glitter continuity, lighting assets and
+  cluster membership, including a stress case with 4,096 overlapping lights.
 
 ## Performance sample
 
 Headless Chrome on Apple M4 using Metal, 1,440 × 900 viewport, 1,944 × 1,215 render
-buffer. With global illumination enabled, each production run sampled 11 seconds
+buffer. With **Clustered + GI** enabled, each production run sampled 11 seconds
 of animation callbacks after warm-up at 2× speed, covering a complete loop.
 
 | Loop | Mean fps | 95th percentile | 99th percentile | Intervals above 25 ms |

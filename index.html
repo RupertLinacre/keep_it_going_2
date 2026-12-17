@@ -14,11 +14,13 @@
 <button data-world="fairground"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="8"/><path d="M6 22l6-12 6 12M4 10h16M12 2v8M6 4l12 12M6 16 18 4"/></svg>Fairground</button>
 <button data-world="lapland"><svg viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4M3 14l4 1-1 4M21 10l-4-1 1-4M21 14l-4 1 1 4"/></svg>Christmas</button>
 </nav>
-<label class="lighting" title="G toggles bounced light. B compares the original renderer.">
+<label class="lighting" title="P isolates bulb spill. C compares clustered bulbs with the grid. G toggles bounced light. B compares the original renderer.">
 <svg viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg>
 <select id="lighting" aria-label="Lighting mode">
-<option value="2">Global illumination</option>
+<option value="2">Clustered + GI</option>
+<option value="3">Grid + GI</option>
 <option value="1">Direct light</option>
+<option value="4">Bulb spill only</option>
 <option value="0">Original</option>
 </select>
 </label>

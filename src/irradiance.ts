@@ -5,6 +5,7 @@ import type {Kit} from './kit'
 // can never blink out of step with the pool of light it casts.
 export const driveLight=/* glsl */`
 uniform int mode;
+uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
@@ -103,6 +104,13 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
   for(const [key,array] of Object.entries(kit.sources)){
     geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,16))
   }
+  // Keep the broad lighting pass for large surfaces. Switch the small
+  // emitters over entirely so they are never counted in both passes.
+  const weights=kit.kinds.flatMap(kind=>[
+    kind==='dust'?0:1,
+    kind==='area'?1:kind==='treeFill'?.12:0
+  ])
+  geom.setAttribute('weights',new T.InstancedBufferAttribute(new Float32Array(weights),2,false,16))
   geom.instanceCount=kit.sources.flux.length/3*16
   const material=new T.ShaderMaterial({
     glslVersion:T.GLSL3,uniforms,
@@ -110,7 +118,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
     blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
     vertexShader:driveLight+/* glsl */`
       in vec3 point,flux;
-      in vec2 bulb;
+      in vec2 bulb,weights;
       in vec4 properties;
       uniform mat4 joints[36];
       out vec3 toLamp,energy;
@@ -119,7 +127,12 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
       void main(){
         float layer=float(gl_InstanceID%16);
         vec3 p=(joints[int(properties.x)]*vec4(point,1.)).xyz;
-        float gain=intensity(p,properties.yzw);
+        float weight=clustered?weights.y:weights.x;
+        if(weight==0.){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        float gain=weight*intensity(p,properties.yzw);
         float flash;
         energy=bulbLight(flux,properties,bulb,flash)*gain;
         if(mode!=0 && properties.w==4. && bulb.x>0.)energy*=1.66;

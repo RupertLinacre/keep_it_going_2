@@ -1,3 +1,4 @@
+import {sampleClusters} from './clusters'
 import {transportShader} from './transport'
 import {driveLight,sampleField} from './irradiance'
 export const vertex = driveLight+/* glsl */`
@@ -26,6 +27,7 @@ float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);ret
 export const shading = driveLight+sampleField+noise+/* glsl */`
 uniform bool lighting,winter;
 uniform float ambient;
+${sampleClusters}
 ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
@@ -112,15 +114,17 @@ vec3 chairLights(vec3 p){
   return color*(.09+1.18*swingPower);
 }
 vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
+  if(bulbOnly)return pointLights(p,n,v,base);
   if(!lighting)return vec3(0.);
-  float sweep=mode==0?.83:.41+.145*cos(rideAngle*7.);
+  float sweep=mode==0?.83:(clustered?.28:.41)+.145*cos(rideAngle*7.);
   vec3 c=field(p,n,v,base)*(winter?.59:1.55)+sweep*power*(
     localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
     localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
     localLight(p,n,v,lamps[2],vec3(1.,.48,.016),base,32.));
+  if(clustered)c+=pointLights(p,n,v,base);
   if(power>.01 && p.y<.4 && length(p.xz-vec2(8.,-9.))<10.55)
-    c+=power*.37*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
-  if(!winter && p.y<.34 && length(p.xz-vec2(-31.9,-7.7))<7.18)
+    c+=power*(clustered?.19:.37)*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
+  if(!clustered && !winter && p.y<.34 && length(p.xz-vec2(-31.9,-7.7))<7.18)
     c+=chairLights(p);
   if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
@@ -153,6 +157,7 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
     vec3 n=normalize(normal+vec3(slope.x+.034*(flake-.5),0.,slope.y));
     vec3 moon=vec3(.038,.066,.153)+sun*vec3(.065,.106,.218);
     vec3 spill=illuminate(world,n,v,vec3(.53,.401,.279));
+    if(bulbOnly)return spill*.83*mix(.28,1.,lightmap.a)*mix(.3,1.,traced.a);
     if(mode==0){
       if(lighting)spill+=lightmap.rgb*vec3(2.24,1.89,1.38);
     }else{
@@ -169,6 +174,7 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
     return col;
 }
 vec3 fogged(vec3 rgb,vec3 p){
+  if(bulbOnly)return rgb;
   float haze=1.-smoothstep(-55.,-23.,p.z);
   return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
 }
@@ -184,6 +190,10 @@ void main(){
     vec2 uv=(world.xz+vec2(40.,36.))/vec2(80.,56.);
     vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
     gl_FragColor=vec4(fogged(surface,world),1.);
+    return;
+  }
+  if(bulbOnly){
+    gl_FragColor=vec4(emission.x>=.5?vec3(0.):.74*pointLights(world,n,v,albedo),1.);
     return;
   }
   vec3 sky=mix(vec3(.067,.033,.155),vec3(.264,.32,.608),.5+.5*n.y);
@@ -300,6 +310,10 @@ void main(){
       reflected+=.1*(texture2D(mirror,q+d).rgb+texture2D(mirror,q-d).rgb);
     }
     vec3 base=vec3(.061,.029,.102);
+    if(bulbOnly){
+      gl_FragColor=vec4(.82*pointLights(world,vec3(0,1,0),v,base*1.94)*mix(.34,1.,lightmap.a)*mix(.3,1.,traced.a),1.);
+      return;
+    }
     col=ambient*base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
     if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
@@ -326,11 +340,13 @@ void main(){
 export const composite=/* glsl */`
 varying vec2 st;
 uniform sampler2D src,lensColor,scattering,b0,b1,b2,b3,b4,b5;
+uniform bool bulbOnly;
 void main(){
   vec3 glow=texture2D(b1,st).rgb*.25+texture2D(b2,st).rgb*.18+texture2D(b3,st).rgb*.21+texture2D(b4,st).rgb*.255+texture2D(b5,st).rgb*.315;
   vec4 blurred=texture2D(lensColor,st);
   vec3 c=mix(texture2D(src,st).rgb,blurred.rgb,blurred.a)+texture2D(scattering,st).rgb+glow*.31;
   c*=texture2D(scattering,st).a;
+  if(bulbOnly)c=texture2D(src,st).rgb;
   c*= .86-.57*dot(st-.5,st-.5);
   c=max(c-.003,vec3(0.));
   c=(c*(2.1*c+.078))/(c*(2.07*c+.79)+.202);

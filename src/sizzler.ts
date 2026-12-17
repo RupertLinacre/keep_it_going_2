@@ -72,7 +72,7 @@ export function sizzler(k:Kit){
         k.bar(lemon,[-.69,.788,-.71],[-.69,.788,.71],.05)
         for(let n=-3;n<=3;n++)for(const y of [.18,.54])
           k.dot(y>.2?lemon:c,[.807,y,n*.226],.074,6,n+3)
-        k.part('soft',c,[0,-.32,0],[1.2,.084,1.44],origin,2)
+        k.part('soft',c,[0,-.32,0],[1.2,.084,1.44],origin,2,-1,'downlight')
         figure(k,[-.06,.39,0],-Math.PI/2,i+j)
       })
     })

@@ -91,7 +91,7 @@ export function waveswinger(k:Kit){
         k.bar(c,[-.411,.32,s*.459],[.416,.35,s*.459],.072,.72)
         for(let j=-1;j<=1;j++)k.dot(lemon,[j*.36,0,.56*s],.078,5,i+j+2)
       }
-      k.spill([0,-.27,0],c,1.87)
+      k.spill([0,-.27,0],c,1.87,'downlight')
       figure(k,[.043,.118,0],Math.PI/2,i)
     })
   }
