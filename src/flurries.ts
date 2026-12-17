@@ -47,11 +47,12 @@ export function flurries(uniforms:Record<string,T.IUniform>){
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      uniform float ambient;
       varying float warm;
       varying float kind,brightness;
       void main(){
         float a=1.-smoothstep(.16,.5,length(gl_PointCoord-.5));
-        gl_FragColor=vec4(mix(vec3(.88,.93,1.),vec3(.44,.46,.56),kind)+vec3(3.,1.15,.2)*warm,a*brightness);
+        gl_FragColor=vec4(ambient*mix(vec3(.88,.93,1.),vec3(.44,.46,.56),kind)+vec3(3.,1.15,.2)*warm,a*brightness);
       }`
   })
   const snow=new T.Points(geometry,material)

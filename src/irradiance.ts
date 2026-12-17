@@ -43,13 +43,17 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   float beat=.5+.5*cos(t*(9.+floor(13.*seed))+seed*109.);
   float slow=.5+.5*sin(t*(2.+floor(seed*5.))+seed*93.);
   flash=pow(beat,9.)*smoothstep(.38,.97,slow);
+  // Let individual bulbs fall quiet between glints even while a whole
+  // bank is chasing. This rhythm stays independent of the ambient slider.
+  float shimmer=.5+.5*sin(t*(13.+floor(seed*19.))+seed*217.);
+  float sparkle=.56+.55*shimmer+.92*flash;
   float gain=.54+.48*slow+.31*beat+2.7*flash;
   if(zone==9. && phase>=0.){
     float wave=info.x==0.?4.*(phase-swingAngle):info.x==12.?phase-swingAngle*4.:phase+swingAngle*5.;
     float pulse=.5+.5*cos(wave);
     flash*=.13+.87*swingPower;
     float chase=.23+1.66*pulse*pulse;
-    return rgb*(.14+swingPower*chase+flash*2.2);
+    return rgb*(.12+swingPower*chase*sparkle+flash*2.45);
   }else if(zone==8.){
     // Phase is the azimuth of a stationary bulb. Three coloured crests
     // rotate in step with the actual hubs, with a short trailing ripple.
@@ -61,14 +65,14 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     float ripple=.5+.5*cos(18.*a-rideAngle*5.);
     vec3 wash=mat3(vec3(1.,.01,.24),vec3(.01,.78,1.),vec3(1.,.33,.016))*weight;
     flash*=.64*power;
-    return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.36+1.84*ripple*ripple+flash));
+    return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.27+1.94*ripple*ripple+flash)*sparkle);
   }else if(zone==4.){
     // Intermittent clear, ruby, jade and ice-blue bulbs amid warm gold.
     vec3 tint=seed<.135?vec3(1.,.012,.082):seed<.27?vec3(.015,1.,.48):
       seed<.41?vec3(.032,.38,1.):seed<.49?vec3(1.,.065,.52):vec3(1.,.48,.072);
     rgb=max(rgb.r,max(rgb.g,rgb.b))*tint;
     float wave=phase<0.?slow:.5+.5*cos(phase-t*6.);
-    gain=.21+.69*slow+.89*wave*wave+4.7*flash;
+    gain=.11+(.65*slow+.96*wave*wave)*sparkle+5.*flash;
   }else if(zone==3. && phase>=0.){
     // Outward pairs along the arms, a counter-chase on the cars and
     // the slower ring around the platform all follow the train clutch.
@@ -77,7 +81,7 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     float chase=.5+.5*cos(run);
     float peak=chase*chase*chase;
     flash*=power*(.42+.58*peak);
-    gain=.075+.12*slow+power*(.07+1.95*peak)+flash*1.8;
+    gain=.055+.11*slow+power*(.06+2.08*peak)*sparkle+flash*2.15;
     if(info.x>1.)gain*=.92;
   }else if(zone==1.){
     gain=.55+.52*slow+3.6*flash;

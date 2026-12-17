@@ -42,7 +42,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
-    lighting:{value:true},defocus:{value:true},
+    ambient:{value:1},lighting:{value:true},defocus:{value:true},
     trainPos:{value:new T.Vector3()},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
     focusDepth:{value:97},aspect:{value:1}, fov:{value:1}, tilt:{value:0},
@@ -214,5 +214,5 @@ export function createRenderer(canvas:HTMLCanvasElement){
     blit(focus,optics)
     blit(final,null)
   }
-  return {render,resize,lighting:u.lighting,defocus:u.defocus}
+  return {render,resize,ambient:u.ambient,lighting:u.lighting,defocus:u.defocus}
 }

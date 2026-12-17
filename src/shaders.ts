@@ -25,6 +25,7 @@ float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);ret
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
 uniform bool lighting,winter;
+uniform float ambient;
 ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
@@ -159,8 +160,8 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
       spill=spill*.83+lightmap.rgb*vec3(1.93,1.51,1.07)+received*vec3(1.57,1.28,1.);
     }
     float grain=1.+.057*(flake-.5)+.38*slope.y;
-    vec3 col=grain*(moon+spill)*mix(.28,1.,lightmap.a);
-    col+=smoothstep(.991,1.,flake)*(.075+spill*.154)*sun;
+    vec3 col=grain*(ambient*moon+spill)*mix(.28,1.,lightmap.a);
+    col+=smoothstep(.991,1.,flake)*(.075*ambient+spill*.154)*sun;
     if(mode!=0){
       col*=mix(.3,1.,traced.a);
       col+=indirect(world,vec3(0,1,0),vec3(.83,.85,.94),true);
@@ -169,7 +170,7 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
 }
 vec3 fogged(vec3 rgb,vec3 p){
   float haze=1.-smoothstep(-55.,-23.,p.z);
-  return mix(rgb,winter?vec3(.054,.099,.214):vec3(.048,.021,.074),haze*.92);
+  return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
 }
 `
 export const paint = shading + /* glsl */`
@@ -196,11 +197,16 @@ void main(){
     +spec*(.06+fill*.52)+fres*vec3(.071,.087,.21)*(.58+n.y*.36);
   if(winter){
     // A cool key on the snow and diffuse light reflected up from the ground.
-    vec3 bounce=texture2D(baked,(world.xz+vec2(40.,36.))/vec2(80.,56.)).rgb;
     vec3 cool=vec3(.052,.097,.209)*(.66+.34*n.y);
     cool+=vec3(.087,.129,.223)*light*max(0.,dot(n,key));
     col=albedo*(cool+vec3(.053,.08,.14)*max(0.,-n.y))+.24*spec+vec3(.029,.065,.12)*fres;
-    if(lighting&&mode==0)col+=1.4*bounce*albedo*exp(-world.y*.57);
+  }
+  // Scale the sky, moon, rim and studio highlights in linear space before
+  // local lamps, traced light, reflections and emissive materials are added.
+  col*=ambient;
+  if(winter&&lighting&&mode==0){
+    vec3 bounce=texture2D(baked,(world.xz+vec2(40.,36.))/vec2(80.,56.)).rgb;
+    col+=1.4*bounce*albedo*exp(-world.y*.57);
   }
   if(mode!=0){
     // The baseline carries a uniform tint into every shadow. Let geometry
@@ -230,7 +236,7 @@ void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
 
 export const sky = noise+/* glsl */`
 varying vec2 st;
-uniform float travel, power, aspect, fov, tilt;
+uniform float travel, power, aspect, fov, tilt, ambient;
 float star(vec2 p,float scale){
   vec2 grid=p*scale;
   vec2 i=floor(grid);
@@ -246,6 +252,7 @@ void main(){
   vec2 p=uv*fov+vec2(.019*sin(travel*.078539816),-tilt);
   vec3 col=mix(vec3(.058,.018,.124),vec3(.029,.012,.112),smoothstep(-.25,.085,p.y));
   col=mix(col,vec3(.008,.009,.062),smoothstep(.055,.24,p.y));
+  col*=ambient;
   col+=vec3(.57,.73,1.)*star(p,24.)+vec3(.9,.44,.52)*star(p+33.,41.)*.42;
   vec2 q=uv-vec2(.34*aspect,.335);
   float moon=1.-smoothstep(.056,.057,length(q));
@@ -293,7 +300,7 @@ void main(){
       reflected+=.1*(texture2D(mirror,q+d).rgb+texture2D(mirror,q-d).rgb);
     }
     vec3 base=vec3(.061,.029,.102);
-    col=base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
+    col=ambient*base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
     if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
     col*=mix(.34,1.,lightmap.a);

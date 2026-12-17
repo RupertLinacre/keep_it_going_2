@@ -19,6 +19,11 @@ remote assets are needed.
   Links ending in `#fairground` and `#lapland` open those scenes directly.
 - **Space** pauses or resumes, **R** replays and **F** toggles full screen.
   Use the timeline to scrub and the speed buttons for 0.5×, 1× or 2× playback.
+- **Background light** adjusts the general illumination from 0% to 150%.
+  The default is 35%. Click the moon or press **L** to compare your level
+  with the previous 100% background and press again to return. The setting
+  is shared across both worlds until reload. Local light sources, their
+  bounced light, glitter and animated glints keep their own brightness.
 - Pause and press **G** to isolate the effect of bounced light. It switches
   between **Global illumination** (the default) and **Direct light**, keeping
   the camera, exposure, direct lights and sky visibility fixed. Watch the
@@ -102,6 +107,6 @@ of animation callbacks after warm-up at 2× speed, covering a complete loop.
 | Loop | Mean fps | 95th percentile | 99th percentile | Intervals above 25 ms |
 | --- | ---: | ---: | ---: | ---: |
 | Midnight Midway | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
-| Twilight Lapland | 60.0 | 16.7 ms | 16.8 ms | 0 / 661 |
+| Twilight Lapland | 60.0 | 16.8 ms | 16.8 ms | 0 / 661 |
 
 These results apply to this machine and exclude page load and initial shader compilation.

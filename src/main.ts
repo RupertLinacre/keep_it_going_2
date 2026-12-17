@@ -6,6 +6,9 @@ import {createRenderer} from './renderer'
 const find=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T
 const status=find('status')
 const slider=find<HTMLInputElement>('seek')
+const ambient=find<HTMLInputElement>('ambient')
+const level=find<HTMLOutputElement>('level')
+const compare=find<HTMLButtonElement>('compare')
 const toggle=find('toggle')
 const speeds=document.querySelectorAll<HTMLButtonElement>('[data-speed]')
 const worlds=document.querySelectorAll<HTMLButtonElement>('[data-world]')
@@ -89,15 +92,37 @@ if(!document.fullscreenEnabled)find('full').style.display='none'
 document.onfullscreenchange=()=>find('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 window.onkeydown=e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
-  if(e.code==='Space'&&e.target!==lighting){e.preventDefault();setPause(!paused)}
+  if(e.code==='Space'&&e.target!==lighting&&e.target!==compare){e.preventDefault();setPause(!paused)}
   if(e.code==='KeyR')replay()
   if(e.code==='KeyF')full()
 }
 document.onvisibilitychange=()=>{last=0}
 try{
   const scene=createRenderer(document.querySelector('canvas')!)
+  // Keep the chosen level across world changes and allow a same-frame
+  // comparison with the old sky and moonlight, even while paused.
+  let chosen=Number(ambient.defaultValue)
+  function updateAmbient(){
+    const value=ambient.valueAsNumber
+    if(value!==100)chosen=value
+    scene.ambient.value=value/100
+    level.value=value+'%'
+    ambient.setAttribute('aria-valuetext',level.value)
+    ambient.style.setProperty('--at',100*value/Number(ambient.max)+'%')
+    compare.title=value===100?`Restore ${chosen}% (L)`:'Compare with 100% (L)'
+    compare.setAttribute('aria-label',compare.title)
+    dirty=true
+  }
+  function compareAmbient(){
+    ambient.valueAsNumber=ambient.valueAsNumber===100?chosen:100
+    updateAmbient()
+  }
+  ambient.oninput=updateAmbient
+  compare.onclick=compareAmbient
+  updateAmbient()
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
+    if(e.code==='KeyL')compareAmbient()
     if(e.code==='KeyG'&&transport)changeMode(lighting.value==='2'?1:2)
     if(e.code==='KeyB'&&transport)changeMode(lighting.value==='0'?2:0)
     const option=e.code==='KeyD'?scene.defocus:null
