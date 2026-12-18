@@ -45,6 +45,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const u={
     endless:{value:false},scroll:{value:0},surfaceOrigin:{value:0},railOffset:{value:0},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
+    midway:{value:new T.Vector3()},riders:{value:new T.Vector4()},
     stacks:{value:Array.from({length:21},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
@@ -189,6 +190,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
     const driven=pass&&!snow?running!.animate(pass,kit):null
+    u.midway.value.set(driven?.current.zone??0,driven?.t??0,driven?.gain??0)
+    if(driven)u.riders.value.copy(driven.riders)
     u.rideAngle.value=snow?0:driven?.angle??drive(x).angle
     u.power.value=snow?0:driven?.power??turn(kit,x)
     const swing=snow?null:driven?.swing??swingDrive(x)
@@ -223,12 +226,25 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.spotDir.value[1].set(.48+.64*sweep,.28-1.47*mix,1).normalize()
     u.spotDir.value[2].set(-.48+.64*Math.sin(phase*5+1.3),.28-1.32*mix,1.-1.62*mix).normalize()
     const fade=high?(x>0?(x-64)/14:(-23-x)/16):(x>0?(64-x)/11:(23+x)/11)
-    if(pass&&!snow){
-      const {x:cx,y:cz}=u.rideCenter.value
-      pink.set(cx-6,.7,cz-6)
-      blue.set(cx+6,.7,cz-6)
+    let energy=snow?0:pass?u.power.value:Math.min(1,Math.max(0,fade))*(high?.87:1)
+    if(driven&&pass){
+      const {z,zone,radius}=driven.current
+      const cx=driven.current.x-pass.x
+      pink.set(cx-6,.7,z-6)
+      blue.set(cx+6,.7,z-6)
+      if(zone>=10){
+        // Cross two beams from the front corners of the platform. Sweep
+        // across the moving cars, but tilt up onto the taller structures.
+        const reach=radius*.62
+        const aim=zone===11?3:7
+        const pan=2.6*Math.sin(driven.t*Math.PI*6)
+        pink.set(cx-reach,.7,z+reach)
+        blue.set(cx+reach,.7,z+reach)
+        u.spotDir.value[1].set(reach+pan,aim,-reach).normalize()
+        u.spotDir.value[2].set(-reach+pan,aim,-reach).normalize()
+        energy=driven.gain*.84
+      }
     }
-    const energy=snow?0:pass?u.power.value:Math.min(1,Math.max(0,fade))*(high?.87:1)
     u.spotColor.value[1].set(.52,.019,.171).multiplyScalar(energy)
     u.spotColor.value[2].set(.013,.255,.58).multiplyScalar(energy)
     // Broad tracking, with the train's position averaged across several

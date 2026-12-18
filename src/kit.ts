@@ -33,9 +33,10 @@ export type LightKind='area'|'bulb'|'tree'|'smallTree'|'treeFill'|'downlight'|'g
 
 // The instance transform describes the fixed part. A second transform in the
 // shader animates its parent, so the CPU only updates a few matrices per frame.
+export const jointCount=48
 export class Kit {
   readonly kinds:LightKind[]=[]
-  readonly joints=Array.from({length:36},()=>new T.Matrix4())
+  readonly joints=Array.from({length:jointCount},()=>new T.Matrix4())
   private batches=new Map<T.BufferGeometry,Batch>()
   joint=0
   zone=0

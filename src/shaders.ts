@@ -1,3 +1,4 @@
+import {jointCount} from './kit.ts'
 import {sampleClusters} from './clusters'
 import {transportShader} from './transport'
 import {driveLight,sampleField} from './irradiance'
@@ -5,7 +6,7 @@ export const vertex = driveLight+/* glsl */`
 attribute vec2 bulb;
 attribute vec3 paint;
 attribute vec4 info;
-uniform mat4 joints[36];
+uniform mat4 joints[${jointCount}];
 varying vec3 world, N, albedo;
 varying vec3 emission;
 void main(){
@@ -246,6 +247,7 @@ void main(){
   spec+=vec3(.24,.59,1.)*pow(max(dot(r,normalize(vec3(-.73,.49,-.56))),0.),16.);
   spec+=vec3(1.,.079,.32)*pow(max(dot(r,normalize(vec3(.82,.22,-.65))),0.),16.)*.66;
   float fill=zone==9.?.34+.46*swingPower:zone==2.?.71:(zone>=3.?.29+.112*power:.318);
+  if(zone>=10.)fill=.33+.25*rideGain(zone);
   vec3 col=base*fill*vec3(.69,.76,1.23)
     +spec*(.06+fill*.52)+fres*vec3(.071,.087,.21)*(.58+n.y*.36);
   if(winter){

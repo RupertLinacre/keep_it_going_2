@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {Kit} from './kit'
+import {jointCount,type Kit} from './kit.ts'
 import {driveLight} from './irradiance.ts'
 
 // Render into the linear HDR target so small glints also drive the bloom
@@ -44,7 +44,7 @@ export function glints(kit:Kit,uniforms:Record<string,T.IUniform>){
       attribute vec4 info;
       attribute vec3 paint;
       attribute vec2 bulb;
-      uniform mat4 joints[36];
+      uniform mat4 joints[${jointCount}];
       uniform vec2 size;
       varying vec4 glint;
       varying vec3 tint;

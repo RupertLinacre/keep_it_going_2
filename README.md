@@ -1,7 +1,8 @@
 # Keep it going! · Miniature railways
 
 Two seeded endless railways and two fixed showcase loops for recent desktop
-browsers with WebGL 2 and floating-point colour buffers. The Midnight Midway train powers a Sizzler and a Waveswinger.
+browsers with WebGL 2 and floating-point colour buffers. Midnight Midway
+has five rides in Endless and a Sizzler and Waveswinger in the fixed loop.
 In Twilight Lapland, five connected sleighs wind between chalets and climb
 around a Christmas tree. The original game
 remains a separate project.
@@ -21,6 +22,13 @@ resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
 **R** restarts the same course. Switching worlds keeps the seed and starts at
 zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
 here. Turn Endless off to restore the original timeline and GI comparisons.
+
+On the fairground route, the first hills power a spinning pendulum. Next,
+ten Waltzer tubs spin and bank over a three-hill deck. At the first loop,
+watch four riders slide down the helter-skelter with a wave of bulbs
+following each mat. With seed `night` at 1×, these rides are in full swing
+around 2.6, 8.4 and 16 seconds. The Waveswinger and Sizzler follow, then
+the sequence repeats on different stretches of track.
 
 The opening hills lead into a climb, a banked vertical loop, a spiral and a
 slalom. Later sections include double loops and two-turn helices. With seed

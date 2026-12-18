@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {Kit} from './kit'
+import {jointCount,type Kit} from './kit.ts'
 
 // The visible material and the light volume share this function so a bulb
 // can never blink out of step with the pool of light it casts.
@@ -7,12 +7,18 @@ export const driveLight=/* glsl */`
 uniform int mode;
 uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
+// Active ride zone, distance through the section and power at the gate.
+uniform vec3 midway;
+uniform vec4 riders;
+float rideGain(float zone){return zone==midway.x?midway.z:0.;}
 uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
   float d=length(p-trainPos);
-  if(zone==9.){
+  if(zone>=10.){
+    if(phase<0.)g*=.3+.78*rideGain(zone);
+  }else if(zone==9.){
     if(phase<0.)g*=.21+.85*swingPower;
     else if(mode==0)g*=.2+swingPower;
   }else if(zone==0.){
@@ -49,7 +55,25 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   float shimmer=.5+.5*sin(t*(13.+floor(seed*19.))+seed*217.);
   float sparkle=.56+.55*shimmer+.92*flash;
   float gain=.54+.48*slow+.31*beat+2.7*flash;
-  if(zone==9. && phase>=0.){
+  if(zone>=10. && phase>=0.){
+    // Light runs up the legs and out along the boom. The Waltzer has
+    // counter-rotating scallops, the slide a descending string of crests.
+    float motion=midway.y*6.2831853;
+    float wave=zone==10.?2.*phase-7.*motion:
+      zone==11.?5.*phase+(info.x==31.?8.:-6.)*motion:4.*phase-7.*motion;
+    float pulse=.5+.5*cos(wave);
+    float peak=pulse*pulse*pulse;
+    float on=rideGain(zone);
+    if(zone==12. && phase<6.284){
+      // A small wave of light runs alongside each sliding mat, trailing
+      // it by a couple of bulbs. Hidden riders have progress -1.
+      vec4 delta=abs(phase/6.2831853+.012-riders);
+      float d=min(min(delta.x,delta.y),min(delta.z,delta.w));
+      peak=.16*peak+1.14*(1.-smoothstep(.004,.045,d));
+    }
+    flash*=on*(.28+.72*peak);
+    gain=.13+.09*slow+on*(.18+1.96*peak)*sparkle+flash*2.1;
+  }else if(zone==9. && phase>=0.){
     float wave=info.x==0.?4.*(phase-swingAngle):info.x==12.?phase-swingAngle*4.:phase+swingAngle*5.;
     float pulse=.5+.5*cos(wave);
     flash*=.13+.87*swingPower;
@@ -120,7 +144,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
       in vec3 point,flux;
       in vec2 bulb,weights;
       in vec4 properties;
-      uniform mat4 joints[36];
+      uniform mat4 joints[${jointCount}];
       out vec3 toLamp,energy;
       out vec2 tileUV;
       out float range2;

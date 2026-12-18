@@ -71,6 +71,25 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   }
 }
 
+// No ride repeats inside the three visible sections. Each mechanism can
+// therefore own one set of joints, even while the next tile is prepared.
+const midway=[
+  {name:'pendulum',zone:10,radius:10,depth:-8,colour:0xff3978},
+  {name:'waltzer',zone:11,radius:10,depth:-14,colour:0xff9841},
+  {name:'helter',zone:12,radius:6.6,depth:-11,colour:0xff852e},
+  {name:'swing',zone:9,radius:8,depth:-9,colour:0xff418a},
+  {name:'sizzler',zone:3,radius:11.6,depth:-11,colour:0xff418a}
+] as const
+export function attraction(part:Section){
+  const ride=midway[(part.id%midway.length+midway.length)%midway.length]
+  // The pendulum swings across a shallow rectangular stage.
+  const extent=ride.name==='pendulum'?6.1:ride.radius
+  const z=part.kind==='helix'?-8.5-extent:ride.depth
+  // Leave a clear view down the chute beside the first inversion.
+  const x=ride.name==='helter'&&part.kind==='loop'?-6:0
+  return {...ride,x,z}
+}
+
 export function landscape(seed:string,part:Section,snow:boolean){
   const k=new Kit(),map=new Lightmap(width,10)
   const random=randomFor(seed,part.id,snow?'village':'midway')
@@ -89,7 +108,11 @@ export function landscape(seed:string,part:Section,snow:boolean){
     else fair.lamp(k,x,z)
     map.pool(x,z,3.7,0xffa147,22)
   }
-  for(let i=0;i<17;i++)pine(-26.4+i*3.28,range(-33,-28),range(3.6,7.7))
+  for(let i=0;i<17;i++){
+    const x=-26.4+i*3.28
+    const behindRide=!snow&&helix&&Math.abs(x)<11
+    pine(x,range(-33,behindRide?-32:-28),range(3.6,7.7))
+  }
   const stacks:T.Vector3[]=[]
   if(snow){
     const h=helix?10.4:range(9,12.8),z=helix?0:range(-9,-6)
@@ -128,10 +151,16 @@ export function landscape(seed:string,part:Section,snow:boolean){
     k.zone=4
   }else{
     const colors=[pink,blue,plum,0xe93a58,0x169baf]
-    const swing=!!(part.id%2)
-    const z=rideDepth(part)
-    map.occlude(0,z,swing?8:11.6,.8)
-    map.pool(0,z,swing?10:14,0xff418a,24)
+    const {x:cx,z,radius,colour}=attraction(part)
+    map.occlude(cx,z,radius,.8)
+    map.pool(cx,z,radius+2,colour,24)
+    if(cx<0){
+      fair.pavilion(k,7,-12,pick(colors))
+      fair.balloons(k,9,-9)
+      lantern(3,-9)
+      fair.figure(k,[5,0,-8.3],-.9,2)
+      fair.figure(k,[6,0,-8],-.75,0)
+    }
     if(helix)fair.pavilion(k,0,0,pick(colors))
     for(const s of [-1,1]){
       const x=s*range(14,18)
@@ -154,8 +183,8 @@ export function landscape(seed:string,part:Section,snow:boolean){
         const a=range(-1,1)
         fair.figure(k,[s*(12.4+i*.91),0,-7+a],a+1.5,Math.floor(random()*5))
       }
-      if(!helix&&swing)fair.bench(k,s*6,0,-s*.32)
-      fair.bench(k,s*13,-10,-s*.75)
+      if(!helix&&radius<=8)fair.bench(k,s*6,0,-s*.32)
+      fair.bench(k,s*(s<0&&cx<0?14.5:13),-10,-s*.75)
       lantern(s*12,-4)
       lantern(s*19,-12)
       for(let j=0;j<5;j++)pine(s*range(20,26),-26+2.8*j,range(2.7,5))
@@ -176,7 +205,4 @@ export function landscape(seed:string,part:Section,snow:boolean){
     }else if(random()<.67)village.snowman(k,map,s*14.5,12)
   }
   return {k,map,stacks}
-}
-export function rideDepth(part:Section){
-  return part.kind==='helix'?-19:part.id%2?-9:-11
 }

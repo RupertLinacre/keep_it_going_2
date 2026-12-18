@@ -71,6 +71,42 @@ test('quality steps down after sustained pressure, recovers gradually and ignore
   assert.equal(quality.level,2)
 })
 
+test('the fairground streams three distinct attractions and replays their moving lights',()=>{
+  const u={...clusterUniforms(),rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}
+  const route=stream('night',false,new T.ShaderMaterial(),u)
+  const order=['pendulum','waltzer','helter','swing','sizzler']
+  const zones=[10,11,12,9,3]
+  function sample(time){
+    const p=route.journey.at(time)
+    const {kit}=route.update(p)
+    const {current,gain,riders}=route.animate(p,kit)
+    assert.equal(current.name,order[p.id%5])
+    assert.equal(gain,1)
+    const visible=new Set()
+    const position=new T.Vector3()
+    const points=[]
+    kit.kinds.forEach((kind,i)=>{
+      if(kind!=='bulb')return
+      const joint=kit.sources.properties[4*i],zone=kit.sources.properties[4*i+3]
+      if(!zones.includes(zone))return
+      visible.add(zone)
+      position.fromArray(kit.sources.point,3*i).applyMatrix4(kit.joints[joint])
+      const tile=Math.round((position.x+p.x)/width)
+      assert.ok(Math.abs(tile)<=1)
+      assert.equal(zone,zones[(p.id+tile+5)%5])
+      if(!tile)points.push(...position.toArray())
+    })
+    assert.equal(visible.size,3)
+    assert.ok(points.length>300)
+    if(current.name==='helter')assert.ok(riders.toArray().every(v=>v>0&&v<1))
+    return points
+  }
+  const first=[2.6,8.4,15.7].map(sample)
+  for(const t of [24,31,38.3])sample(t)
+  assert.deepEqual([2.6,8.4,15.7].map(sample),first)
+  route.dispose()
+})
+
 for(const snow of [false,true])test((snow?'Christmas':'Fairground')+' reuses scenery, lights and track across section changes',()=>{
   const u={...clusterUniforms(),stacks:{value:Array.from({length:21},()=>new T.Vector3())},
     rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}

@@ -1,11 +1,14 @@
 import * as T from 'three'
 import {Kit} from './kit.ts'
 import {Journey,slot,width,type Passage} from './journey.ts'
-import {landscape,rideDepth} from './tiles.ts'
+import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
 import {rideX,rideZ,drive} from './motion.ts'
 import {sizzler,poseRide,marquee} from './sizzler.ts'
 import {swingBase,waveswinger,poseSwing,swingDrive,swingX,swingZ} from './waveswinger.ts'
+import {pendulum,posePendulum} from './pendulum.ts'
+import {waltzer,poseWaltzer} from './waltzer.ts'
+import {helter,poseHelter} from './helter.ts'
 import {train} from './train.ts'
 import {christmasTrain,glitter} from './sleigh.ts'
 import {clusteredLights} from './clusters.ts'
@@ -21,10 +24,22 @@ function clearModels(group:T.Group){
 }
 type Uniforms=Record<string,T.IUniform>
 function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
-  const data=landscape(journey.seed,journey.get(id),snow)
+  const section=journey.get(id)
+  const data=landscape(journey.seed,section,snow)
+  const ride=snow?null:attraction(section)
+  const {k}=data
+  // Batch each attraction with its scenery so its meshes and light sources
+  // enter and leave the rolling window together.
+  switch(ride?.name){
+    case 'pendulum':pendulum(k);break
+    case 'waltzer':waltzer(k);break
+    case 'helter':helter(k);break
+    case 'sizzler':k.joint=26;sizzler(k);marquee(k);break
+    case 'swing':k.joint=27;swingBase(k);waveswinger(k);break
+  }
   const group=new T.Group()
-  data.k.finish(group,material)
-  return {...data,group}
+  k.finish(group,material)
+  return {...data,group,ride}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
@@ -53,19 +68,12 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms){
   const journey=new Journey(seed),models=new T.Scene()
+  const riders=new T.Vector4()
   const parts=new Map<number,ReturnType<typeof tile>>()
   const actors=new Kit(),group=new T.Group()
   actors.zone=2
   if(snow)christmasTrain(actors)
-  else{
-    train(actors)
-    actors.joint=26
-    sizzler(actors)
-    marquee(actors)
-    actors.joint=27
-    swingBase(actors)
-    waveswinger(actors)
-  }
+  else train(actors)
   actors.finish(group,material)
   models.add(group)
   let active:ReturnType<typeof lightWindow>|undefined,center=NaN
@@ -106,36 +114,41 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   // Each attraction has its own local frame and clutch. Pass distance
   // advances monotonically even when world X reverses in a loop.
   function animate(p:Passage,k:Kit){
-    const next=p.id+(p.x<0?-1:1)
-    const a=p.id%2?next:p.id,b=p.id%2?p.id:next
-    const ax=(a-p.id)*width-p.x,bx=(b-p.id)*width-p.x
-    const az=rideDepth(journey.get(a)),bz=rideDepth(journey.get(b))
     const t=p.d/p.piece.length
-    const spin=drive(a===p.id?t*96-25:-25)
-    // Map section speed to the clutch coordinate. One revolution on an
-    // ordinary pass, two across extended stunts.
+    const current=parts.get(p.id)!.ride!
+    const spin=drive(current.name==='sizzler'?t*96-25:-25)
+    const angle=spin.angle*.5
     const revolutions=p.piece.length>90?2:1
     const speed=101*revolutions*.5*p.speed/p.piece.length
-    const swing=swingDrive(b===p.id?60+t*101:60,speed)
-    const angle=spin.angle*.5
-    poseRide(k,angle)
+    const swing=swingDrive(current.name==='swing'?60+t*101:60,speed)
     swing.angle*=.5*revolutions
-    poseSwing(k,swing)
-    k.joints[11].identity()
-    k.joints[26].identity()
-    k.joints[27].identity()
-    for(const i of [1,2,3,4,11,26]){
-      k.joints[i].elements[12]+=ax-rideX
-      k.joints[i].elements[14]+=az-rideZ
+    u.rideCenter.value.set(-200,0)
+    u.swingCenter.value.set(-200,0)
+    for(let i=-1;i<=1;i++){
+      const {name,x:offset,z}=parts.get(p.id+i)!.ride!
+      const x=i*width-p.x+offset
+      const progress=i===0?t:i<0?1:0
+      switch(name){
+        case 'pendulum':posePendulum(k,x,z,progress);break
+        case 'waltzer':poseWaltzer(k,x,z,progress);break
+        case 'helter':poseHelter(k,x,z,progress,riders);break
+        case 'sizzler':
+          poseRide(k,angle)
+          k.joints[11].makeTranslation(x-rideX,0,z-rideZ)
+          k.joints[26].copy(k.joints[11])
+          for(let j=1;j<=4;j++)k.joints[j].premultiply(k.joints[26])
+          u.rideCenter.value.set(x,z)
+          break
+        case 'swing':
+          poseSwing(k,swing)
+          k.joints[27].makeTranslation(x-swingX,0,z-swingZ)
+          for(let j=12;j<=22;j++)k.joints[j].premultiply(k.joints[27])
+          u.swingCenter.value.set(x,z)
+          break
+      }
     }
-    for(let i=12;i<=22;i++){
-      k.joints[i].elements[12]+=bx-swingX
-      k.joints[i].elements[14]+=bz-swingZ
-    }
-    k.joints[27].makeTranslation(bx-swingX,0,bz-swingZ)
-    u.rideCenter.value.set(ax,az)
-    u.swingCenter.value.set(bx,bz)
-    return {swing,power:spin.power,angle}
+    const gain=T.MathUtils.smoothstep(Math.min(t,1-t),0,.2)
+    return {swing,power:spin.power,angle,current,t,gain,riders}
   }
   function dispose(){
     active?.dispose()
