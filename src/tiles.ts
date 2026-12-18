@@ -74,6 +74,8 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
 // No ride repeats inside the three visible sections. Each mechanism can
 // therefore own one set of joints, even while the next tile is prepared.
 const midway=[
+  {name:'surf',zone:13,radius:10.8,depth:-9,colour:0xff456d},
+  {name:'wheel',zone:14,radius:8.4,depth:-8.6,colour:0x6d5dff},
   {name:'pendulum',zone:10,radius:10,depth:-8,colour:0xff3978},
   {name:'waltzer',zone:11,radius:10,depth:-14,colour:0xff9841},
   {name:'helter',zone:12,radius:6.6,depth:-11,colour:0xff852e},
@@ -82,8 +84,8 @@ const midway=[
 ] as const
 export function attraction(part:Section){
   const ride=midway[(part.id%midway.length+midway.length)%midway.length]
-  // The pendulum swings across a shallow rectangular stage.
-  const extent=ride.name==='pendulum'?6.1:ride.radius
+  // Front-facing rides have shallow rectangular stages.
+  const extent=ride.name==='pendulum'?6.1:ride.name==='surf'||ride.name==='wheel'?5:ride.radius
   const z=part.kind==='helix'?-8.5-extent:ride.depth
   // Leave a clear view down the chute beside the first inversion.
   const x=ride.name==='helter'&&part.kind==='loop'?-6:0

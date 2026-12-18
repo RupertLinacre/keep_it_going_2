@@ -61,6 +61,13 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     float motion=midway.y*6.2831853;
     float wave=zone==10.?2.*phase-7.*motion:
       zone==11.?5.*phase+(info.x==31.?8.:-6.)*motion:4.*phase-7.*motion;
+    // Follow the reversal of the surf cranks. Counter-chase around
+    // the wheel rim and along the roof and sill of each tumbling car.
+    if(zone==13.){
+      float travelOut=smoothstep(0.,1.,1.-abs(2.*midway.y-1.));
+      wave=3.*phase-18.849556*travelOut;
+    }
+    if(zone==14.)wave=info.x==50.?3.*phase+5.*motion:phase-6.*motion;
     float pulse=.5+.5*cos(wave);
     float peak=pulse*pulse*pulse;
     float on=rideGain(zone);

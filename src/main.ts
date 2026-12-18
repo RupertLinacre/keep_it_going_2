@@ -102,7 +102,7 @@ function selectWorld(){
   const name=snow?'Twilight Lapland':'Midnight Midway'
   document.querySelector('small')!.textContent=name
   document.title='Keep it going! · '+name
-  const rides=seed?'a pendulum, Waltzer, helter-skelter, Waveswinger and Sizzler':'the Sizzler and Waveswinger'
+  const rides=seed?'Miami Surf, a tumbling Ferris wheel, a pendulum, Waltzer, helter-skelter, Waveswinger and Sizzler':'the Sizzler and Waveswinger'
   document.querySelector('canvas')!.setAttribute('aria-label',snow?
     'A Christmas sleigh coaster trailing glitter in a snowy village':
     `A toy rollercoaster powers ${rides} at a night fairground`)

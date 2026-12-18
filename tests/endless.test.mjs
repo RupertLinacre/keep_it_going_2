@@ -74,13 +74,13 @@ test('quality steps down after sustained pressure, recovers gradually and ignore
 test('the fairground streams three distinct attractions and replays their moving lights',()=>{
   const u={...clusterUniforms(),rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}
   const route=stream('night',false,new T.ShaderMaterial(),u)
-  const order=['pendulum','waltzer','helter','swing','sizzler']
-  const zones=[10,11,12,9,3]
+  const order=['surf','wheel','pendulum','waltzer','helter','swing','sizzler']
+  const zones=[13,14,10,11,12,9,3]
   function sample(time){
     const p=route.journey.at(time)
     const {kit}=route.update(p)
     const {current,gain,riders}=route.animate(p,kit)
-    assert.equal(current.name,order[p.id%5])
+    assert.equal(current.name,order[p.id%order.length])
     assert.equal(gain,1)
     const visible=new Set()
     const position=new T.Vector3()
@@ -93,7 +93,7 @@ test('the fairground streams three distinct attractions and replays their moving
       position.fromArray(kit.sources.point,3*i).applyMatrix4(kit.joints[joint])
       const tile=Math.round((position.x+p.x)/width)
       assert.ok(Math.abs(tile)<=1)
-      assert.equal(zone,zones[(p.id+tile+5)%5])
+      assert.equal(zone,zones[(p.id+tile+zones.length)%zones.length])
       if(!tile)points.push(...position.toArray())
     })
     assert.equal(visible.size,3)
@@ -102,7 +102,7 @@ test('the fairground streams three distinct attractions and replays their moving
     return points
   }
   const first=[2.6,8.4,15.7].map(sample)
-  for(const t of [24,31,38.3])sample(t)
+  for(const t of [24,31,38.3,45.9,53.6])sample(t)
   assert.deepEqual([2.6,8.4,15.7].map(sample),first)
   route.dispose()
 })

@@ -6,6 +6,8 @@ import {Lightmap} from './lightmap.ts'
 import {rideX,rideZ,drive} from './motion.ts'
 import {sizzler,poseRide,marquee} from './sizzler.ts'
 import {swingBase,waveswinger,poseSwing,swingDrive,swingX,swingZ} from './waveswinger.ts'
+import {surf,poseSurf} from './surf.ts'
+import {wheel,poseWheel} from './wheel.ts'
 import {pendulum,posePendulum} from './pendulum.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
@@ -31,6 +33,8 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   // Batch each attraction with its scenery so its meshes and light sources
   // enter and leave the rolling window together.
   switch(ride?.name){
+    case 'surf':surf(k,ride.x,ride.z);break
+    case 'wheel':wheel(k,ride.x,ride.z);break
     case 'pendulum':pendulum(k);break
     case 'waltzer':waltzer(k);break
     case 'helter':helter(k);break
@@ -129,6 +133,8 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const x=i*width-p.x+offset
       const progress=i===0?t:i<0?1:0
       switch(name){
+        case 'surf':poseSurf(k,x,z,progress);break
+        case 'wheel':poseWheel(k,x,z,progress);break
         case 'pendulum':posePendulum(k,x,z,progress);break
         case 'waltzer':poseWaltzer(k,x,z,progress);break
         case 'helter':poseHelter(k,x,z,progress,riders);break
