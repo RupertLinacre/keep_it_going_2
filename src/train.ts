@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {Kit,type V,origin,matrix,aqua,gold,lemon,blue,pink,navy,cream,plum,mint,rose} from './kit.ts'
+import {Kit,type V,origin,aqua,gold,lemon,blue,pink,navy,cream,plum,mint,rose} from './kit.ts'
 import {fair,helixZ,type Course} from './motion.ts'
 
 export const cars=[gold,pink,aqua,plum,mint]
@@ -72,10 +72,12 @@ export function train(k:Kit){
   k.joint=0
 }
 export const scale=.50
-export function advance(k:Kit,d:number,{frame}=fair){
+const coachScale=new Vector3(scale,scale,scale)
+export type Rail=Pick<typeof fair,'point'> & {frame:(s:number)=>Pick<ReturnType<typeof fair.frame>,'t'|'up'|'right'|'p'>}
+export function advance(k:Kit,d:number,{frame}:Pick<Rail,'frame'>=fair){
   for(let i=0;i<cars.length;i++){
-    const {p,yaw,pitch}=frame(d+(2-i)*2.55*scale)
-    k.joints[5+i].copy(matrix(p.toArray(),[0,yaw,pitch],[scale,scale,scale]))
+    const {p,t,up,right}=frame(d+(2-i)*2.55*scale)
+    k.joints[5+i].makeBasis(t,up,right).scale(coachScale).setPosition(p)
   }
 }
 

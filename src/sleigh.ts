@@ -2,7 +2,7 @@ import * as T from 'three'
 import {Kit,origin,gold,cream,type V} from './kit.ts'
 import {tau,winter} from './motion.ts'
 import {glintFragment} from './glints.ts'
-import {advance,cars} from './train.ts'
+import {advance,cars,type Rail} from './train.ts'
 
 const wrap=(t:number)=>t-Math.floor(t)
 export function christmasTrain(k:Kit){
@@ -123,7 +123,10 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
     size:random(),hue:random()
   }))
   const p=new T.Vector3(),rgb=new T.Color()
-  function update(cycle:number,field:T.InstancedBufferGeometry,enabled:boolean){
+  // A short ribbon sampled along the current generated rail, including the
+  // preceding section. Reconstruct it from distance so replay is deterministic.
+  const ribbon=Array.from({length:81},()=>[new T.Vector3(),new T.Vector3()])
+  function update(cycle:number,field:T.InstancedBufferGeometry,enabled:boolean,rail?:Rail & {d:number}){
     const centers=field.getAttribute('point') as T.InstancedBufferAttribute
     const energy=field.getAttribute('flux') as T.InstancedBufferAttribute
     if(!enabled){
@@ -131,10 +134,16 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
       energy.needsUpdate=true
       return
     }
+    if(rail)for(let j=0;j<ribbon.length;j++){
+      advance(samplingKit,rail.d-j*.22,rail)
+      const pose=samplingKit.joints[5+cars.length-1]
+      ribbon[j].forEach((v,i)=>v.set(-1.47*.75,.19,i?.57:-.57).applyMatrix4(pose))
+    }
     for(let i=0;i<count;i++){
       const f=flakes[i],age=wrap(cycle/span+f.phase)
-      const at=wrap(cycle-age*span)*steps,j=Math.floor(at)
-      p.lerpVectors(runners[j][f.side],runners[(j+1)%steps][f.side],at-j)
+      const at=rail?age*80:wrap(cycle-age*span)*steps,j=Math.floor(at)
+      const path=rail?ribbon:runners
+      p.lerpVectors(path[j][f.side],path[(j+1)%path.length][f.side],at-j)
       const swirl=age*11+tau*cycle*3+f.side*Math.PI
       const spread=Math.sqrt(age)*(.18+f.cloud*1.34),curl=.55*Math.sin(Math.PI*age)
       p.x+=spread*Math.cos(f.spin)

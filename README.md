@@ -1,7 +1,7 @@
 # Keep it going! · Miniature railways
 
-Two complete circuits for recent desktop browsers with WebGL 2 and floating-point
-colour buffers. The Midnight Midway train powers a Sizzler and a Waveswinger.
+Two seeded endless railways and two fixed showcase loops for recent desktop
+browsers with WebGL 2 and floating-point colour buffers. The Midnight Midway train powers a Sizzler and a Waveswinger.
 In Twilight Lapland, five connected sleighs wind between chalets and climb
 around a Christmas tree. The original game
 remains a separate project.
@@ -13,7 +13,71 @@ on a static site, run `npm run build` and upload the contents of `dist/`. Asset
 paths are relative. Use `npm run preview` to inspect the build. No backend or
 remote assets are needed.
 
-## Comparing lighting and motion
+## Endless railway
+
+Select a world and switch on **Endless**. The first ride gets a random seed.
+Enter a seed and press Enter, shuffle for a different one, or share the
+resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
+**R** restarts the same course. Switching worlds keeps the seed and starts at
+zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
+here. Turn Endless off to restore the original timeline and GI comparisons.
+
+The opening hills lead into a climb, a vertical loop and a spiral. Later
+sections alternate gentler terrain with larger inversions, double loops and
+two-turn helices. For the seed `night`, watch the inversion around 16 seconds,
+the spiral around 24 seconds and the double loop around 70 seconds at 1×.
+
+- `journey.ts` gives each section a deterministic rail and separate scenery
+  random stream. The 56-unit sockets join at a fixed height and tangent.
+  Distance, elapsed time and camera movement are separate. Speed varies with
+  height, and each coach uses the full orientation of the rail.
+- `tiles.ts` places the same cabins, trees, stalls and other models used in the
+  showcases. Windows project warm light and each tile records local contact
+  shading and diffuse pools during generation. This approximates the bounced
+  light from the fixed loops without loading their precomputed GI files.
+- `stream.ts` draws three sections, prepares the next one and releases the
+  oldest geometry and lighting resources on a handover. The light grid stays
+  close to the camera. Rides use local transforms driven by section distance.
+  The sleigh trail samples the actual rails behind the train across joins.
+- These are ride previews. There are no question prompts, answer boosts,
+  multiplayer or power-ups in this project.
+
+## Adaptive quality
+
+The quality selector applies to both modes. **Auto** starts at High. Two
+consecutive 1.5-second windows with over 18% of frames slower than 22 ms
+lower quality one step. Eight windows with less than 2.5% slow frames raise
+it one step. A manual setting overrides adaptation. All settings retain the
+same seeded course, animation, visible lights, glints and glitter.
+
+| Setting | Pixel cap | Light falling on surfaces | Extra effects |
+| --- | ---: | --- | --- |
+| High | 3.2 M | Individual bulbs and all sleigh particles | Fairground reflection and headlamp shadows |
+| Balanced | 2.25 M | Stable subset of nearby bulbs, fewer distant bulbs and 56 bright particles | Headlamp shadows |
+| Economy | 1.44 M | Shared diffuse grid with 56 bright particles | Directional shadows |
+
+**P** isolates the full individual bulb contribution for inspection, even on
+Economy. All levels currently require WebGL 2 and HDR support.
+
+### Generated course measurements
+
+Headless Chrome on Apple M4, 2,560 × 1,440 viewport, seed `night`. Each tier
+replayed the same first 851 metres including the double loop. After warm-up,
+800 frames advanced the simulation 100 ms each with one pixel readback at
+the end of each batch. These are throughput samples including section changes,
+independent of display refresh.
+
+| Mean time per frame | High | Balanced | Economy |
+| --- | ---: | ---: | ---: |
+| Fairground | 6.02 ms | 4.09 ms | 2.48 ms |
+| Christmas | 6.11 ms | 4.28 ms | 2.52 ms |
+
+Separate 14.8-second fullscreen playback runs at 2× covered 321 metres.
+Both averaged 59.9 fps on Auto at High, with two frame intervals over 25 ms
+per run. Slower hardware was simulated with long animation frame intervals
+to check adaptation. The timings above only describe the M4.
+
+## Comparing lighting and motion on the fixed loops
 
 - Select **Fairground** or **Christmas**. Each has its own looping railway.
   Links ending in `#fairground` and `#lapland` open those scenes directly.
@@ -41,7 +105,7 @@ remote assets are needed.
 
 ## Clustered lighting
 
-The fairground has 1,424 local sources, including 22 lamps under the cars
+The fixed fairground has 1,424 local sources, including 22 lamps under the cars
 and chairs. Christmas has 1,071, including 193 individual tree lights and
 650 particles. Each light follows its own animated parent or particle.
 
@@ -62,7 +126,7 @@ and chairs. Christmas has 1,071, including 193 individual tree lights and
    precomputed diffuse bounces. The Sizzler retains a faint stylised streak
    behind each moving pool in the full view.
 
-## Global illumination
+## Global illumination on the fixed loops
 
 The browser combines dynamic HDR lighting with precomputed diffuse reflections.
 The two compressed files in `src/gi/` ship with the project. Vite gives them
@@ -144,7 +208,7 @@ second evaluation of clustered lighting and GI. The lens uses 12 depth-aware
 blur samples. These shortcuts can soften fine snow grain, reflections and
 shadow edges. The primary view retains all the lights and moving shadows.
 
-## Performance sample
+## Fixed loop performance sample
 
 Headless Chrome on Apple M4 using Metal, 2,560 × 1,440 viewport, 2,385 × 1,341
 drawing buffer, **Clustered + GI** and 35% background light. The paired test

@@ -23,7 +23,13 @@ const noise=/* glsl */`
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
-uniform bool lighting,winter;
+uniform bool lighting,winter,endless;
+uniform float scroll,surfaceOrigin;
+uniform vec2 rideCenter,swingCenter;
+uniform int quality;
+vec2 surfaceUV(vec2 p){
+  return endless?vec2((p.x+scroll)/168.+.5,(p.y+36.)/56.):(p+vec2(40.,36.))/vec2(80.,56.);
+}
 uniform float ambient;
 ${sampleClusters}
 ${transportShader}
@@ -86,7 +92,7 @@ float lampVisibility(vec3 p){
 vec3 trail(vec3 p,vec3 hub,float offset,vec3 color){
   vec2 q=p.xz-hub.xz;
   float r=length(q);
-  vec2 rel=hub.xz-vec2(8.,-9.);
+  vec2 rel=hub.xz-rideCenter;
   float a=atan(q.y,q.x)+offset+3.*(atan(rel.y,rel.x)+.3);
   float u=fract(-a*.63661977);
   float streak=smoothstep(.0,.081,u)*(1.-smoothstep(.1,.79,u));
@@ -121,9 +127,9 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
     localLight(p,n,v,lamps[2],vec3(1.,.48,.016),base,32.));
   if(clustered)c+=pointLights(p,n,v,base);
-  if(power>.01 && p.y<.4 && length(p.xz-vec2(8.,-9.))<10.55)
+  if(power>.01 && p.y<.4 && length(p.xz-rideCenter)<10.55)
     c+=power*(clustered?.19:.37)*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
-  if(!clustered && !winter && p.y<.34 && length(p.xz-vec2(-31.9,-7.7))<7.18)
+  if(!clustered && !winter && p.y<.34 && length(p.xz-swingCenter)<7.18)
     c+=chairLights(p);
   if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
@@ -136,7 +142,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     float radius=i==0?.18+.346*a:.25+.191*a;
     float falloff=1.-smoothstep(0.,radius*radius,dot(delta,delta));
     float gain=falloff*smoothstep(0.,.32,a)*(1.-smoothstep(1.,i==0?10.:19.,a));
-    if(i==0&&gain>0.)gain*=lampVisibility(p+.018*n);
+    if(i==0&&gain>0.&&quality>0)gain*=lampVisibility(p+.018*n);
     if(gain<=0.)continue;
     if(i>0){
       // A rotating cutout in the two show lights produces a scalloped
@@ -150,7 +156,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   return c;
 }
 vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 traced){
-    vec2 a=world.xz;
+    vec2 a=world.xz+vec2(surfaceOrigin,0.);
     vec3 received=traced.rgb*traced.rgb;
     // Small wind ripples, grain and occasional sharp glints in the snow.
     vec2 slope=.047*vec2(sin(2.3*a.x+a.y*.3)+.56*sin(a.y*3.7),cos(1.6*a.y+.54*a.x));
@@ -224,7 +230,7 @@ void main(){
   float fres=pow(1.-max(dot(n,v),0.),3.);
   float light=visibility(lightCoord+n*.00076);
   if(mode!=0 && zone==5.){
-    vec2 uv=(world.xz+vec2(40.,36.))/vec2(80.,56.);
+    vec2 uv=surfaceUV(world.xz);
     vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
     gl_FragColor=vec4(fogged(surface,world),1.);
     return;
@@ -252,13 +258,13 @@ void main(){
   // local lamps, traced light, reflections and emissive materials are added.
   col*=ambient;
   if(winter&&lighting&&mode==0){
-    vec3 bounce=texture2D(baked,(world.xz+vec2(40.,36.))/vec2(80.,56.)).rgb;
+    vec3 bounce=texture2D(baked,surfaceUV(world.xz)).rgb;
     col+=1.4*bounce*albedo*exp(-world.y*.57);
   }
   if(mode!=0){
     // The baseline carries a uniform tint into every shadow. Let geometry
     // control the sky contribution and reserve that range for traced light.
-    float access=texture2D(skyAccess,(world.xz+vec2(40.,36.))/vec2(80.,56.)).a;
+    float access=texture2D(skyAccess,surfaceUV(world.xz)).a;
     // Upward-facing snowdrifts must not inherit their own ground shadows.
     access=mix(access,1.,smoothstep(.38,.91,n.y));
     col*=mix(.56,.91,light)*mix(.52,1.,mix(access,1.,smoothstep(0.,3.,world.y)));
@@ -267,7 +273,7 @@ void main(){
   col+=.74*illuminate(world,n,v,albedo);
 
   if(zone==3. && power>0. && world.y>.265 && world.y<.288){
-    vec2 rel=world.xz-vec2(8.,-9.);
+    vec2 rel=world.xz-rideCenter;
     float radial=length(rel);
     float stripes=.5+.5*sin(12.*atan(rel.y,rel.x)+travel*.61+radial*.8);
     col+=power*.052*pow(stripes,4.)*vec3(.31,.38,1.);
@@ -340,21 +346,24 @@ void main(){
   vec2 uv=gl_FragCoord.xy/size;
   vec2 a=world.xz;
   vec3 v=normalize(cameraPosition-world);
-  vec4 lightmap=texture2D(baked,(a+vec2(40.,36.))/vec2(80.,56.));
+  vec4 lightmap=texture2D(baked,surfaceUV(a));
   float sun=visibility(lightCoord);
   vec3 col;
-  vec2 lightUV=(a+vec2(40.,36.))/vec2(80.,56.);
+  vec2 lightUV=surfaceUV(a);
   vec4 traced=texture2D(skyAccess,lightUV);
   vec3 received=traced.rgb*traced.rgb;
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
   }else{
-    float ripple=hash(floor(a*vec2(4.,32.)));
+    float ripple=hash(floor((a+vec2(surfaceOrigin,0.))*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);
-    vec3 reflected=texture2D(mirror,q).rgb*.4;
+    vec3 reflected=vec3(0.);
+    if(quality==2){
+    reflected=texture2D(mirror,q).rgb*.4;
     for(int i=1;i<=3;i++){
       vec2 d=vec2(.001,.004)*float(i);
       reflected+=.1*(texture2D(mirror,q+d).rgb+texture2D(mirror,q-d).rgb);
+    }
     }
     vec3 base=vec3(.061,.029,.102);
     if(bulbOnly){
@@ -363,6 +372,7 @@ void main(){
     }
     col=ambient*base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
     if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
+    if(endless)col+=lightmap.rgb*.58;
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
     col*=mix(.34,1.,lightmap.a);
     if(mode!=0){

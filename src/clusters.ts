@@ -183,7 +183,7 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
       }`
   })
   const v=new T.Vector3()
-  function update(active:boolean){
+  function update(active:boolean,balanced=false){
     uniforms.lightCells.value=grid.table
     uniforms.lightPositions.value=ordered.textures[0]
     uniforms.lightEnergy.value=ordered.textures[1]
@@ -191,8 +191,20 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
     for(let j=0;j<ids.length;j++){
       const i=ids[j]
       v.fromBufferAttribute(src.point,i).applyMatrix4(kit.joints[properties[4*i]])
+      // The glass and glints always animate. In balanced mode keep the
+      // brighter flecks and a distributed sample of the strings of lights.
+      const kind=kit.kinds[i]
+      const small=kind==='tree'||kind==='smallTree'||kind==='bulb'
+      // Use the stable per-bulb seed. A neighbouring tile being recycled
+      // must never change which lamps on this tile are bright.
+      const far=Math.max(0,Math.min(1,(Math.abs(v.x)-17)/10))
+      const rank=bulb[2*i+1]
+      const mask=balanced&&small?(rank<.22?1:rank<.5?1-far:0):1
+      const omit=balanced&&(kind==='dust'||mask===0)
+      grid.radii[j]=omit?0:profiles[3*j]
       centers.setXYZ(j,v.x,v.y,v.z)
-      energy.setXYZ(j,src.flux.getX(i),src.flux.getY(i),src.flux.getZ(i))
+      const gain=balanced&&small?mask*(1.58+far*1.23):1
+      energy.setXYZ(j,src.flux.getX(i)*gain,src.flux.getY(i)*gain,src.flux.getZ(i)*gain)
     }
     centers.needsUpdate=energy.needsUpdate=true
     const count=grid.rebuild(centers.array as Float32Array)

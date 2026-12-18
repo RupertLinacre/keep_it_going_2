@@ -101,14 +101,13 @@ export function waveswinger(k:Kit){
 const smooth=(x:number)=>x<=0?0:x>=1?1:x*x*(3-2*x)
 // Integral of a smooth clutch. Two turns return every seat to its dock.
 // The track's signed distance wraps halfway through this ride's pass.
-export function swingDrive(distance:number){
+export function swingDrive(distance:number,driveSpeed?:number){
   const d=distance<0?distance+fair.length:distance
   const ramp=(x:number)=>x<=0?0:x>=19?x-9.5:x*(x/19)**2*(1-x/38)
   const engagement=smooth((d-66)/19)-smooth((d-139)/19)
   const angle=tau*2*(ramp(d-66)-ramp(d-139))/73
   const power=smooth((d-60)/17)*smooth((161-d)/15)
-  const height=(fair.point(d-5).y+2*fair.point(d).y+fair.point(d+5).y)*.25
-  const speed=Math.sqrt(116-7.8*height)
+  const speed=driveSpeed??Math.sqrt(116-7.8*(fair.point(d-5).y+2*fair.point(d).y+fair.point(d+5).y)*.25)
   const omega=engagement*tau*2/73*speed
   // Conical pendulum equilibrium, including the expanding radius. Average
   // the train speed over the turn to keep the suspended mass from snapping.

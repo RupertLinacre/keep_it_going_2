@@ -16,7 +16,9 @@ export function flurries(uniforms:Record<string,T.IUniform>){
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
     vertexShader:`
-      uniform float cycle;
+      uniform float cycle,railOffset;
+      uniform bool endless;
+      uniform vec3 stacks[21];
       uniform vec2 size;
       uniform vec3 spotPos[3],spotDir[3];
       uniform bool lighting;
@@ -29,11 +31,13 @@ export function flurries(uniforms:Record<string,T.IUniform>){
           float age=fract(cycle*4.+float(gl_VertexID%20)/20.);
           vec3 stack=gl_VertexID<20?vec3(-6.57,7.2,-7.77):gl_VertexID<40?vec3(1.75,5.21,-10.47):
             gl_VertexID<60?vec3(-15.84,4.9,-10.03):gl_VertexID<80?vec3(24.49,4.78,-6.32):vec3(20.71,4.61,5.72);
+          if(endless)stack=stacks[gl_VertexID%21];
           p=stack+vec3(-2.3*age*age+.22*sin(age*8.+cycle*25.1327),4.27*age,.06*sin(age*17.));
           kind=1.;
           brightness=.135*(1.-age);
           gl_PointSize=(.58+1.25*age)*size.y/33.;
         }else{
+          if(endless)p.x=mod(p.x+38.-railOffset,76.)-38.;
           p.y=mod(position.y-cycle*36.,18.);
           p.x+=sin(position.y+cycle*12.56637)*.91;
           p.z+=cos(position.x+cycle*6.283185)*.51;

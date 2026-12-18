@@ -100,7 +100,12 @@ export class Kit {
       this.bar(c,at(i),at(i+1),w,glow)
     }
   }
-  finish(scene:T.Scene,material:T.ShaderMaterial){
+  appendLights(tile:Kit){
+    this.kinds.push(...tile.kinds)
+    for(const key of Object.keys(this.sources) as (keyof Kit['sources'])[])
+      this.sources[key].push(...tile.sources[key])
+  }
+  finish(scene:T.Object3D,material:T.ShaderMaterial){
     for (const [geo,b] of this.batches) {
       const g=geo.clone()
       g.setAttribute('paint',new T.InstancedBufferAttribute(new Float32Array(b.paint),3))

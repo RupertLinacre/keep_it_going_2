@@ -9,7 +9,7 @@ const wreath=new T.TorusGeometry(.252,.067,6,16)
 const firCone=new T.ConeGeometry(1,1,11).toNonIndexed()
 firCone.computeVertexNormals()
 
-function cabin(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:number,color:number){
+export function cabin(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:number,color:number){
   const c=Math.cos(yaw),s=Math.sin(yaw)
   map.occlude(x,z,4.8*size,.8)
   k.local([x,0,z],[0,yaw,0],()=>{
@@ -61,13 +61,13 @@ function cabin(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:number,color
     }
   })
 }
-function gift(k:Kit,x:number,z:number,w:number,color:number){
+export function gift(k:Kit,x:number,z:number,w:number,color:number){
   k.part('soft',color,[x,w*.5,z],[w,w,w])
   k.part('box',gold,[x,w*.5,z],[w*1.009,w*1.008,w*.146])
   k.part('box',gold,[x,w*.5,z],[w*.146,w*1.009,w*1.009])
   for(const side of [-1,1])k.part('bead',honey,[x+side*w*.127,w*1.056,z],[w*.164,w*.082,.062],[0,0,side*.42])
 }
-function tree(k:Kit,map:Lightmap,x:number,z:number,h:number,festive=false){
+export function tree(k:Kit,map:Lightmap,x:number,z:number,h:number,festive=false){
   map.occlude(x,z,h*.387,.66)
   k.part('pole',wood,[x,h*.184,z],[h*.047,h*.362,h*.047])
   for(let j=0;j<3;j++){
@@ -94,7 +94,7 @@ function tree(k:Kit,map:Lightmap,x:number,z:number,h:number,festive=false){
     }
   }
 }
-function lamp(k:Kit,map:Lightmap,x:number,z:number){
+export function lamp(k:Kit,map:Lightmap,x:number,z:number){
   map.occlude(x,z,.63,.63)
   k.part('pole',wood,[x,1.34,z],[.083,2.68,.083])
   k.part('box',wood,[x,2.37,z],[.55,.095,.55])
@@ -102,7 +102,7 @@ function lamp(k:Kit,map:Lightmap,x:number,z:number){
   k.part('cone',snow,[x,3.121,z],[.521,.471,.521],[0,.786,0])
   k.spill([x,2.08,z],0xff963a,2.67)
 }
-function snowman(k:Kit,map:Lightmap,x:number,z:number){
+export function snowman(k:Kit,map:Lightmap,x:number,z:number){
   map.occlude(x,z,1.55,.58)
   k.dot(snow,[x,.625,z],.822)
   k.dot(snow,[x,1.56,z],.578)

@@ -1,4 +1,5 @@
 import {clusteredLights,clusterUniforms} from './clusters'
+import {stream} from './stream'
 import {glitter} from './sleigh'
 import {glints} from './glints'
 import {lens} from './lens'
@@ -7,7 +8,8 @@ import * as T from 'three'
 import {makeWorld} from './world'
 import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {advance} from './train'
-import {drive} from './motion'
+import {drive,fair,winter} from './motion'
+import {width} from './journey'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
 import {flurries} from './flurries'
@@ -37,7 +39,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const lamp=new T.PerspectiveCamera(65,1,.105,12)
   const beamShadow=new T.WebGLRenderTarget(768,768)
   beamShadow.depthTexture=new T.DepthTexture(768,768)
+  const neutral=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1)
+  neutral.needsUpdate=true
+  let running:ReturnType<typeof stream>|undefined
   const u={
+    endless:{value:false},scroll:{value:0},surfaceOrigin:{value:0},railOffset:{value:0},quality:{value:2},
+    rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
+    stacks:{value:Array.from({length:21},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
@@ -66,16 +74,16 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const resolve=quad(shader.paint,{...u,surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
   resolve.depthWrite=resolve.depthTest=true
   function build(snow:boolean){
-    const {course,kit,map}=makeWorld(snow)
+    const {kit,map}=makeWorld(snow)
     if(!snow){marquee(kit);waveswinger(kit)}
     const magic=snow?glitter(kit,u):null
     const models=new T.Scene()
     kit.finish(models,surface)
     const field=lightField(kit,u)
     const clusters=clusteredLights(kit,field.mesh.geometry,u)
-    return {kit,models,course,magic,stars:glints(kit,u),field,clusters,baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,magic,stars:glints(kit,u),field,clusters,baked:map.texture(),direct:snow?map.texture(true):null}
   }
-  const worlds=[build(false),build(true)]
+  const worlds:ReturnType<typeof build>[]=[]
   const weather=flurries(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
   // Shade the broad ground lighting once per 2x2 block. Rasterise the same
@@ -122,7 +130,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const final=quad(shader.composite,{bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
   function resize(){
     const w=innerWidth,h=innerHeight
-    const ratio=Math.min(devicePixelRatio*1.35,Math.sqrt(3200000/(w*h)))
+    const ratio=Math.min(devicePixelRatio*1.35,Math.sqrt([1440000,2250000,3200000][u.quality.value]/(w*h)))
     gpu.setPixelRatio(ratio)
     gpu.setSize(w,h,false)
     gpu.getDrawingBufferSize(u.size.value)
@@ -144,33 +152,50 @@ export function createRenderer(canvas:HTMLCanvasElement){
     })
   }
   resize()
-  function render(time:number,snow:boolean,mode:number,transport?:Transport){
-    const {kit,models,course,magic,stars,field,clusters,baked,direct}=worlds[Number(snow)]
-    const {position,point,duration}=course
+  function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2){
+    if(u.quality.value!==quality){u.quality.value=quality;resize()}
+    if(running&&(seed!==running.seed||snow!==running.snow)){
+      running.dispose()
+      running=undefined
+    }
+    if(seed!==undefined&&!running)running=stream(seed,snow,surface,u)
+    const pass=running?.journey.at(time)
+    const fixed=snow?winter:fair
+    const {kit,models,magic,stars,field,clusters,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const course=pass??fixed
+    const {point}=course
+    u.endless.value=!!pass
+    u.scroll.value=pass?.x??0
+    u.surfaceOrigin.value=pass?(pass.id*width+pass.x)%4096:0
+    u.railOffset.value=pass?((pass.id*width+pass.x)%76):0
+    u.rideCenter.value.set(8,-9)
+    u.swingCenter.value.set(-31.9,-7.7)
     u.joints.value=kit.joints
     // The grid comparison keeps the camera, glow, GI and light phases fixed.
-    u.mode.value=transport?(mode===3?2:mode):0
-    u.clustered.value=u.mode.value!==0&&mode!==3
+    u.mode.value=pass?1:transport?(mode===3?2:mode):0
+    u.clustered.value=u.mode.value!==0&&mode!==3&&(quality>0||mode===4)
     u.bulbOnly.value=mode===4&&u.clustered.value
     u.baked.value=u.mode.value!==0&&direct?direct:baked
     u.fluxMap.value=field.volume.textures[0]
     u.directionMap.value=field.volume.textures[1]
     u.winter.value=snow
-    u.cycle.value=time/duration
-    if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0)
+    u.cycle.value=pass?(time%20)/20:time/fixed.duration
+    if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0,pass)
     else kit.joints[11].makeTranslation(0,u.mode.value?0:-500,0)
     gpu.info.reset()
-    const x=position(time)
-    if(transport)sampleTransport(u,transport,course,x)
-    u.travel.value=x
+    const x=pass?.d??fixed.position(time)
+    if(pass)u.skyAccess.value=neutral
+    else if(transport)sampleTransport(u,transport,fixed,x)
+    u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
-    u.rideAngle.value=snow?0:drive(x).angle
-    u.power.value=snow?0:turn(kit,x)
-    const swing=snow?null:swingDrive(x)
+    const driven=pass&&!snow?running!.animate(pass,kit):null
+    u.rideAngle.value=snow?0:driven?.angle??drive(x).angle
+    u.power.value=snow?0:driven?.power??turn(kit,x)
+    const swing=snow?null:driven?.swing??swingDrive(x)
     u.swingPower.value=swing?.power??0
     u.swingAngle.value=swing?.angle??0
     if(swing){
-      poseSwing(kit,swing)
+      if(!pass)poseSwing(kit,swing)
       u.chairs.value.forEach((p,i)=>p.set(0,-chain,0).applyMatrix4(kit.joints[13+i]))
     }
     advance(kit,x,course)
@@ -189,7 +214,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // The Sizzler's show lights hand over to the helix as the train
     // climbs. Both cones intersect the scenery and use the same lap clock.
     const phase=u.cycle.value*Math.PI*2
-    const high=x>64||x< -23
+    const high=!pass&&(x>64||x< -23)
     const mix=Number(high)
     const sweep=Math.sin(phase*5)
     const blue=u.spotPos.value[2],pink=u.spotPos.value[1]
@@ -198,19 +223,24 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.spotDir.value[1].set(.48+.64*sweep,.28-1.47*mix,1).normalize()
     u.spotDir.value[2].set(-.48+.64*Math.sin(phase*5+1.3),.28-1.32*mix,1.-1.62*mix).normalize()
     const fade=high?(x>0?(x-64)/14:(-23-x)/16):(x>0?(64-x)/11:(23+x)/11)
-    const energy=snow?0:Math.min(1,Math.max(0,fade))*(high?.87:1)
+    if(pass&&!snow){
+      const {x:cx,y:cz}=u.rideCenter.value
+      pink.set(cx-6,.7,cz-6)
+      blue.set(cx+6,.7,cz-6)
+    }
+    const energy=snow?0:pass?u.power.value:Math.min(1,Math.max(0,fade))*(high?.87:1)
     u.spotColor.value[1].set(.52,.019,.171).multiplyScalar(energy)
     u.spotColor.value[2].set(.013,.255,.58).multiplyScalar(energy)
     // Broad tracking, with the train's position averaged across several
     // metres of rail. The lens stays level as it negotiates the helix.
     const focusPoint=point(x-4).add(point(x+4)).add(point(x)).multiplyScalar(1/3)
     // Ease out to show both rides at replay, then follow the driven one.
-    const overview=snow?0:1-T.MathUtils.smoothstep(Math.abs(course.wrap(x+21)),1,24)
+    const overview=snow||pass?0:1-T.MathUtils.smoothstep(Math.abs(fixed.wrap(x+21)),1,24)
     const trackX=focusPoint.x*.258-(swing?.follow??0)*15.7
-    const lookX=T.MathUtils.lerp(trackX,-10.1,overview)
+    const lookX=pass?3.7+focusPoint.x*.14:T.MathUtils.lerp(trackX,-10.1,overview)
     const zoom=1+.17*overview
     u.focusDepth.value=97*zoom
-    const lookZ=-8+.237*(focusPoint.z+8)
+    const lookZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const aimY=2.28+.24*focusPoint.y
     const eyeX=lookX-12*zoom,eyeY=aimY+48*zoom,eyeZ=lookZ+84*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
@@ -224,7 +254,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     sun.lookAt(0,0,-8)
     sun.updateMatrixWorld()
     u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
-    clusters.update(u.clustered.value)
+    clusters.update(u.clustered.value,quality===1&&!u.bulbOnly.value)
     if(u.clustered.value){
       gpu.setRenderTarget(clusters.lights)
       gpu.render(clusters.mesh,camera)
@@ -238,13 +268,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
       gpu.clear()
       models.overrideMaterial=depth
       gpu.render(models,sun)
-      if(u.lighting.value){
+      if(u.lighting.value&&quality>0){
         gpu.setRenderTarget(beamShadow)
         gpu.clear()
         gpu.render(models,lamp)
       }
       models.overrideMaterial=null
-      if(!snow){
+      if(!snow&&quality===2){
         gpu.setRenderTarget(mirror)
         gpu.clear()
         models.overrideMaterial=reflected
@@ -260,7 +290,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     blit(resolve,hdr)
     if(u.bulbOnly.value){
       blit(final,null)
-      return
+      return pass?.metres
     }
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
@@ -268,6 +298,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)
     blit(final,null)
+    return pass?.metres
   }
   return {render,resize,ambient:u.ambient,lighting:u.lighting,defocus:u.defocus}
 }

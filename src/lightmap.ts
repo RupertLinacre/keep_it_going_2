@@ -2,17 +2,46 @@ import * as T from 'three'
 
 // The tabletop is stationary. Bake window projections and broad contact
 // shadows in world space once, keeping the frame cost to one texture lookup.
-const W=1280,H=896,ppm=16
+
 const clamp=(x:number)=>Math.min(1,Math.max(0,x))
 const fade=(x:number)=>{const t=clamp(x);return t*t*(3-2*t)}
 
 export class Lightmap {
-  private data=new Uint8Array(W*H*4)
-  constructor(){
+  private data:Uint8Array
+  private direct:Uint8Array
+  private W:number
+  private H:number
+  private ppm:number
+  constructor(width=80,density=16){
+    this.ppm=density
+    const W=this.W=width*density,H=this.H=56*density
+    this.data=new Uint8Array(W*H*4)
+    this.direct=new Uint8Array(W*H*3)
     for(let i=3;i<this.data.length;i+=4)this.data[i]=255
   }
-  private direct=new Uint8Array(W*H*3)
+  // Sections have local coordinates. Assemble a sliding atlas only when the
+  // window moves by a whole section. No per-frame texture upload.
+  static join(parts:Lightmap[]){
+    const {W,H}=parts[0]
+    const stride=W*4
+    const pixels=new Uint8Array(stride*H*parts.length)
+    parts.forEach((p,i)=>{
+      for(let row=0;row<H;row++)pixels.set(p.data.subarray(row*stride,(row+1)*stride),(row*parts.length+i)*stride)
+    })
+    const texture=new T.DataTexture(pixels,W*parts.length,H)
+    texture.minFilter=texture.magFilter=T.LinearFilter
+    texture.needsUpdate=true
+    return texture
+  }
+  pool(x:number,z:number,r:number,colour:number,power:number){
+    const rgb=new T.Color(colour).toArray()
+    this.patch(x,z,r,(dx,dz,i)=>{
+      const f=power*Math.max(0,1-(dx*dx+dz*dz)/(r*r))**3
+      for(let j=0;j<3;j++)this.data[i+j]=Math.min(255,this.data[i+j]+f*rgb[j])
+    })
+  }
   texture(directOnly=false){
+    const {W,H}=this
     const data=this.data.slice()
     if(directOnly){
       for(let i=0;i<W*H;i++)for(let j=0;j<3;j++)data[i*4+j]=this.direct[i*3+j]
@@ -23,7 +52,8 @@ export class Lightmap {
     return tex
   }
   private patch(x:number,z:number,r:number,sample:(dx:number,dz:number,i:number)=>void){
-    const u=(x+40)*ppm,v=(z+36)*ppm,w=r*ppm
+    const {W,H,ppm}=this
+    const u=x*ppm+W*.5,v=(z+36)*ppm,w=r*ppm
     for(let j=Math.max(0,Math.floor(v-w));j<Math.min(H,v+w);j++)
       for(let k=Math.max(0,Math.floor(u-w));k<Math.min(W,u+w);k++)
         sample((k+.5-u)/ppm,(j+.5-v)/ppm,(j*W+k)*4)

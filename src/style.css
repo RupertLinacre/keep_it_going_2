@@ -85,3 +85,46 @@ nav svg{width:18px;height:18px;stroke-width:1.7}
 }
 
 .ambient:has(#ambient:disabled){opacity:.4;pointer-events:none}
+[hidden]{display:none!important}
+nav #endless{margin-left:4px;border:1px solid #fff2;color:#c4b7ff}
+nav #endless[aria-pressed=true]{background:#c6baff;color:#211738}
+#route{display:flex;align-items:center;gap:7px;font-size:13px}
+#distance{font-size:15px;min-width:66px;color:#ffda77;font-variant-numeric:tabular-nums;text-align:center}
+#route label{color:#d9d5f7}
+#seed{background:#ffffff16;border:1px solid #fff2;border-radius:8px;padding:4px 8px;color:white;cursor:text;width:95px;font:700 14px Outfit,sans-serif;margin:0}
+#shuffle{color:#c6baff;width:30px;height:32px}
+#shuffle svg{width:19px}
+.settings{position:fixed;display:flex;gap:7px;right:84px;top:28px}
+.settings .lighting{position:static}
+#spillHint{width:auto;padding:0 11px;color:#25143c;background:#ffcc51;border-radius:22px;font-size:13px}
+.quality{height:44px;display:flex;align-items:center;gap:6px;background:#100c32d9;border:1px solid #dad4ff44;border-radius:22px;box-shadow:0 5px 16px #07011e44;padding:0 12px}
+.quality select{color-scheme:dark;font:700 14px Outfit,sans-serif;background:#100c32;color:white;border:0;cursor:pointer}
+@media(max-width:1190px),(max-height:540px){
+ .settings{top:15px;right:58px}
+ .settings label{height:36px;padding:0 8px}
+ .settings select{font-size:12px}
+ #full{top:15px;right:12px;width:36px;height:36px}
+ nav{top:14px}
+ nav button{padding:0 10px;font-size:12px;height:30px}
+ header{top:14px;font-size:21px;left:12px}
+}
+@media(max-width:1020px){
+ header{display:none}
+ nav{left:12px;transform:none}
+}
+@media(max-width:710px){
+ .settings{top:62px;right:12px}
+ #route{gap:3px}
+ #distance{min-width:48px;font-size:13px}
+ #seed{width:78px;font-size:12px}
+ #route label{display:none}
+ nav button{gap:4px;padding:0 8px}
+}
+@media(max-width:440px){
+ nav svg{display:none}
+ #speeds button{width:33px}
+ #seed{width:66px;padding:2px 4px}
+ #route{gap:0}
+ section{gap:1px}
+ #replay,#toggle{width:33px;height:33px}
+}

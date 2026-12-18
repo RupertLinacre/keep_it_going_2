@@ -1,5 +1,6 @@
 import {loadTransport,type Transport} from './transport'
 import './style.css'
+import {Quality} from './quality'
 import {fair,winter} from './motion'
 import {createRenderer} from './renderer'
 
@@ -13,6 +14,38 @@ const toggle=find('toggle')
 const speeds=document.querySelectorAll<HTMLButtonElement>('[data-speed]')
 const worlds=document.querySelectorAll<HTMLButtonElement>('[data-world]')
 const lighting=find<HTMLSelectElement>('lighting')
+const endless=find<HTMLButtonElement>('endless')
+const route=find<HTMLFormElement>('route')
+const seedBox=find<HTMLInputElement>('seed')
+const spillHint=find('spillHint')
+const distance=find<HTMLOutputElement>('distance')
+const quality=find<HTMLSelectElement>('quality')
+const adaptive=new Quality()
+function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase()}
+let seed=new URLSearchParams(location.search).get('seed')?.trim().slice(0,32)||undefined
+let spill=false
+spillHint.onclick=()=>{spill=false;ambient.disabled=compare.disabled=false;dirty=true}
+function chooseSeed(next?:string){
+  seed=next
+  const url=new URL(location.href)
+  if(next)url.searchParams.set('seed',next)
+  else url.searchParams.delete('seed')
+  history.replaceState(null,'',url)
+  selectWorld()
+}
+endless.onclick=()=>chooseSeed(seed?undefined:seedBox.value||randomSeed())
+find('shuffle').onclick=()=>chooseSeed(randomSeed())
+function applySeed(){
+  const next=seedBox.value.trim()||randomSeed()
+  if(next!==seed)chooseSeed(next)
+  else seedBox.value=next
+}
+route.onsubmit=e=>{e.preventDefault();applySeed();seedBox.blur()}
+seedBox.onchange=applySeed
+quality.onchange=()=>{
+  adaptive.reset(quality.value==='auto'?2:Number(quality.value))
+  dirty=true
+}
 const cache=new Map<boolean,Promise<Transport>>()
 let transport:Transport|undefined
 let notice:number|undefined
@@ -27,15 +60,16 @@ lighting.onchange=()=>changeMode(Number(lighting.value))
 async function prepare(world:boolean){
   if(notice!==undefined){clearTimeout(notice);notice=undefined;status.hidden=true}
   transport=undefined
+  if(seed)return
   lighting.disabled=true
   lighting.parentElement!.classList.add('loading')
   if(!cache.has(world))cache.set(world,loadTransport(world))
   try{
     const data=await cache.get(world)
-    if(world===snow){transport=data;changeMode(Number(preference))}
+    if(world===snow&&!seed){transport=data;changeMode(Number(preference))}
   }catch(error){
     cache.delete(world)
-    if(world===snow){
+    if(world===snow&&!seed){
       lighting.value='0'
       compare.disabled=ambient.disabled=false
       dirty=true
@@ -45,7 +79,7 @@ async function prepare(world:boolean){
     }
     console.error(error)
   }finally{
-    if(world===snow){
+    if(world===snow&&!seed){
       lighting.disabled=!transport
       lighting.parentElement!.classList.remove('loading')
     }
@@ -54,6 +88,15 @@ async function prepare(world:boolean){
 let snow=false, duration=fair.duration
 function selectWorld(){
   snow=location.hash==='#lapland'
+  route.hidden=!seed
+  slider.hidden=!!seed
+  if(seed)seedBox.value=seed
+  quality.title=seed?'Lighting quality. Press P to see only light from bulbs.':'Lighting quality'
+  endless.setAttribute('aria-pressed',String(!!seed))
+  lighting.parentElement!.hidden=!!seed
+  spill=false
+  if(seed)ambient.disabled=compare.disabled=false
+  else changeMode(Number(preference))
   duration=snow?winter.duration:fair.duration
   worlds.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.world==='lapland')===snow)))
   const name=snow?'Twilight Lapland':'Midnight Midway'
@@ -94,8 +137,8 @@ find('full').onclick=full
 if(!document.fullscreenEnabled)find('full').style.display='none'
 document.onfullscreenchange=()=>find('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 window.onkeydown=e=>{
-  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
-  if(e.code==='Space'&&e.target!==lighting&&e.target!==compare){e.preventDefault();setPause(!paused)}
+  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
+  if(e.code==='Space'&&e.target!==lighting&&e.target!==quality&&e.target!==compare){e.preventDefault();setPause(!paused)}
   if(e.code==='KeyR')replay()
   if(e.code==='KeyF')full()
 }
@@ -124,8 +167,13 @@ try{
   compare.onclick=compareAmbient
   updateAmbient()
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||e.repeat)return
+    if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
     if(e.code==='KeyL'&&!ambient.disabled)compareAmbient()
+    if(e.code==='KeyP'&&seed){
+      spill=!spill
+      ambient.disabled=compare.disabled=spill
+      dirty=true
+    }
     if(e.code==='KeyP'&&transport)changeMode(lighting.value==='4'?beforeSpill:4)
     if(e.code==='KeyC'&&transport)changeMode(lighting.value==='3'?2:3)
     if(e.code==='KeyG'&&transport)changeMode(lighting.value==='2'?1:2)
@@ -139,14 +187,29 @@ try{
   window.onresize=()=>{scene.resize();dirty=true}
   function tick(now:number){
     if(!paused&&!seeking){
-      if(last) time=(time+speed*Math.min(.1,(now-last)/1000))%duration
+      if(last){
+        time+=speed*Math.min(.1,(now-last)/1000)
+        if(!seed)time%=duration
+        if(quality.value==='auto'&&!spill&&(seed||lighting.value!=='4'))adaptive.observe(now-last)
+      }
       dirty=true
     }
     last=now
     if(dirty){
-      scene.render(time,snow,Number(lighting.value),transport)
-      if(!seeking)slider.value=String(1000*time/duration)
-      slider.style.setProperty('--at',time*100/duration+'%')
+      const mode=seed?(spill?4:2):Number(lighting.value)
+      const metres=scene.render(time,snow,mode,transport,seed,adaptive.level)
+      if(metres!==undefined){
+        const value=Math.floor(metres)+' m'
+        if(distance.value!==value)distance.value=value
+      }else{
+        if(!seeking)slider.value=String(1000*time/duration)
+        slider.style.setProperty('--at',time*100/duration+'%')
+      }
+      const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
+      if(quality.options[0].text!==label)quality.options[0].text=label
+      spillHint.hidden=!spill
+      const selected=adaptive.level===0?'Grid + GI (Eco)':'Clustered + GI'
+      if(lighting.options[0].text!==selected)lighting.options[0].text=selected
       if(notice===undefined)status.hidden=true
       dirty=false
     }

@@ -24,7 +24,7 @@ export function figure(k:Kit,p:V,yaw:number,kind:number){
   })
 }
 
-function booth(k:Kit,x:number,z:number,yaw:number,c:number){
+export function booth(k:Kit,x:number,z:number,yaw:number,c:number){
   k.local([x,0,z],[0,yaw,0],()=>{
     k.part('soft',iron,[0,.129,0],[2.76,.258,2.08])
     k.part('box',c,[0,.67,0],[2.4,1.02,1.82])
@@ -41,7 +41,7 @@ function booth(k:Kit,x:number,z:number,yaw:number,c:number){
     for(let i=-2;i<=2;i++)k.dot(lemon,[i*.51,2.099,1.131],.066,5)
   })
 }
-function pavilion(k:Kit,x:number,z:number,c:number){
+export function pavilion(k:Kit,x:number,z:number,c:number){
   k.local([x,0,z],origin,()=>{
     k.part('drum',iron,[0,.15,0],[2.444,.3,2.444])
     for(let i=0;i<12;i++){
@@ -60,7 +60,7 @@ function pavilion(k:Kit,x:number,z:number,c:number){
   })
 }
 
-function bench(k:Kit,x:number,z:number,a:number){
+export function bench(k:Kit,x:number,z:number,a:number){
   k.local([x,0,z],[0,a,0],()=>{
     for(let j=-1;j<=1;j++) k.part('soft',wood,[0,.51,j*.222],[2.28,.097,.191])
     for(const s of [-1,1]){
@@ -70,7 +70,7 @@ function bench(k:Kit,x:number,z:number,a:number){
     for(let j=0;j<2;j++) k.part('soft',wood,[0,.79+j*.26,-.33],[2.28,.198,.105])
   })
 }
-function lamp(k:Kit,x:number,z:number){
+export function lamp(k:Kit,x:number,z:number){
   k.part('taper',iron,[x,.27,z],[.26,.54,.26])
   k.bar(iron,[x,.3,z],[x,2.99,z],.071)
   k.part('pole',gold,[x,2.62,z],[.232,.094,.232])
@@ -79,7 +79,7 @@ function lamp(k:Kit,x:number,z:number){
   k.spill([x,1.82,z],0xffad52,3.6)
   k.dot(amber,[x,3.64,z],.087,.64)
 }
-function tree(k:Kit,x:number,z:number,h:number,i:number){
+export function tree(k:Kit,x:number,z:number,h:number,i:number){
   k.part('pole',wood,[x,h*.175,z],[h*.045,h*.35,h*.045])
   const c=[0x209d96,0x487cb6,0x6953ac,0x388776][i%4]
   if(i%3===0){
@@ -89,7 +89,7 @@ function tree(k:Kit,x:number,z:number,h:number,i:number){
     k.part(pine,c,[x,h*.756,z],[h*.232,h*.552,h*.232],[0,.14,0])
   }
 }
-function balloons(k:Kit,x:number,z:number){
+export function balloons(k:Kit,x:number,z:number){
   k.part('pole',navy,[x,.29,z],[.166,.578,.166])
   for(let j=0;j<5;j++){
     const a=j*tau/5,p:V=[x+.476*Math.sin(a),2.63+.412*(j%3),z+.463*Math.cos(a)]
