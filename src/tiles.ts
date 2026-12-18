@@ -6,12 +6,30 @@ import * as village from './lapland.ts'
 import * as fair from './midway.ts'
 import {tau} from './motion.ts'
 
+// Test the column and the arm linking it to the spine against the swept
+// carriage body. The track can pass under itself at a different bank angle.
+function supportFits(anchor:T.Vector3,top:T.Vector3,sweep:T.Vector3[]){
+  const dx=top.x-anchor.x,dz=top.z-anchor.z
+  const size=dx*dx+dz*dz
+  for(const p of sweep){
+    const y=Math.max(p.y-top.y,0)
+    if(y>.65)continue
+    const x=p.x-top.x,z=p.z-top.z
+    if(x*x+z*z+y*y<.65**2)return false
+    if(!size||p.y<top.y-.65)continue
+    const u=Math.max(0,Math.min(1,-(x*dx+z*dz)/size))
+    if((x+u*dx)**2+(z+u*dz)**2+(p.y-top.y)**2<.65**2)return false
+  }
+  return true
+}
+
 // Frame samples include both endpoints. A shared tangent and rail gauge at
 // the sockets keep the two running rails continuous across independent tiles.
 function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   k.zone=1
   const steps=Math.ceil(part.length/1.94)*6
   const frames=Array.from({length:steps+1},(_,i)=>part.frame(part.length*i/steps))
+  const sweep=frames.flatMap(({p,up})=>[.36,.82,1.27].map(h=>p.clone().addScaledVector(up,h)))
   function rail(i:number,side:number,drop:number):V{
     const {p,right,up}=frames[i]
     return p.clone().addScaledVector(right,side).addScaledVector(up,-drop).toArray()
@@ -19,27 +37,37 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   for(let i=0;i<steps;i++){
     for(const side of [-.338,.338])k.bar(snow?0xe7b674:0xff8257,rail(i,side,.05),rail(i+1,side,.05),.056,snow?.13:.49)
     k.bar(snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
+    // A tubular backbone and saddles make the twist readable edge-on.
+    k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
+    if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
     if(i%6)continue
     const {p,up}=frames[i]
-    const anchor=p.clone().addScaledVector(up,-.21)
+    if(i%12===0||p.y>4){
+      k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
+      k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
+    }
+    if(up.y<0)continue
+    const anchor=p.clone().addScaledVector(up,-.34)
     const top=anchor.clone()
     if(part.kind==='helix'&&Math.abs(Math.hypot(p.x,p.z)-6)<.18){
-      top.x*=.79;top.z*=.79
+      // The riders lean towards the centre, so brace from the outside.
+      top.x=p.x*1.23;top.z=p.z*1.23
     }
-    // Brace the sides of an inversion from outside its swept volume.
-    // Never drop a column from the crown through the returning train.
     if((part.kind==='loop'||part.kind==='double')&&p.y>2.84){
-      if(up.y<-.08)continue
       top.z+=p.z<6?-1.36:1.36
+    }
+    if(!supportFits(anchor,top,sweep)){
+      // Try both sides of a crossing, leaving a free span if neither fits.
+      const found=[-1.5,1.5,-2.7,2.7].some(offset=>{
+        top.copy(anchor).z+=offset
+        return supportFits(anchor,top,sweep)
+      })
+      if(!found)continue
     }
     if(!top.equals(anchor))k.bar(0x78abb6,anchor.toArray(),top.toArray(),.064)
     k.bar(snow?0x725052:0x99bac5,[top.x,.04,top.z],top.toArray(),.073,.065)
     k.part('pole',0xddcec9,[top.x,.06,top.z],[.194,.12,.194])
     map.occlude(top.x,top.z,.55,.54)
-    if(i%12===0||p.y>4){
-      k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
-      k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
-    }
   }
 }
 

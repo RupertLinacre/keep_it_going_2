@@ -22,10 +22,17 @@ resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
 zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
 here. Turn Endless off to restore the original timeline and GI comparisons.
 
-The opening hills lead into a climb, a vertical loop and a spiral. Later
-sections alternate gentler terrain with larger inversions, double loops and
-two-turn helices. For the seed `night`, watch the inversion around 16 seconds,
-the spiral around 24 seconds and the double loop around 70 seconds at 1×.
+The opening hills lead into a climb, a banked vertical loop, a spiral and a
+slalom. Later sections include double loops and two-turn helices. With seed
+`night` at 1×, watch the inversion around 16 seconds, the spiral around 24
+seconds, the S-bends around 31 seconds and the double loop around 70 seconds.
+
+The generator computes bank angles once per section from curvature, speed
+and gravity. It smooths the roll over several coach lengths, returning to
+level at every join. The same local frame orients the rails, central spine,
+lamps and individual coaches. Supports are checked against the space swept
+by the cars, including the lower pass of a spiral. Playback speed changes
+the simulation clock and leaves the track geometry unchanged.
 
 - `journey.ts` gives each section a deterministic rail and separate scenery
   random stream. The 56-unit sockets join at a fixed height and tangent.
@@ -62,20 +69,20 @@ Economy. All levels currently require WebGL 2 and HDR support.
 ### Generated course measurements
 
 Headless Chrome on Apple M4, 2,560 × 1,440 viewport, seed `night`. Each tier
-replayed the same first 851 metres including the double loop. After warm-up,
+replayed the same first 859 metres including the double loop. After warm-up,
 800 frames advanced the simulation 100 ms each with one pixel readback at
 the end of each batch. These are throughput samples including section changes,
 independent of display refresh.
 
 | Mean time per frame | High | Balanced | Economy |
 | --- | ---: | ---: | ---: |
-| Fairground | 6.02 ms | 4.09 ms | 2.48 ms |
-| Christmas | 6.11 ms | 4.28 ms | 2.52 ms |
+| Fairground | 5.68 ms | 3.82 ms | 2.49 ms |
+| Christmas | 5.32 ms | 3.83 ms | 2.38 ms |
 
-Separate 14.8-second fullscreen playback runs at 2× covered 321 metres.
-Both averaged 59.9 fps on Auto at High, with two frame intervals over 25 ms
-per run. Slower hardware was simulated with long animation frame intervals
-to check adaptation. The timings above only describe the M4.
+In this run Chrome delivered 30 animation callbacks per second even on a
+blank page. These timings measure rendering work on this M4, not displayed
+frame rate. On a refresh-limited browser, Auto can step down unnecessarily.
+Choose High manually to keep all lights active.
 
 ## Comparing lighting and motion on the fixed loops
 

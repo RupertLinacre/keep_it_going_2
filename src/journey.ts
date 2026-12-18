@@ -15,12 +15,63 @@ export function randomFor(seed:string,id:number,stream:string){
     return ((x^x>>>14)>>>0)/4294967296
   }
 }
-type Kind='hills'|'climb'|'loop'|'helix'|'double'
+type Kind='hills'|'climb'|'slalom'|'loop'|'helix'|'double'
 const ease=(u:number)=>u*u*(3-2*u)
+const speedSquared=(height:number)=>145-7.4*height
+
+// Resolve the normal load in the unbanked frame. Smooth it in metres so
+// the train rolls in before a curve and unwinds over several coach lengths.
+// Calculate once when building the section, never in the render loop.
+function banking(length:number,kind:Kind,point:(s:number)=>Vector3,
+  reference:(s:number)=>{p:Vector3,right:Vector3,up:Vector3}){
+  const count=Math.ceil(length/.4),step=length/count
+  const angles=new Float32Array(count+1),raw=new Float32Array(count+1)
+  const loop=kind==='loop'||kind==='double'
+  const limit=(loop?34:kind==='helix'?60:44)*Math.PI/180
+  for(let i=1;i<count;i++){
+    const s=i*step,{p,right,up}=reference(s)
+    const h=1.15
+    // Centripetal acceleration from the second derivative by arc length,
+    // plus the upward force needed to support the rider against gravity.
+    const load=point(s+h).add(point(s-h)).addScaledVector(p,-2)
+      .multiplyScalar(speedSquared(p.y)/(h*h))
+    load.y+=9.81
+    // Near weightlessness the load alone would demand a sudden half roll.
+    const angle=Math.atan2(load.dot(right),Math.max(loop?4:9.81,load.dot(up)))
+    raw[i]=Math.max(-limit,Math.min(limit,angle))
+  }
+  const transition=kind==='helix'?7:kind==='slalom'?5.8:4.5
+  const radius=Math.ceil(transition/step)
+  for(let i=1;i<count;i++){
+    let sum=0,total=0
+    for(let j=-radius;j<=radius;j++){
+      const w=(1-(j/radius)**2)**2
+      sum+=w*(raw[i+j]??0)
+      total+=w
+    }
+    angles[i]=sum/total*ease(Math.min(1,i*step/5,(count-i)*step/5))
+  }
+  return (s:number)=>{
+    if(s<=0||s>=length)return 0
+    const x=s/step,i=Math.min(count-1,Math.floor(x))
+    return angles[i]+(x-i)*(angles[i+1]-angles[i])
+  }
+}
+
+function sectionKind(id:number,rand:()=>number):Kind{
+  if(id<=0)return 'hills'
+  if(id===1)return 'climb'
+  if(id===2)return 'loop'
+  if(id===3)return 'helix'
+  if(id%4===0)return 'slalom'
+  if(id%2===0)return rand()<.5?'hills':'climb'
+  if(id>=7&&(id%12===9||rand()<.36))return 'double'
+  return rand()<.5?'loop':'helix'
+}
+
 export function section(seed:string,id:number){
   const rand=randomFor(seed,id,'rail')
-  const kind:Kind=id<=0?'hills':id===1?'climb':id===2?'loop':id===3?'helix':
-    id%2===0?(rand()<.5?'hills':'climb'):id>=7&&(id%12===9||rand()<.36)?'double':rand()<.5?'loop':'helix'
+  const kind=sectionKind(id,rand)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,id-2)*.13)
   const hand=rand()<.5?1:-1
   const waves=rand()<.5?2:3
@@ -36,9 +87,16 @@ export function section(seed:string,id:number){
     for(let i=points.length?1:0;i<=n;i++)points.push(fn(i/n))
   }
   const base=1.45
-  if(kind==='hills'||kind==='climb'){
+  if(kind==='slalom'){
+    const depth=3.25+rand()*.64
+    line(480,u=>{
+      const envelope=Math.sin(Math.PI*u)**2
+      return new Vector3(width*(u-.5),base+height*envelope*(1+.5*Math.cos(3*tau*u)),
+        6+hand*depth*envelope*Math.sin(2*tau*u))
+    })
+  }else if(kind==='hills'||kind==='climb'){
     line(420,u=>new Vector3(width*(u-.5),base+height*Math.sin(Math.PI*u*waves)**2*
-      (.73+.27*Math.sin(Math.PI*u)),6+hand*2.2*Math.sin(Math.PI*u)**2*Math.sin(tau*u)))
+      (.73+.27*Math.sin(Math.PI*u)),6+hand*4.35*Math.sin(Math.PI*u)**2*Math.sin(tau*u)))
   }else if(kind==='helix'){
     const turns=id>=9?2:1, rise=turns*4.6
     line(200,u=>new Vector3(28*(u-1),base+1.6*Math.sin(Math.PI*u)**2,6))
@@ -51,7 +109,13 @@ export function section(seed:string,id:number){
     for(const center of centers){
       const dz=hand*(center>0?-1.9:1.9), entry=6-dz
       line(170,u=>new Vector3(x+(center-x)*u,base+1.3*Math.sin(Math.PI*u)**2,z+(entry-z)*ease(u)))
-      wind(center,360,u=>new Vector3(center+radius*Math.sin(tau*u),base+radius*(1-Math.cos(tau*u)),entry+2*dz*ease(u)))
+      // Open out the fast pull-up, tighten the slower crown, and cant the
+      // loop in depth. Paired loops lean in opposite directions.
+      wind(center,360,u=>{
+        const a=tau*u, rise=1-Math.cos(a)
+        return new Vector3(center+radius*Math.sin(a)*(1+.22*Math.cos(a)),
+          base+radius*rise,entry+2*dz*ease(u)+dz*.64*rise*(2-.5*rise))
+      })
       x=center;z=6+dz
     }
     line(170,u=>new Vector3(x+(28-x)*u,base+1.3*Math.sin(Math.PI*u)**2,z+(6-z)*ease(u)))
@@ -60,7 +124,7 @@ export function section(seed:string,id:number){
   for(let i=1;i<points.length;i++){
     const ds=points[i].distanceTo(points[i-1])
     lengths.push(lengths[i-1]+ds)
-    times.push(times[i-1]+ds/Math.sqrt(145-7.4*points[i].y))
+    times.push(times[i-1]+ds/Math.sqrt(speedSquared(points[i].y)))
   }
   function locate(a:number[],v:number){
     let lo=0,hi=a.length-1
@@ -78,14 +142,23 @@ export function section(seed:string,id:number){
     const i=locate(lengths,s)
     return points[i].clone().lerp(points[i+1],(s-lengths[i])/(lengths[i+1]-lengths[i]))
   }
-  function frame(s:number){
+  function reference(s:number){
     const p=point(s)
     const t=s<=0||s>=length?new Vector3(1,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
-    const right=kind==='helix'?new Vector3(-t.z,0,t.x).normalize():
-      new Vector3(0,0,1).addScaledVector(t,-t.z).normalize()
+    const right=kind==='loop'||kind==='double'?
+      new Vector3(0,0,1).addScaledVector(t,-t.z).normalize():
+      new Vector3(-t.z,0,t.x).normalize()
     const up=right.clone().cross(t)
     return {p,t,right,up}
+  }
+  const roll=banking(length,kind,point,reference)
+  function frame(s:number){
+    const {p,t,right,up}=reference(s)
+    const bank=roll(s)
+    up.multiplyScalar(Math.cos(bank)).addScaledVector(right,Math.sin(bank))
+    right.crossVectors(t,up)
+    return {p,t,right,up,bank}
   }
   // Project onto the forward route, then smooth over the entry/exit.
   // The train can reverse on screen without reversing the whole landscape.
@@ -132,7 +205,7 @@ export class Journey {
       f.p.x+=(part.id-piece.id)*width-x
       return f
     }
-    const speed=Math.sqrt(145-7.4*piece.point(d).y)
+    const speed=Math.sqrt(speedSquared(piece.point(d).y))
     return {id:piece.id,piece,x,d,speed,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
