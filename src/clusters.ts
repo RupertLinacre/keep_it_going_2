@@ -4,7 +4,7 @@ import type {Kit,LightKind} from './kit.ts'
 
 // A world-space Forward+ grid works for the main camera and the planar
 // reflection without a second culling pass. X is the fastest moving axis.
-const sx=64,sy=12,sz=40,pitch=1.5
+const sx=64,sy=18,sz=40,pitch=1.5
 const ox=-48,oy=-1.5,oz=-37.5
 const cells=sx*sy*sz, row=256
 

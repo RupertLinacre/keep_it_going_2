@@ -10,6 +10,7 @@ import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {advance} from './train'
 import {drive,fair,winter} from './motion'
 import {width} from './journey'
+import {wheelHeight,wheelZ,swingZ as spiralZ} from './midway-layout'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
 import {flurries} from './flurries'
@@ -52,7 +53,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
-    ambient:{value:1},lighting:{value:true},defocus:{value:true},
+    fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
     trainPos:{value:new T.Vector3()},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
     focusDepth:{value:97},aspect:{value:1}, fov:{value:1}, tilt:{value:0},
@@ -177,6 +178,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.clustered.value=u.mode.value!==0&&mode!==3&&(quality>0||mode===4)
     u.bulbOnly.value=mode===4&&u.clustered.value
     u.baked.value=u.mode.value!==0&&direct?direct:baked
+    u.fieldRows.value=field.rows
     u.fluxMap.value=field.volume.textures[0]
     u.directionMap.value=field.volume.textures[1]
     u.winter.value=snow
@@ -236,7 +238,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
         // Cross two beams from the front corners of the platform. Sweep
         // across the moving cars, but tilt up onto the taller structures.
         const reach=radius*.62
-        const aim=zone===11?3:7
+        const aim=zone===11?3:zone===14?11:7
         const pan=2.6*Math.sin(driven.t*Math.PI*6)
         pink.set(cx-reach,.7,z+reach)
         blue.set(cx+reach,.7,z+reach)
@@ -253,11 +255,19 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // Ease out to show both rides at replay, then follow the driven one.
     const overview=snow||pass?0:1-T.MathUtils.smoothstep(Math.abs(fixed.wrap(x+21)),1,24)
     const trackX=focusPoint.x*.258-(swing?.follow??0)*15.7
-    const lookX=pass?3.7+focusPoint.x*.14:T.MathUtils.lerp(trackX,-10.1,overview)
-    const zoom=1+.17*overview
+    // Keep the full inversion and the platform in frame together.
+    const reveal=driven&&pass?.id===0?T.MathUtils.smoothstep(-pass.x,0,width*.5):0
+    const wheelView=driven?1-T.MathUtils.smoothstep(driven.wheelDistance,13,42)*(1-reveal):0
+    const spiral=pass?.piece.feature?.name==='swing'?1-T.MathUtils.smoothstep(Math.abs(pass.x),4,28):0
+    const framing=wheelView+spiral
+    const lookX=pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal:T.MathUtils.lerp(trackX,-10.1,overview)
+    const zoom=1+.17*overview+.038*wheelView-.113*spiral+.055*reveal
     u.focusDepth.value=97*zoom
-    const lookZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
-    const aimY=2.28+.24*focusPoint.y
+    const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
+    const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
+    const lookZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
+    const followY=T.MathUtils.lerp(2.28+.24*focusPoint.y,5.3+.16*focusPoint.y,spiral)
+    const aimY=T.MathUtils.lerp(followY,wheelHeight,wheelView)
     const eyeX=lookX-12*zoom,eyeY=aimY+48*zoom,eyeZ=lookZ+84*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)

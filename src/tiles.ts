@@ -1,5 +1,6 @@
+import {rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
 import * as T from 'three'
-import {Kit,lemon,pink,plum,aqua,blue,type V} from './kit.ts'
+import {Kit,lemon,pink,plum,aqua,blue,gold,cream,origin,type V} from './kit.ts'
 import {randomFor,slot,width,type Section} from './journey.ts'
 import {Lightmap} from './lightmap.ts'
 import * as village from './lapland.ts'
@@ -34,29 +35,89 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
     const {p,right,up}=frames[i]
     return p.clone().addScaledVector(right,side).addScaledVector(up,-drop).toArray()
   }
+  const feature=part.feature
+  const wheel=feature?.name==='wheel'
+  const first=feature?Math.round(steps*feature.entry/part.length):0
+  const last=feature?Math.round(steps*feature.exit/part.length):0
+  if(feature){
+    // A triangulated outer ring carries the wheel loop. On the spiral,
+    // festoons hang from the outside rail, clear of the banked train.
+    const at=(i:number):V=>{
+      if(wheel)return rail(i,0,.48+.62*T.MathUtils.smoothstep(frames[i].p.y,2,6))
+      const p=rail(i,.52,.2)
+      p[1]-=.16+.41*Math.sin(Math.PI*(i-first)/12)**2
+      return p
+    }
+    const palette=wheel?[pink,gold,aqua,plum]:[aqua,lemon,pink,cream]
+    for(let i=first;i<last;i++){
+      const j=i-first
+      const p=at(i)
+      k.bar(wheel?0x7647ac:gold,p,at(i+1),wheel?.093:.039,.27)
+      if(wheel&&j%3===0){
+        const next=Math.min(last,i+3)
+        k.bar(0xffae54,p,rail(i,0,.34),.037,.26)
+        k.bar(0xf58749,p,rail(next,0,.34),.041,.26)
+      }else if(!wheel&&j%12===0)k.bar(gold,p,rail(i,.39,.13),.04,.18)
+      if(j%2)continue
+      const point=frames[i].p
+      const a=wheel?Math.atan2(point.x,wheelHeight-point.y):Math.atan2(point.x,point.z-feature.depth)
+      k.zone=feature.zone
+      k.dot(palette[Math.floor(j/8)%4],p,wheel?.14:.113,wheel?6:5,(a+tau)%tau)
+      k.zone=1
+    }
+    if(wheel){
+      // Crown the outer rail like the marquee loop on the original line.
+      const [x,y,z]=at(Math.round((first+last)/2))
+      k.bar(gold,[x,y,z],[x,y+1.32,z],.088)
+      k.part('star',gold,[x,y+1.47,z],[1.12,1.12,.78],origin,1.64)
+      k.part('star',lemon,[x,y+1.47,z+.18],[.74,.74,.48],origin,3)
+    }
+  }
+  const posts=new Map<number,T.Vector3>()
+  function post(top:T.Vector3){
+    k.bar(snow?0x725052:0x99bac5,[top.x,.04,top.z],top.toArray(),.073,.065)
+    k.part('pole',0xddcec9,[top.x,.06,top.z],[.194,.12,.194])
+    map.occlude(top.x,top.z,.55,.54)
+  }
   for(let i=0;i<steps;i++){
-    for(const side of [-.338,.338])k.bar(snow?0xe7b674:0xff8257,rail(i,side,.05),rail(i+1,side,.05),.056,snow?.13:.49)
+    const special=i>=first&&i<last
+    const enamel=special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
+    for(const side of [-.338,.338])k.bar(enamel,rail(i,side,.05),rail(i+1,side,.05),.056,snow?.13:.49)
     k.bar(snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
     k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
     if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
     if(i%6)continue
     const {p,up}=frames[i]
-    if(i%12===0||p.y>4){
+    if(!special&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }
     if(up.y<0)continue
     const anchor=p.clone().addScaledVector(up,-.34)
     const top=anchor.clone()
-    if(part.kind==='helix'&&Math.abs(Math.hypot(p.x,p.z)-6)<.18){
+    let column=-1
+    if(special&&!wheel&&feature){
+      // Both decks share a ring of evenly spaced columns. Attach each
+      // cantilever to the closest saddle on its turn.
+      const count=18,stations=count*swingClimb.turns
+      const n=Math.round((i-first)*stations/(last-first))
+      if(Math.round((first+n*(last-first)/stations)/6)*6!==i)continue
+      column=n%count
+      const a=tau*column/count,r=swingClimb.radius+1.15
+      top.x=r*Math.sin(a)
+      top.z=feature.depth+r*Math.cos(a)
+    }else if(!feature&&part.kind==='helix'&&Math.abs(Math.hypot(p.x,p.z)-6)<.18){
       // The riders lean towards the centre, so brace from the outside.
       top.x=p.x*1.23;top.z=p.z*1.23
     }
-    if((part.kind==='loop'||part.kind==='double')&&p.y>2.84){
+    if(wheel&&special&&p.y>2.84){
+      top.x+=Math.sign(p.x)*1.03
+    }else if((part.kind==='loop'||part.kind==='double')&&p.y>2.84){
       top.z+=p.z<6?-1.36:1.36
     }
     if(!supportFits(anchor,top,sweep)){
+      if(column>=0)continue
       // Try both sides of a crossing, leaving a free span if neither fits.
       const found=[-1.5,1.5,-2.7,2.7].some(offset=>{
         top.copy(anchor).z+=offset
@@ -64,29 +125,22 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
       })
       if(!found)continue
     }
+    if(special&&!top.equals(anchor)){
+      k.bar(gold,[top.x,top.y-.73,top.z],anchor.toArray(),.046,.18)
+      k.part('pole',wheel?pink:aqua,[top.x,top.y-.7,top.z],[.131,.19,.131],origin,.42)
+    }
     if(!top.equals(anchor))k.bar(0x78abb6,anchor.toArray(),top.toArray(),.064)
-    k.bar(snow?0x725052:0x99bac5,[top.x,.04,top.z],top.toArray(),.073,.065)
-    k.part('pole',0xddcec9,[top.x,.06,top.z],[.194,.12,.194])
-    map.occlude(top.x,top.z,.55,.54)
+    if(column>=0)posts.set(column,top)
+    else post(top)
   }
+  for(const top of posts.values())post(top)
 }
 
-// No ride repeats inside the three visible sections. Each mechanism can
-// therefore own one set of joints, even while the next tile is prepared.
-const midway=[
-  {name:'surf',zone:13,radius:10.8,depth:-9,colour:0xff456d},
-  {name:'wheel',zone:14,radius:8.4,depth:-8.6,colour:0x6d5dff},
-  {name:'pendulum',zone:10,radius:10,depth:-8,colour:0xff3978},
-  {name:'waltzer',zone:11,radius:10,depth:-14,colour:0xff9841},
-  {name:'helter',zone:12,radius:6.6,depth:-11,colour:0xff852e},
-  {name:'swing',zone:9,radius:8,depth:-9,colour:0xff418a},
-  {name:'sizzler',zone:3,radius:11.6,depth:-11,colour:0xff418a}
-] as const
 export function attraction(part:Section){
-  const ride=midway[(part.id%midway.length+midway.length)%midway.length]
+  const ride=rideFor(part.id)
   // Front-facing rides have shallow rectangular stages.
-  const extent=ride.name==='pendulum'?6.1:ride.name==='surf'||ride.name==='wheel'?5:ride.radius
-  const z=part.kind==='helix'?-8.5-extent:ride.depth
+  const extent=ride.name==='pendulum'?6.1:ride.name==='surf'?5:ride.radius
+  const z=!part.feature&&part.kind==='helix'?-8.5-extent:ride.depth
   // Leave a clear view down the chute beside the first inversion.
   const x=ride.name==='helter'&&part.kind==='loop'?-6:0
   return {...ride,x,z}
@@ -163,9 +217,9 @@ export function landscape(seed:string,part:Section,snow:boolean){
       fair.figure(k,[5,0,-8.3],-.9,2)
       fair.figure(k,[6,0,-8],-.75,0)
     }
-    if(helix)fair.pavilion(k,0,0,pick(colors))
+    if(helix&&!part.feature)fair.pavilion(k,0,0,pick(colors))
     for(const s of [-1,1]){
-      const x=s*range(14,18)
+      const x=s*range(part.feature?16:14,18)
       const market=random()<.5
       const back=range(-22,-17)
       if(market){
@@ -176,24 +230,24 @@ export function landscape(seed:string,part:Section,snow:boolean){
         fair.pavilion(k,x,back,pick(colors))
         fair.booth(k,s*21,-9,-s*.65,pick(colors))
       }
-      const standZ=range(-3.3,-1.3)
+      const standZ=part.feature?.name==='wheel'&&s>0?range(-5.4,-4.6):range(-3.3,-1.3)
       fair.booth(k,x,standZ,-s*.28,pick(colors))
       map.pool(x,standZ+1.4,3,0xff8c39,38)
       fair.balloons(k,x+2.4*s,standZ-.8)
       fair.figure(k,[x+.3,0,standZ+2.48],s*.68,Math.floor(random()*5))
       for(let i=0;i<3;i++){
         const a=range(-1,1)
-        fair.figure(k,[s*(12.4+i*.91),0,-7+a],a+1.5,Math.floor(random()*5))
+        fair.figure(k,[s*((part.feature?13.2:12.4)+i*.91),0,-7+a],a+1.5,Math.floor(random()*5))
       }
       if(!helix&&radius<=8)fair.bench(k,s*6,0,-s*.32)
       fair.bench(k,s*(s<0&&cx<0?14.5:13),-10,-s*.75)
-      lantern(s*12,-4)
+      lantern(s*(part.feature?13.6:12),part.feature?.name==='wheel'?-6.6:-4)
       lantern(s*19,-12)
       for(let j=0;j<5;j++)pine(s*range(20,26),-26+2.8*j,range(2.7,5))
     }
   }
   for(const s of [-1,1]){
-    lantern(s*23,2)
+    lantern(s*23,part.feature?.name==='wheel'?-.5:2)
     lantern(s*17,10.7)
     pine(s*24,-3,range(3.4,5.9))
     pine(s*21,12,range(2.8,5.5))

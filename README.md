@@ -23,18 +23,17 @@ resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
 zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
 here. Turn Endless off to restore the original timeline and GI comparisons.
 
-The fairground opens with Miami Surf. Its twelve-seat bench stays level
-while the twin cranks orbit and then reverse. Next, eight Ferris wheel
-pods roll independently, briefly hanging upside down before returning
-upright. With seed `night` at 1×, look for the bench at the top around
-2.6 seconds and the first pod inverted at the crown around 8.4 seconds.
-The spinning pendulum, Waltzer, helter-skelter, Waveswinger and Sizzler
-follow. The rides repeat on different stretches of track.
+In the endless fairground, the first two rides share the track. At 1×
+with seed `night`, the train inverts over the Ferris wheel around 6 seconds.
+It passes between the wheel supports twice on separate lanes. The loop's
+eight waves of light follow the pods. From about 14 to 28 seconds, the
+train banks through two rising turns around the Waveswinger. The chairs
+make four revolutions in the section and light up the outside of the track.
 
-The opening hills lead into a climb, a banked vertical loop, a spiral and a
-slalom. Later sections include double loops and two-turn helices. With seed
-`night` at 1×, watch the inversion around 16 seconds, the spiral around 24
-seconds, the S-bends around 31 seconds and the double loop around 70 seconds.
+The spinning pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler
+follow. Every wheel and Waveswinger has a matching track section.
+The other plots use the seeded route, including double loops and spirals.
+Lapland keeps its original sequence of hills, climb, loop, spiral and slalom.
 
 The generator computes bank angles once per section from curvature, speed
 and gravity. It smooths the roll over several coach lengths, returning to
@@ -125,7 +124,7 @@ The fixed fairground has 1,424 local sources, including 22 lamps under the cars
 and chairs. Christmas has 1,071, including 193 individual tree lights and
 650 particles. Each light follows its own animated parent or particle.
 
-1. `clusters.ts` bins each light's sphere into a 64 × 12 × 40 world-space
+1. `clusters.ts` bins each light's sphere into a 64 × 18 × 40 world-space
    grid. Cells store offsets into a packed list of source IDs. The main
    camera and ground pass share it. The grid is rebuilt from the
    current pose so seeking needs no history.
@@ -192,7 +191,7 @@ updated binaries alongside the source changes. Normal builds use Node alone.
 - `kit.ts` groups instances by shape. Each uses a fixed local transform and
   references an animated parent matrix. The same geometry supplies the lights.
 - `irradiance.ts` rasterises broad sources (all lamps in grid mode) into 16 horizontal
-  layers. Two HDR textures store incoming colour and its dominant direction.
+  layers, or 28 near the Ferris wheel. Two HDR textures store incoming colour and its dominant direction.
   The material shader interpolates between layers. This is approximate and
   local light can leak through thin surfaces.
 - `lightmap.ts` precomputes diffuse window spill, four-pane projections and

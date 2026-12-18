@@ -74,8 +74,8 @@ test('quality steps down after sustained pressure, recovers gradually and ignore
 test('the fairground streams three distinct attractions and replays their moving lights',()=>{
   const u={...clusterUniforms(),rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}
   const route=stream('night',false,new T.ShaderMaterial(),u)
-  const order=['surf','wheel','pendulum','waltzer','helter','swing','sizzler']
-  const zones=[13,14,10,11,12,9,3]
+  const order=['wheel','swing','pendulum','waltzer','helter','surf','sizzler']
+  const zones=[14,9,10,11,12,13,3]
   function sample(time){
     const p=route.journey.at(time)
     const {kit}=route.update(p)
@@ -101,9 +101,9 @@ test('the fairground streams three distinct attractions and replays their moving
     if(current.name==='helter')assert.ok(riders.toArray().every(v=>v>0&&v<1))
     return points
   }
-  const first=[2.6,8.4,15.7].map(sample)
-  for(const t of [24,31,38.3,45.9,53.6])sample(t)
-  assert.deepEqual([2.6,8.4,15.7].map(sample),first)
+  const first=[6,21,35.6].map(sample)
+  for(const t of [44,51,58,65.7,75])sample(t)
+  assert.deepEqual([6,21,35.6].map(sample),first)
   route.dispose()
 })
 
@@ -186,8 +186,8 @@ test('each coach takes the local bank of its own stretch of rail',()=>{
 })
 
 test('support columns and braces clear riders on both passes of a crossing',()=>{
-  for(const id of [2,3,4,7,9,13]){
-    const part=section('night',id),scene=new T.Group()
+  for(const id of [0,1,2,3,4,7,9,13]){
+    const part=section('night',id,true),scene=new T.Group()
     landscape('night',part,false).k.finish(scene,new T.ShaderMaterial())
     const supports=[]
     for(const mesh of scene.children){
@@ -196,7 +196,7 @@ test('support columns and braces clear riders on both passes of a crossing',()=>
         if(mesh.geometry.attributes.info.getW(i)!==1)continue
         mesh.getMatrixAt(i,m)
         scale.setFromMatrixScale(m)
-        if(scale.y<.45||![.073,.064].some(r=>Math.abs(r-scale.x)<1e-5))continue
+        if(scale.y<.45||![.073,.064,.046].some(r=>Math.abs(r-scale.x)<1e-5))continue
         supports.push(new T.Line3(...[-.5,.5].map(y=>new T.Vector3(0,y,0).applyMatrix4(m))))
       }
     }

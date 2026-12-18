@@ -1,9 +1,10 @@
+import {wheelHeight as hub} from './midway-layout.ts'
 import * as T from 'three'
 import {Kit,type V,origin,pink,lemon,cream,aqua,mint,gold,navy} from './kit.ts'
 import {tau} from './motion.ts'
 import {figure} from './midway.ts'
 
-const hub=8.16,radius=5.83,rotor=50,firstPod=51
+const radius=5.83,rotor=50,firstPod=51
 const iris=0x7047e9,teal=0x0083a6,brass=0xff9441,ruby=0xec2151
 const paints=[pink,gold,mint,iris,0xff5123,aqua,0xff50b5,0x468aff]
 const count=paints.length
@@ -15,19 +16,25 @@ function station(k:Kit){
   k.part('soft',0x484178,[0,.383,0],[16.44,.086,7.94])
   k.part('soft',teal,[0,.25,3.99],[16.48,.26,.19],origin,.24)
   for(const s of [-1,1]){
-    for(const z of [-2.42,1.98]){
-      const x=s*4.72
+    // Splay the legs across the two rail lanes. The low cross-ties
+    // sit below the rails and the moving pods clear both train envelopes.
+    for(const side of [-1,1]){
+      const x=s*4.72,z=side*3.81
+      const leg=(t:number,offset=0):V=>[x*(1-t)+s*offset,.95+(hub-.95)*t,z*(1-t)+side*2.26*t]
       k.part('soft',ruby,[x,.658,z],[1.33,.5,1.26])
       k.part('soft',gold,[x,.95,z],[1.16,.14,1.09])
-      k.bar(teal,[x,.95,z],[0,hub,z],.25)
-      k.bar(brass,[x+s*.53,.95,z],[s*.54,hub,z],.08,.36)
-      for(let i=0;i<12;i++){
-        const h=1+i*.56,u=(h-.95)/(hub-.95)
-        k.bar(teal,[x*(1-u),h,z],[x*(1-u)+s*.26,h+.39,z],.06)
-        if(z>0)k.dot(i%2?lemon:aqua,[x*(1-u),h,z+.249],.106,5,i*tau/12)
+      k.bar(teal,leg(0),leg(1),.25)
+      k.bar(brass,leg(0,.53),leg(1,.53),.08,.36)
+      for(let i=0;i<18;i++){
+        k.bar(teal,leg(i/18),leg((i+.72)/18,.53),.06)
+        if(side>0){
+          const lamp=leg(i/18)
+          lamp[2]+=.249
+          k.dot(i%2?lemon:aqua,lamp,.106,5,i*tau/18)
+        }
       }
     }
-    k.bar(brass,[s*4.72,.75,-2.42],[s*4.72,.75,1.98],.15)
+    k.bar(brass,[s*4.72,.535,-3.81],[s*4.72,.535,3.81],.085)
     for(let i=0;i<6;i++){
       const x=s*(1.8+i*1.23)
       k.bar(brass,[x,.4,3.73],[x,1.23,3.73],.05)
@@ -113,10 +120,17 @@ export function wheel(k:Kit,x:number,z:number){
   k.zone=k.joint=0
 }
 
-export function poseWheel(k:Kit,x:number,z:number,t:number){
-  // Integral of a trapezoidal speed profile, with soft starts and stops.
+// Leave a tenth of the drive on either side for spin-up and braking.
+// In between, the first pod follows the train from pull-up to pull-out.
+export function wheelProgress(d:number,entry:number,exit:number){
+  return T.MathUtils.clamp(.1+.8*(d-entry)/(exit-entry),0,1)
+}
+export function wheelTurn(t:number){
   const ramp=(v:number)=>v<0?0:v<.2?25*v*v*v*(1-2.5*v):v-.1
-  const u=(ramp(t)-ramp(t-.8))/.8
+  return (ramp(t)-ramp(t-.8))/.8
+}
+export function poseWheel(k:Kit,x:number,z:number,t:number){
+  const u=wheelTurn(t)
   const angle=tau*u
   k.joints[rotor].makeRotationZ(angle).setPosition(x,hub,z)
   for(let i=0;i<count;i++){

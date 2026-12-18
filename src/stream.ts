@@ -5,9 +5,9 @@ import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
 import {rideX,rideZ,drive} from './motion.ts'
 import {sizzler,poseRide,marquee} from './sizzler.ts'
-import {swingBase,waveswinger,poseSwing,swingDrive,swingX,swingZ} from './waveswinger.ts'
+import {swingBase,waveswinger,poseSwing,spiralDrive,swingDrive,swingX,swingZ} from './waveswinger.ts'
 import {surf,poseSurf} from './surf.ts'
-import {wheel,poseWheel} from './wheel.ts'
+import {wheel,poseWheel,wheelProgress,wheelTurn} from './wheel.ts'
 import {pendulum,posePendulum} from './pendulum.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
@@ -50,7 +50,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   kit.appendLights(actors)
   for(const part of parts)kit.appendLights(part.k)
   const magic=snow?glitter(kit,u):null
-  const field=lightField(kit,u)
+  const field=lightField(kit,u,parts.some(p=>p.ride?.name==='wheel'))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
   const baked=Lightmap.join(parts.map(p=>p.map))
@@ -71,7 +71,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
 }
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms){
-  const journey=new Journey(seed),models=new T.Scene()
+  const journey=new Journey(seed,!snow),models=new T.Scene()
   const riders=new T.Vector4()
   const parts=new Map<number,ReturnType<typeof tile>>()
   const actors=new Kit(),group=new T.Group()
@@ -118,14 +118,13 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   // Each attraction has its own local frame and clutch. Pass distance
   // advances monotonically even when world X reverses in a loop.
   function animate(p:Passage,k:Kit){
-    const t=p.d/p.piece.length
     const current=parts.get(p.id)!.ride!
+    const feature=p.piece.feature
+    const t=feature?.name==='wheel'?wheelProgress(p.d,feature.entry,feature.exit):p.d/p.piece.length
     const spin=drive(current.name==='sizzler'?t*96-25:-25)
     const angle=spin.angle*.5
-    const revolutions=p.piece.length>90?2:1
-    const speed=101*revolutions*.5*p.speed/p.piece.length
-    const swing=swingDrive(current.name==='swing'?60+t*101:60,speed)
-    swing.angle*=.5*revolutions
+    const swing=feature?.name==='swing'?spiralDrive(p.d,p.speed,feature.entry,feature.exit):swingDrive(60,0)
+    let wheelDistance=Infinity
     u.rideCenter.value.set(-200,0)
     u.swingCenter.value.set(-200,0)
     for(let i=-1;i<=1;i++){
@@ -134,7 +133,10 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const progress=i===0?t:i<0?1:0
       switch(name){
         case 'surf':poseSurf(k,x,z,progress);break
-        case 'wheel':poseWheel(k,x,z,progress);break
+        case 'wheel':
+          wheelDistance=Math.abs(x)
+          poseWheel(k,x,z,progress)
+          break
         case 'pendulum':posePendulum(k,x,z,progress);break
         case 'waltzer':poseWaltzer(k,x,z,progress);break
         case 'helter':poseHelter(k,x,z,progress,riders);break
@@ -153,8 +155,8 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
           break
       }
     }
-    const gain=T.MathUtils.smoothstep(Math.min(t,1-t),0,.2)
-    return {swing,power:spin.power,angle,current,t,gain,riders}
+    const gain=T.MathUtils.smoothstep(Math.min(p.d,p.piece.length-p.d)/p.piece.length,0,.2)
+    return {swing,power:spin.power,angle,current,wheelDistance,t:current.name==='wheel'?wheelTurn(t):t,gain,riders}
   }
   function dispose(){
     active?.dispose()

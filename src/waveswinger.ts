@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Kit,type V,origin,gold,navy,cream,aqua,lemon,pink,matrix} from './kit.ts'
+import {swingClimb} from './midway-layout.ts'
 import {tau,fair} from './motion.ts'
 import {figure} from './midway.ts'
 
@@ -109,13 +110,31 @@ export function swingDrive(distance:number,driveSpeed?:number){
   const power=smooth((d-60)/17)*smooth((161-d)/15)
   const speed=driveSpeed??Math.sqrt(116-7.8*(fair.point(d-5).y+2*fair.point(d).y+fair.point(d+5).y)*.25)
   const omega=engagement*tau*2/73*speed
+  const follow=smooth((d-46)/42)*smooth((171-d)/30)
+  return {angle,power,tilt:chairTilt(omega),engagement,follow}
+}
+
+function chairTilt(omega:number){
   // Conical pendulum equilibrium, including the expanding radius. Average
   // the train speed over the turn to keep the suspended mass from snapping.
   let tilt=0
   for(let i=0;i<7;i++)tilt=Math.atan(omega*omega*(arm+chain*Math.sin(tilt))/19)
-  const follow=smooth((d-46)/42)*smooth((171-d)/30)
-  return {angle,power,tilt,engagement,follow}
+  return tilt
 }
+// Four turns of the chairs during two turns of the train. Run up and
+// coast down for a quarter turn each, then gear the shaft to rail distance.
+export function spiralDrive(d:number,speed:number,entry:number,exit:number){
+  const turns=2*swingClimb.turns,rate=(turns-.5)/(exit-entry)
+  const ramp=.5/rate
+  const gap=Math.min(d-entry,exit-d)
+  const v=Math.max(0,Math.min(1,1+gap/ramp))
+  const engagement=smooth(v)
+  const angle=tau*(gap>=0?.25+(d-entry)*rate:
+    d<entry?.5*v**3*(1-.5*v):turns-.5*v**3*(1-.5*v))
+  const power=smooth((gap+ramp+7)/15)
+  return {angle,power,tilt:chairTilt(tau*rate*speed*engagement),engagement,follow:0}
+}
+
 export function poseSwing(k:Kit,{angle,power,tilt,engagement}:ReturnType<typeof swingDrive>){
   const canopy=k.joints[12]
   const wave=.104*engagement

@@ -1,3 +1,4 @@
+import {rideFor,railBase,wheelLoop,swingClimb} from './midway-layout.ts'
 import {Vector3} from 'three'
 import {tau} from './motion.ts'
 
@@ -17,13 +18,17 @@ export function randomFor(seed:string,id:number,stream:string){
 }
 type Kind='hills'|'climb'|'slalom'|'loop'|'helix'|'double'
 const ease=(u:number)=>u*u*(3-2*u)
-const speedSquared=(height:number)=>145-7.4*height
+// A powered lead-in and a magnetic boost on the tall loop keep the
+// train moving over the crown. At the sockets both routes have equal speed.
+function speedSquared(height:number,boost=false){
+  return 145-(boost?3.7:7.4)*(height-railBase)-7.4*railBase
+}
 
 // Resolve the normal load in the unbanked frame. Smooth it in metres so
 // the train rolls in before a curve and unwinds over several coach lengths.
 // Calculate once when building the section, never in the render loop.
 function banking(length:number,kind:Kind,point:(s:number)=>Vector3,
-  reference:(s:number)=>{p:Vector3,right:Vector3,up:Vector3}){
+  boost:boolean,reference:(s:number)=>{p:Vector3,right:Vector3,up:Vector3}){
   const count=Math.ceil(length/.4),step=length/count
   const angles=new Float32Array(count+1),raw=new Float32Array(count+1)
   const loop=kind==='loop'||kind==='double'
@@ -34,7 +39,7 @@ function banking(length:number,kind:Kind,point:(s:number)=>Vector3,
     // Centripetal acceleration from the second derivative by arc length,
     // plus the upward force needed to support the rider against gravity.
     const load=point(s+h).add(point(s-h)).addScaledVector(p,-2)
-      .multiplyScalar(speedSquared(p.y)/(h*h))
+      .multiplyScalar(speedSquared(p.y,boost)/(h*h))
     load.y+=9.81
     // Near weightlessness the load alone would demand a sudden half roll.
     const angle=Math.atan2(load.dot(right),Math.max(loop?4:9.81,load.dot(up)))
@@ -69,9 +74,12 @@ function sectionKind(id:number,rand:()=>number):Kind{
   return rand()<.5?'loop':'helix'
 }
 
-export function section(seed:string,id:number){
+export function section(seed:string,id:number,fairground=false){
   const rand=randomFor(seed,id,'rail')
-  const kind=sectionKind(id,rand)
+  const ride=fairground?rideFor(id):null
+  const feature=ride?.name==='wheel'||ride?.name==='swing'?ride:null
+  const boost=feature?.name==='wheel'
+  const kind=boost?'loop':feature?'helix':sectionKind(id,rand)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,id-2)*.13)
   const hand=rand()<.5?1:-1
   const waves=rand()<.5?2:3
@@ -86,8 +94,37 @@ export function section(seed:string,id:number){
   function line(n:number,fn:(u:number)=>Vector3){
     for(let i=points.length?1:0;i<=n;i++)points.push(fn(i/n))
   }
-  const base=1.45
-  if(kind==='slalom'){
+  const base=railBase
+  if(feature?.name==='wheel'){
+    const {radius:r,lane}=wheelLoop
+    const center=feature.depth
+    // Both tracks run straight through the lower A-frame. Keep their
+    // full separation through the pull-up and pull-out before merging.
+    function approach(u:number,side:number){
+      const bend=ease(Math.max(0,(28*u-11)/17))
+      const z=center-side*lane
+      return new Vector3(side*28*u,base+1.95*Math.sin(Math.PI*bend)**2,z+(6-z)*bend)
+    }
+    line(210,u=>approach(1-u,-1))
+    wind(0,520,u=>{
+      const a=tau*u
+      return new Vector3(r*Math.sin(a),base+r*(1-Math.cos(a)),
+        feature.depth+lane*Math.cos(a*.5)-1.45*Math.sin(a)**3)
+    })
+    line(210,u=>approach(u,1))
+  }else if(feature?.name==='swing'){
+    const {radius:r,turns,rise}=swingClimb
+    line(210,u=>new Vector3(28*(u-1),base+1.64*Math.sin(Math.PI*u)**2,6))
+    wind(0,480*turns,u=>{
+      const a=tau*turns*u
+      // Constant pitch through the overlapping decks, easing to level
+      // at each end. Each turn gains the same amount of height.
+      const ramp=(t:number)=>t<.08?t*t/.16:t-.04
+      const h=u<.5?ramp(u)/.92:1-ramp(1-u)/.92
+      return new Vector3(r*Math.sin(a),base+rise*h,feature.depth+r*Math.cos(a))
+    })
+    line(240,u=>new Vector3(28*u,base+rise*(1-ease(u)),6+2.15*Math.sin(Math.PI*u)**2))
+  }else if(kind==='slalom'){
     const depth=3.25+rand()*.64
     line(480,u=>{
       const envelope=Math.sin(Math.PI*u)**2
@@ -124,7 +161,7 @@ export function section(seed:string,id:number){
   for(let i=1;i<points.length;i++){
     const ds=points[i].distanceTo(points[i-1])
     lengths.push(lengths[i-1]+ds)
-    times.push(times[i-1]+ds/Math.sqrt(speedSquared(points[i].y)))
+    times.push(times[i-1]+ds/Math.sqrt(speedSquared(points[i].y,boost)))
   }
   function locate(a:number[],v:number){
     let lo=0,hi=a.length-1
@@ -138,7 +175,7 @@ export function section(seed:string,id:number){
   }
   function point(s:number){
     if(s<=0)return new Vector3(s-28,base,6)
-    if(s>=length)return new Vector3(28+s-length,base,6)
+    if(s>=length)return new Vector3(28+(s-length),base,6)
     const i=locate(lengths,s)
     return points[i].clone().lerp(points[i+1],(s-lengths[i])/(lengths[i+1]-lengths[i]))
   }
@@ -152,7 +189,7 @@ export function section(seed:string,id:number){
     const up=right.clone().cross(t)
     return {p,t,right,up}
   }
-  const roll=banking(length,kind,point,reference)
+  const roll=banking(length,kind,point,boost,reference)
   function frame(s:number){
     const {p,t,right,up}=reference(s)
     const bank=roll(s)
@@ -172,7 +209,8 @@ export function section(seed:string,id:number){
     }
     return sum/9
   }
-  return {id,kind,length,duration,point,frame,distance,follow}
+  const orbit=feature?{...feature,entry:lengths[stunts[0].first],exit:lengths[stunts[0].last]}:null
+  return {id,kind,length,duration,point,frame,distance,follow,feature:orbit,boost}
 }
 export type Section=ReturnType<typeof section>
 
@@ -182,9 +220,10 @@ export class Journey {
   id=0
   start=0
   metres=0
-  constructor(seed:string){this.seed=seed}
+  readonly fairground:boolean
+  constructor(seed:string,fairground=false){this.seed=seed;this.fairground=fairground}
   get(id:number){
-    if(!this.pieces.has(id))this.pieces.set(id,section(this.seed,id))
+    if(!this.pieces.has(id))this.pieces.set(id,section(this.seed,id,this.fairground))
     return this.pieces.get(id)!
   }
   at(seconds:number){
@@ -205,7 +244,7 @@ export class Journey {
       f.p.x+=(part.id-piece.id)*width-x
       return f
     }
-    const speed=Math.sqrt(speedSquared(piece.point(d).y))
+    const speed=Math.sqrt(speedSquared(piece.point(d).y,piece.boost))
     return {id:piece.id,piece,x,d,speed,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }

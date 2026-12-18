@@ -16,6 +16,10 @@ float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
   float d=length(p-trainPos);
+  if((zone==14.||zone==9.)&&phase>=0.&&zone==midway.x){
+    float passing=1.-smoothstep(1.4,5.8,d);
+    g*=1.+1.15*passing*passing;
+  }
   if(zone>=10.){
     if(phase<0.)g*=.3+.78*rideGain(zone);
   }else if(zone==9.){
@@ -67,7 +71,11 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
       float travelOut=smoothstep(0.,1.,1.-abs(2.*midway.y-1.));
       wave=3.*phase-18.849556*travelOut;
     }
-    if(zone==14.)wave=info.x==50.?3.*phase+5.*motion:phase-6.*motion;
+    if(zone==14.){
+      // The eight lit crests on the loop track the eight pod axles.
+      bool track=info.x>=23.&&info.x<=25.;
+      wave=track?8.*(phase-motion):info.x==50.?3.*phase+5.*motion:phase-6.*motion;
+    }
     float pulse=.5+.5*cos(wave);
     float peak=pulse*pulse*pulse;
     float on=rideGain(zone);
@@ -81,7 +89,7 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     flash*=on*(.28+.72*peak);
     gain=.13+.09*slow+on*(.18+1.96*peak)*sparkle+flash*2.1;
   }else if(zone==9. && phase>=0.){
-    float wave=info.x==0.?4.*(phase-swingAngle):info.x==12.?phase-swingAngle*4.:phase+swingAngle*5.;
+    float wave=info.x>=23.&&info.x<=25.?10.*(phase-swingAngle):info.x==0.?4.*(phase-swingAngle):info.x==12.?phase-swingAngle*4.:phase+swingAngle*5.;
     float pulse=.5+.5*cos(wave);
     flash*=.13+.87*swingPower;
     float chase=.23+1.66*pulse*pulse;
@@ -123,17 +131,19 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   return rgb*gain;
 }`
 
-// A 144 x 16 x 112 lattice of irradiance probes. Rasterise a slice of each
+// A lattice of irradiance probes. Rasterise a slice of each
 // light's sphere into each affected layer. The two floating point targets
 // accumulate RGB flux and its luminance-weighted incoming direction.
-export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
-  const volume=new T.WebGLRenderTarget(576,448,{count:2,type:T.HalfFloatType,depthBuffer:false})
+export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false){
+  // Only allocate the upper probe layers while a wheel is in the window.
+  const rows=tall?7:4,layers=rows*4
+  const volume=new T.WebGLRenderTarget(576,112*rows,{count:2,type:T.HalfFloatType,depthBuffer:false})
   const geom=new T.InstancedBufferGeometry()
   const plane=new T.PlaneGeometry(2,2)
   geom.index=plane.index
   geom.setAttribute('position',plane.attributes.position)
   for(const [key,array] of Object.entries(kit.sources)){
-    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,16))
+    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,layers))
   }
   // Keep the broad lighting pass for large surfaces. Switch the small
   // emitters over entirely so they are never counted in both passes.
@@ -141,8 +151,8 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
     kind==='dust'?0:1,
     kind==='area'?1:kind==='treeFill'?.12:0
   ])
-  geom.setAttribute('weights',new T.InstancedBufferAttribute(new Float32Array(weights),2,false,16))
-  geom.instanceCount=kit.sources.flux.length/3*16
+  geom.setAttribute('weights',new T.InstancedBufferAttribute(new Float32Array(weights),2,false,layers))
+  geom.instanceCount=kit.sources.flux.length/3*layers
   const material=new T.ShaderMaterial({
     glslVersion:T.GLSL3,uniforms,
     depthWrite:false,depthTest:false,transparent:true,blending:T.CustomBlending,
@@ -156,7 +166,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
       out vec2 tileUV;
       out float range2;
       void main(){
-        float layer=float(gl_InstanceID%16);
+        float layer=float(gl_InstanceID%${layers});
         vec3 p=(joints[int(properties.x)]*vec4(point,1.)).xyz;
         float weight=clustered?weights.y:weights.x;
         if(weight==0.){
@@ -180,7 +190,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
         toLamp=vec3(-delta.x,dy,-delta.y);
         tileUV=(v+delta)/vec2(80.,56.)+.5;
         vec2 tile=vec2(mod(layer,4.),floor(layer*.25));
-        gl_Position=vec4((tile+tileUV)*.5-1.,0.,1.);
+        gl_Position=vec4((tile+tileUV)*vec2(.5,2./${rows}.)-1.,0.,1.);
       }`,
     fragmentShader:/* glsl */`
       in vec3 toLamp,energy;
@@ -200,17 +210,18 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>){
   })
   const mesh=new T.Mesh(geom,material)
   mesh.frustumCulled=false
-  return {mesh,volume}
+  return {mesh,volume,rows}
 }
 
 export const sampleField=/* glsl */`
 uniform sampler2D fluxMap,directionMap;
-vec2 atlas(vec2 f,float y){return (f+vec2(mod(y,4.),floor(y*.25)))*.25;}
+uniform float fieldRows;
+vec2 atlas(vec2 f,float y){return (f+vec2(mod(y,4.),floor(y*.25)))/vec2(4.,fieldRows);}
 vec3 field(vec3 p,vec3 n,vec3 v,vec3 pigment){
   vec3 q=p+.16*n;
   vec2 f=(q.xz-vec2(-4.,-8.))/vec2(80.,56.);
   float edge=1.-smoothstep(.44,.494,max(abs(f.x),abs(f.y)));
-  float y=clamp(q.y/.9,0.,14.999);
+  float y=clamp(q.y/.9,0.,4.*fieldRows-1.001);
   vec2 a=atlas(f+.5,floor(y)), b=atlas(f+.5,floor(y)+1.);
   vec4 energy=mix(texture2D(fluxMap,a),texture2D(fluxMap,b),fract(y));
   vec3 L=mix(texture2D(directionMap,a),texture2D(directionMap,b),fract(y)).rgb/(energy.a+.0001);

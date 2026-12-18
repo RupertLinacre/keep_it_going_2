@@ -11,8 +11,8 @@ import {clusteredLights,clusterUniforms,ClusterGrid} from '../src/clusters.ts'
 // Independent of the binning code, use the layout read by the fragment shader.
 function at(grid,x,y,z){
   const i=Math.floor((x+48)/1.5),j=Math.floor((y+1.5)/1.5),k=Math.floor((z+37.5)/1.5)
-  assert.ok(i>=0&&i<64&&j>=0&&j<12&&k>=0&&k<40)
-  const address=2*(i+64*(j+12*k))
+  assert.ok(i>=0&&i<64&&j>=0&&j<18&&k>=0&&k<40)
+  const address=2*(i+64*(j+18*k))
   return grid.indices.subarray(grid.ranges[address],grid.ranges[address+1])
 }
 
