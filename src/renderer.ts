@@ -156,9 +156,12 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const focus=quad(lens,{...u,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
   const final=quad(shader.composite,{passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
-  let mobile=false
+  let mobile=false,portrait=false
   function resize(){
     mobile=document.body.classList.contains('touch')
+    // Match the keypad layout. The canvas itself can be wider than tall
+    // even in portrait because the keys sit underneath it.
+    portrait=mobile&&matchMedia('(orientation: portrait)').matches
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
     // Spend fewer pixels on supersampling on dense phone screens. High
     // keeps the full resolution budget for devices that can sustain it.
@@ -172,7 +175,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const {x,y}=u.size.value
     camera.aspect=u.aspect.value=w/h
     // Narrow the field of view for both the camera and the shader rays.
-    camera.fov=2*Math.atan(Math.max(.177,.286/camera.aspect)/(mobile?1.7:1))*180/Math.PI
+    const magnification=portrait?1.7*1.5:mobile?1.7:1
+    camera.fov=2*Math.atan(Math.max(.177,.286/camera.aspect)/magnification)*180/Math.PI
     u.fov.value=Math.tan(camera.fov*Math.PI/360)*2
     camera.updateProjectionMatrix()
     ground.setSize(Math.max(1,x>>1),Math.max(1,y>>1))
@@ -332,8 +336,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // keeping the lead room for the reindeer during the flight.
     const follow=mobile ? .66*(1-flight) : 0
     const lookX=pass?.view?focusPoint.x*follow:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
-    const zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
-    u.focusDepth.value=97*zoom
+    let zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
     const rideZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
@@ -342,7 +345,14 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const centre=element==='topHat'?10:element==='heartline'?4:7.4
     const rideY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
     const teamY=flight?(focusPoint.y+point(x+9).y)*.5+1.6:0
-    const aimY=pass?.view?T.MathUtils.lerp(pass.view.y,focusPoint.y+1.5,follow):T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)
+    let aimY=pass?.view?T.MathUtils.lerp(pass.view.y,focusPoint.y+1.5,follow):T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)
+    if(portrait&&flight){
+      // Frame the whole team from the last sleigh to the lead reindeer.
+      // Shorter viewports need more headroom over the crest.
+      aimY=T.MathUtils.lerp(aimY,(point(x-3).y+point(x+12).y)*.5+1,flight)
+      zoom*=T.MathUtils.lerp(1,T.MathUtils.clamp(camera.aspect*1.18,1.35,1.9),flight)
+    }
+    u.focusDepth.value=97*zoom
     // Swing round towards the cutaway during the approach, then settle
     // back to the usual tabletop angle before the snow globe.
     const grotto=pass?.winter?1-T.MathUtils.smoothstep(Math.abs(pass.winter.cave),9,39):0
