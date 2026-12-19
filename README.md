@@ -84,10 +84,11 @@ iris transition covers the change between the coaster and sleigh.
 
 ## Publishing
 
-Run `npm test` and `npm run build` to check the game. Push the source to
-`main`, then run `npm run deploy` to test, build and publish the static
-files to `gh-pages` on `origin`. GitHub Pages serves that branch from
-its root directory. The build uses relative URLs to support project sites.
+Push to `main` to publish [the game](https://rupertlinacre.com/keep_it_going_2/).
+The [Pages workflow](.github/workflows/pages.yml) tests the game, builds it
+and publishes `dist/` only if both checks pass. Keep the repository's
+Pages source set to **GitHub Actions**. The build uses relative URLs to
+support project sites.
 
 See [renderer history](docs/renderer-history.md) for the earlier route
 generators, lighting comparisons and performance measurements.

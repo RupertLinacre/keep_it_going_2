@@ -7,8 +7,7 @@
     "build": "tsc --noEmit && vite build --base=./",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "bake": "node bake/run.mjs",
-    "deploy": "npm test && npm run build && gh-pages -d dist --nojekyll"
+    "bake": "node bake/run.mjs"
   },
   "dependencies": {
     "@fontsource/outfit": "^5.3.0",
@@ -16,7 +15,6 @@
   },
   "devDependencies": {
     "@types/three": "^0.186.0",
-    "gh-pages": "^6.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.0"
   }
