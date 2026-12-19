@@ -43,11 +43,14 @@ function gallery(k:Kit,map:Lightmap,side:number,snow:boolean,x=28*side){
   map.pool(mouth,6,4,0xffb33d,45)
 }
 
-export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number,layout:Section[]){
+export type VillageFir=(k:Kit,map:Lightmap,x:number,z:number,h:number)=>void
+
+export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number,layout:Section[],fir?:VillageFir){
   const wire=wiring(k,map,villageCues(snow?layout:[]))
   const stacks:T.Vector3[]=[]
   let variant=id
   function tree(x:number,z:number,h:number,lit=false){
+    if(lit&&fir)return fir(k,map,x,z,h)
     village.tree(k,map,x,z,h,lit,lit?variant++%firStyles.length:undefined)
   }
   function lamp(x:number,z:number){

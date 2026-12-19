@@ -1,5 +1,6 @@
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
+import type {VillageFir} from './tour-scenery'
 import {stream} from './stream'
 import {glitter} from './sleigh'
 import {glints} from './glints'
@@ -30,7 +31,15 @@ import * as shader from './shaders'
 const quad=(frag:string, uniforms:Record<string,T.IUniform>) => new T.ShaderMaterial({
   uniforms,vertexShader:shader.fullscreen,fragmentShader:frag,depthTest:false,depthWrite:false,
 })
-export function createRenderer(canvas:HTMLCanvasElement,fast=true){
+// Only the lighting comparison page supplies the extra shader functions.
+export type LightingStudy={
+  decorate?:VillageFir
+  surface:string
+  grade:string
+  uniforms:Record<string,T.IUniform>
+  zoom:number
+}
+export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:LightingStudy){
   // These targets contain positive RGB radiance only. Pack it into 32
   // bits per texel, keeping the full exponent range for bright glints.
   const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,fast
@@ -102,7 +111,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
   }
   const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.geometry,glslVersion:T.GLSL3})
   const reflected=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.reflected})
-  const resolve=quad(shader.paint,{...u,surfaceDepth:{value:gbuffer.depthTexture},surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
+  const resolve=quad((study?.surface??'')+shader.paint,{...u,...study?.uniforms,surfaceDepth:{value:gbuffer.depthTexture},surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
   resolve.depthWrite=resolve.depthTest=true
   function build(snow:boolean){
     const {kit,map}=makeWorld(snow)
@@ -131,7 +140,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
   const ground=target()
   const groundSize={value:new T.Vector2()}
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
-    uniforms:{...u,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
+    uniforms:{...u,...study?.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:(study?.surface??'')+shader.floorF,
     depthTest:false,depthWrite:false
   }))
   const base=new T.Mesh(floor.geometry,new T.ShaderMaterial({
@@ -177,7 +186,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
   const glowMaps=Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))
   const focus=quad(lens,{...u,...glowMaps,sparkFocus:sparks.focus,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
-  const final=quad(shader.composite,{...glowMaps,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
+  const final=quad((study?.grade??'')+shader.composite,{...glowMaps,...study?.uniforms,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
   if(fast)for(const material of [surface,resolve,focus,final])material.defines.COMPACT=1
   let mobile=false,portrait=false
   function resize(){
@@ -198,7 +207,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     const {x,y}=u.size.value
     camera.aspect=u.aspect.value=w/h
     // Narrow the field of view for both the camera and the shader rays.
-    const magnification=portrait?1.7*1.5:mobile?1.7:1
+    const magnification=study?.zoom??(portrait?1.7*1.5:mobile?1.7:1)
     camera.fov=2*Math.atan(Math.max(.177,.286/camera.aspect)/magnification)*180/Math.PI
     u.fov.value=Math.tan(camera.fov*Math.PI/360)*2
     camera.updateProjectionMatrix()
@@ -222,11 +231,11 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     u.shadowTex.value=atlas?.moon??shadow.depthTexture!
     u.beamShadow.value=atlas?.beam??beamShadow.depthTexture!
     if(u.quality.value!==quality){u.quality.value=quality;resize()}
-    if(running&&(seed!==running.seed||snow!==running.snow||tour!==running.journey.tour)){
+    if(running&&(seed!==running.seed||snow!==running.snow||tour!==running.journey.tour||study?.decorate!==running.decorate)){
       running.dispose()
       running=undefined
     }
-    if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour)
+    if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour,study?.decorate)
     const pass=running?.journey.at(time)
     const fixed=snow?winter:fair
     const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))

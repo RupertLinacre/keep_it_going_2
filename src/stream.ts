@@ -3,6 +3,7 @@ import * as T from 'three'
 import {poseClock} from './clock-tower.ts'
 import {Kit,SceneBounds} from './kit.ts'
 import {Journey,type Passage} from './journey.ts'
+import type {VillageFir} from './tour-scenery.ts'
 import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
 import {rideX,rideZ,drive} from './motion.ts'
@@ -32,10 +33,10 @@ function clearModels(group:T.Group){
   group.removeFromParent()
 }
 type Uniforms=Record<string,T.IUniform>
-function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap,bounds?:SceneBounds){
+function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap,bounds?:SceneBounds,decorate?:VillageFir){
   const section=journey.get(id)
   const layout=journey.tour?districts(snow).map((_,j)=>journey.get(j)):[]
-  const data=landscape(journey.seed,section,snow,map,layout)
+  const data=landscape(journey.seed,section,snow,map,layout,decorate)
   const rides=snow?[]:section.district?stops(section.district):[{...attraction(section),start:0,end:1,offset:0}]
   const {k}=data
   // The takeoff tile stays in the window through the landing. Batch
@@ -98,7 +99,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   return {kit,field,stars,clusters,magic,lanterns,baked,pavement,windows,direct:null,dispose}
 }
 
-export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false){
+export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false,decorate?:VillageFir){
   const journey=new Journey(seed,!snow,tour),models=new T.Scene()
   const riders=new T.Vector4()
   // Light chases for the five stage rides have independent clocks.
@@ -120,7 +121,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   const map=tour?new Lightmap(144,10,128):undefined
   let window:ReturnType<typeof tile>[]=[]
   function ensure(id:number){
-    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map,bounds))
+    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map,bounds,decorate))
     return parts.get(id)!
   }
   function update(p:Passage){
@@ -238,5 +239,5 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
     for(const part of parts.values())clearModels(part.group)
     parts.clear()
   }
-  return {seed,snow,journey,update,animate,bounds,dispose}
+  return {seed,snow,decorate,journey,update,animate,bounds,dispose}
 }

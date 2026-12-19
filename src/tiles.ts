@@ -9,7 +9,7 @@ import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
 import {frostPhase,glassPhase} from './winter-landmarks.ts'
-import {tourScenery} from './tour-scenery.ts'
+import {tourScenery,type VillageFir} from './tour-scenery.ts'
 
 // Test the column and the arm linking it to the spine against the swept
 // carriage body. The track can pass under itself at a different bank angle.
@@ -251,7 +251,7 @@ export function attraction(part:Section){
   return {...ride,x,z}
 }
 
-export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap(width,10),others:Section[]=[]){
+export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap(width,10),others:Section[]=[],decorate?:VillageFir){
   const k=new Kit()
   if(part.district)map.offset.copy(part.origin)
   const random=randomFor(seed,part.id,snow?'village':'midway')
@@ -261,7 +261,7 @@ export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap
   k.joint=part.joint
   railway(k,map,part,snow,others)
   if(part.district){
-    const stacks=tourScenery(k,map,part.district,snow,part.id,others)
+    const stacks=tourScenery(k,map,part.district,snow,part.id,others,decorate)
     if(part.tree)evergreen(k,map)
     return {k,map,stacks}
   }

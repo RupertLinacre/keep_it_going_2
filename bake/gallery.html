@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Render Lapland comparison stills</title>
+<link rel="icon" href="data:,">
+<style>* { margin:0 } canvas { display:block; width:100vw; height:100vh }</style>
+<canvas></canvas>
+<script type="module">
+import {preview} from '../src/study/preview.ts'
+import {looks,views} from '../src/study/looks.ts'
+const canvas=document.querySelector('canvas')
+const scene=await preview(canvas)
+const frames=[undefined,...looks].flatMap(look=>views.map(view=>({look,view})))
+window.renderFrame=i=>{
+  const {look,view}=frames[i]
+  scene.select(look)
+  scene.resize(view.zoom)
+  scene.render(view.time)
+  if(canvas.getContext('webgl2').getError())throw Error('WebGL capture failed')
+  return view.id+'-'+(look?.id??'original')
+}
+window.frameCount=frames.length
+</script>

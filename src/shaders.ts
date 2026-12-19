@@ -238,6 +238,12 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
       moon*=vec3(.61,.64,.76);
       spill=spill*.83+lightmap.rgb*vec3(1.93,1.51,1.07)+received*vec3(1.57,1.28,1.);
     }
+    #ifdef WINTER_STUDY
+    if(studyActive){
+      moon=studySky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,sun,cycle);
+      spill*=studyLamps;
+    }
+    #endif
     float grain=1.+.057*(flake-.5)+.38*slope.y;
     vec3 col=grain*(ambient*moon+spill)*mix(.28,1.,lightmap.a);
     col+=smoothstep(.991,1.,flake)*(.075*ambient+spill*.154)*sun;
@@ -249,6 +255,9 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
 }
 vec3 fogged(vec3 rgb,vec3 p){
   if(bulbOnly)return rgb;
+  #ifdef WINTER_STUDY
+  if(studyActive)return studyHaze(rgb,p);
+  #endif
   float haze=1.-smoothstep(-55.,-23.,p.z);
   return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
 }
@@ -366,6 +375,12 @@ void main(){
     cool+=vec3(.087,.129,.223)*light*max(0.,dot(n,key));
     col=albedo*(cool+vec3(.053,.08,.14)*max(0.,-n.y))+.24*spec+vec3(.029,.065,.12)*fres;
   }
+  #ifdef WINTER_STUDY
+  if(studyActive){
+    vec3 skyLight=studySky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,light,cycle);
+    col=albedo*skyLight+studyRim*fres*(.36+.64*light)+.21*spec;
+  }
+  #endif
   // Scale the sky, moon, rim and studio highlights in linear space before
   // local lamps, traced light, reflections and emissive materials are added.
   col*=ambient;
@@ -388,7 +403,11 @@ void main(){
     col*=mix(.56,.91,light)*mix(.52,1.,mix(access,1.,smoothstep(0.,3.,world.y)));
     col+=indirect(world,n,albedo,false);
   }
-  col+=.74*illuminate(world,n,v,albedo);
+  vec3 lampsHere=.74*illuminate(world,n,v,albedo);
+  #ifdef WINTER_STUDY
+  if(studyActive)lampsHere*=studyLamps;
+  #endif
+  col+=lampsHere;
 
   if(zone==3. && power>0. && world.y>.265 && world.y<.288){
     vec2 rel=world.xz-rideCenter;
@@ -621,6 +640,9 @@ void main(){
   #endif
   c*=texture2D(scattering,st).a;
   if(bulbOnly)c=texture2D(src,st).rgb;
+  #ifdef WINTER_STUDY
+  if(studyActive)c=studyGrade(c,texture2D(scattering,st).rgb,st);
+  #endif
   c*= .86-.57*dot(st-.5,st-.5);
   c=max(c-.003,vec3(0.));
   c=(c*(2.1*c+.078))/(c*(2.07*c+.79)+.202);

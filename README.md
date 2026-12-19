@@ -11,6 +11,35 @@ on a static site, run `npm run build` and upload the contents of `dist/`. Asset
 paths are relative. Use `npm run preview` to inspect the build. No backend or
 remote assets are needed.
 
+## Lapland by moonlight
+
+Open [lighting.html](lighting.html) for nine lighting and tree designs.
+Switch the grid between Clock square, Skating rink and Wide view. Select
+a design to play the first 23 seconds of the village ride or drag the
+comparison divider against the original. The arrow buttons switch designs
+at the same point in the ride. The URL records the design and camera view.
+The main game keeps its original lighting and trees.
+
+The gallery loads stills first. Play loads one WebGL renderer shared by
+all nine designs. Each design uses the same compiled village shadow and
+bounce data, so the shadows from the different fir shapes are approximate.
+The sky fill, directional moonlight, fog, tree bulbs and local light change
+in the live renderer. The settings are in `src/study/looks.ts`.
+
+After changing the designs, refresh the stills with the Vite dev server
+running on port 4298 (`npm run dev -- --host 127.0.0.1 --port 4298`).
+Use a WebGL 2 browser with HDR support and the WebP command-line tools.
+
+```sh
+mkdir -p output/playwright/moon/frames public/lighting
+npx --yes --package @playwright/cli playwright-cli open --headed
+npx --yes --package @playwright/cli playwright-cli run-code "$(cat bake/gallery.js)"
+npx --yes --package @playwright/cli playwright-cli close
+for file in output/playwright/moon/frames/*.png; do
+  cwebp -quiet -q 87 -sharp_yuv "$file" -o "public/lighting/$(basename "$file" .png).webp"
+done
+```
+
 ## Play the times tables ride
 
 By default, rides start in the Christmas village. The sleigh waits at the
