@@ -16,7 +16,7 @@ remote assets are needed.
 Start at `#fairground` or `#lapland`. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
-At 1× a complete trip through both worlds takes about 2 minutes 25 seconds.
+At 1× a complete trip through both worlds takes about 2 minutes 38 seconds.
 
 - **Midnight Midway** takes about 66 seconds. The train passes the Sizzler
   and helter-skelter on its way to Miami Surf and the Ferris wheel loop.
@@ -24,10 +24,16 @@ At 1× a complete trip through both worlds takes about 2 minutes 25 seconds.
   banks around the Waveswinger. Each ride keeps running once the train
   activates it. Seeking along the track restores the whole park to that
   point in the trip. A fresh visit starts with the rides at rest.
-- **Twilight Lapland** takes about 79 seconds. The sleigh rounds the clock
-  tower and frozen pond before travelling behind the Christmas tree.
-  After the spiral and summit fireworks, it sails back over the village
-  and meets the reindeer for a flight across the foreground.
+- **Twilight Lapland** takes about 92 seconds. Beyond the clock tower,
+  the sleigh skims an enchanted lake (27–33 seconds). A snowflake grows
+  under the ice and crystals light up on the shore. The track then passes
+  through a giant snow globe (38–44 seconds), stirring a snowstorm above
+  a miniature bell tower. After the Christmas tree spiral and summit
+  fireworks, the sleigh meets the reindeer for a flight over the village.
+
+The lake reflects the scene on High. The globe refracts the image on
+Balanced and High, reusing the same half-resolution buffer. All levels
+keep the expanding snowflake, the glass highlights and the swirling snow.
 
 The timeline and **R** replay the current world. Selecting the other world
 starts a new tour there. Speed, background light and quality carry over

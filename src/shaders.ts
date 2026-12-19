@@ -1,3 +1,4 @@
+import {enchantedIce} from './winter-effects'
 import {jointCount} from './kit.ts'
 import {sampleClusters} from './clusters'
 import {transportShader} from './transport'
@@ -387,6 +388,7 @@ void main(){
 export const floorF=shading+/* glsl */`
 uniform vec2 size;
 uniform sampler2D mirror,pavement;
+${enchantedIce}
 varying vec3 world,lightCoord;
 void main(){
   vec2 uv=gl_FragCoord.xy/size;
@@ -400,6 +402,7 @@ void main(){
   vec3 received=traced.rgb*traced.rgb;
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
+    if(tour)col=frozenLake(col,a+surfaceOrigin,uv,v);
   }else{
     float ripple=hash(floor((a+surfaceOrigin)*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);

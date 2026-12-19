@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Journey,tourDuration,tourSeed} from '../src/journey.ts'
-import {districts,stops} from '../src/tour.ts'
+import {districts,stops,lake,globe} from '../src/tour.ts'
+import {leadOffset} from '../src/train.ts'
 import {clusterUniforms} from '../src/clusters.ts'
 import {poseReindeer} from '../src/reindeer.ts'
 import {stream} from '../src/stream.ts'
@@ -132,6 +133,47 @@ test('all seven rides keep running to the exit and rewind with the train',()=>{
   route.dispose()
 })
 
+test('the sleigh skims the lake and clears both snow globe openings before the tree',()=>{
+  const journey=new Journey(tourSeed,false,true)
+  const part=journey.get(1)
+  const {lake:ice,globe:glass}=part.crossings
+  assert.ok(ice<glass&&glass<part.tree.entry)
+  const world=d=>part.point(d).add(part.origin)
+  const centre=world(ice)
+  assert.ok(Math.hypot(centre.x-lake.x,centre.z-lake.z)<.12)
+  for(let d=ice-9;d<ice+9;d+=.25){
+    assert.ok(world(d).y>.6&&world(d).y<1.15)
+  }
+  // The glass is cut away around the train's axis at both portals.
+  for(const sign of [-1,1]){
+    for(let r=5;r<=10;r+=.1){
+      const p=world(glass+r*sign)
+      assert.ok(Math.abs(p.x-globe.x+sign*r)<.12)
+      assert.ok(Math.hypot(p.y-globe.railY,p.z-globe.z-globe.railZ)<.1)
+      const {up,right}=part.frame(glass+r*sign)
+      for(const h of [-.48,1.8])for(const w of [-.65,.65]){
+        const q=p.clone().addScaledVector(up,h).addScaledVector(right,w)
+        const radius=Math.hypot(q.y-globe.railY-globe.portalHeight,q.z-globe.z-globe.railZ)
+        assert.ok(radius<globe.portalRadius-globe.trim)
+      }
+    }
+  }
+  for(const [name,dist] of Object.entries(part.crossings)){
+    let lo=0,hi=part.duration
+    for(let i=0;i<32;i++){
+      const t=(lo+hi)/2
+      if(part.distance(t)+leadOffset<dist)lo=t
+      else hi=t
+    }
+    const t=journey.get(0).duration+hi
+    const cue=journey.at(t).winter
+    assert.ok(Math.abs(cue[name])<1e-5)
+    assert.ok(journey.at(t+1).winter[name]>0)
+    assert.ok(journey.at(t-1).winter[name]<0)
+    assert.deepEqual(journey.at(t).winter,cue)
+  }
+})
+
 test('the Lapland train returns to the same village and the team clears the exit roof',()=>{
   const stacks=Array.from({length:24},()=>new T.Vector3())
   const u={...clusterUniforms(),stacks:{value:stacks}}
@@ -142,7 +184,7 @@ test('the Lapland train returns to the same village and the team clears the exit
   const chimneys=p=>stacks.filter(v=>v.y>0).map(v=>
     v.clone().add(p.piece.origin).add(new T.Vector3(p.x,0,p.z)))
   const village=chimneys(start)
-  assert.equal(village.length,22)
+  assert.equal(village.length,24)
   const end=tourDuration(true)
   const landing=journey.at(end-4)
   assert.equal(route.update(landing).baked,baked)

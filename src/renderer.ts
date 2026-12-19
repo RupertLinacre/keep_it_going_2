@@ -10,7 +10,8 @@ import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {advance} from './train'
 import {drive,fair,winter} from './motion'
 import {width,tourSeed} from './journey'
-import {districts} from './tour'
+import {globeEffects} from './winter-effects'
+import {lake,globe,districts} from './tour'
 import {wheelHeight,wheelZ,swingZ as spiralZ} from './midway-layout'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
@@ -52,6 +53,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
+    winterCue:{value:new T.Vector2()},iceMirror:{value:false},
     treeCue:{value:new T.Vector2(-1,-10)},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
@@ -92,6 +94,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
     return {kit,models,magic,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
+  const {shell,flakes}=globeEffects(u,mirror.texture)
+  const viewVolume=new T.Frustum(),projection=new T.Matrix4()
+  const pond=new T.Sphere(new T.Vector3(),lake.radius)
+  const dome=new T.Sphere(shell.position,globe.radius)
   const weather=flurries(u)
   const fireworks=starburst(u)
   const hoofprints=flightSparkles(u)
@@ -189,6 +195,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     else u.treeCue.value.set(-1,-10)
     if(pass)u.surfaceOrigin.value.set((pass.piece.origin.x+pass.x)%4096,pass.piece.origin.z+pass.z)
     else u.surfaceOrigin.value.set(0,0)
+    const afterGlobe=pass?.piece.flight?100:-100
+    u.winterCue.value.set(pass?.winter?.lake??afterGlobe,pass?.winter?.globe??afterGlobe)
     u.rideCenter.value.set(8,-9)
     u.swingCenter.value.set(-31.9,-7.7)
     u.joints.value=kit.joints
@@ -317,6 +325,18 @@ export function createRenderer(canvas:HTMLCanvasElement){
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
     u.tilt.value=tilt/Math.sqrt(9360-tilt*tilt)
+    let showGlobe=false
+    u.iceMirror.value=false
+    if(snow&&tour){
+      camera.updateMatrixWorld()
+      viewVolume.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      const {x,y:z}=u.surfaceOrigin.value
+      pond.center.set(lake.x-x,0,lake.z-z)
+      shell.position.set(globe.x-x,globe.y,globe.z-z)
+      flakes.position.copy(shell.position)
+      showGlobe=viewVolume.intersectsSphere(dome)
+      u.iceMirror.value=quality===2&&viewVolume.intersectsSphere(pond)
+    }
     reflection.copy(camera)
     reflection.position.y=-eyeY
     reflection.up.y=-1
@@ -345,7 +365,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
         gpu.render(models,lamp)
       }
       models.overrideMaterial=null
-      if(!snow&&quality===2){
+      if((!snow&&quality===2)||u.iceMirror.value){
         gpu.setRenderTarget(mirror)
         gpu.clear()
         models.overrideMaterial=reflected
@@ -367,6 +387,16 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(airX!=null)gpu.render(hoofprints,camera)
     if(pass?.lights&&pass.lights.age>=0&&pass.lights.age<2.8)gpu.render(fireworks,camera)
+    if(showGlobe){
+      gpu.render(flakes,camera)
+      // The floor has consumed its reflection. Reuse the half-resolution
+      // buffer for refraction instead of allocating another HDR target.
+      if(quality>0){
+        blit(downs[0],mirror)
+        gpu.setRenderTarget(hdr)
+      }
+      gpu.render(shell,camera)
+    }
     if(snow)gpu.render(weather,camera)
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)

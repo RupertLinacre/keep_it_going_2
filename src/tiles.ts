@@ -8,6 +8,7 @@ import * as fair from './midway.ts'
 import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
+import {frostPhase,glassPhase} from './winter-landmarks.ts'
 import {tourScenery} from './tour-scenery.ts'
 
 // Test the column and the arm linking it to the spine against the swept
@@ -149,7 +150,17 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     const special=i>=first&&i<last
     const turn=tree?.turn(part.length*i/steps)
     const climbing=turn!==undefined&&turn>=0&&turn<fir.turns
-    const enamel=climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
+    const crossing=part.crossings
+    const ice=crossing?part.length*i/steps-crossing.lake:Infinity
+    const glass=crossing?part.length*i/steps-crossing.globe:Infinity
+    const frozen=Math.abs(ice)<13,inside=Math.abs(glass)<11
+    if((frozen||inside)&&i%3===0){
+      k.zone=4
+      for(const side of [-1,1])k.dot(frozen?0x74faff:lemon,rail(i,.43*side,.15),.091,frozen?4.5:2.3,
+        frozen?frostPhase(ice):glassPhase(glass))
+      k.zone=1
+    }
+    const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
     for(const side of [-.338,.338]){
       const colour=part.element?stripe[side>0?1:0]:enamel
       k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,snow&&!part.element?.13:.49)
@@ -166,7 +177,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }
     if(i%6)continue
     const {p,up}=frames[i]
-    if(!special&&!climbing&&!part.element&&(i%12===0||p.y>4)){
+    if(!special&&!climbing&&!part.element&&!frozen&&!inside&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }

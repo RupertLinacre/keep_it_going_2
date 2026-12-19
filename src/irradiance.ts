@@ -11,7 +11,7 @@ uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 uniform float midway;
 uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
-uniform vec2 treeCue;
+uniform vec2 treeCue,winterCue;
 uniform vec4 riders;
 float rideGain(float zone){return shows[int(zone)-10].y;}
 uniform vec3 trainPos;
@@ -46,6 +46,10 @@ float intensity(vec3 p,vec3 data){
     float arrival=1.-smoothstep(2.,10.,d);
     float wave=.5+.5*cos(d*1.4);
     g*=g<.5?.65+.58*arrival:.28+(1.1+wave*wave)*arrival;
+  }else if(zone==4.&&phase< -1.){
+    float delta=phase< -64.?winterCue.y+96.+phase:winterCue.x+32.+phase;
+    float lit=smoothstep(-2.,.6,delta);
+    g*=.055+lit*(.81+1.28*(1.-smoothstep(.2,3.,delta)));
   }else if(zone==4.){
     float nearTrain=1.-smoothstep(2.,12.,d);
     g*=.74+.48*nearTrain;
@@ -124,6 +128,8 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     vec3 wash=mat3(vec3(1.,.01,.24),vec3(.01,.78,1.),vec3(1.,.33,.016))*weight;
     flash*=.64*power;
     return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.27+1.94*ripple*ripple+flash)*sparkle);
+  }else if(zone==4.&&phase< -1.){
+    gain=.63+.41*shimmer+flash*2.4;
   }else if(zone==4.){
     // Intermittent clear, ruby, jade and ice-blue bulbs amid warm gold.
     vec3 tint=seed<.135?vec3(1.,.012,.082):seed<.27?vec3(.015,1.,.48):

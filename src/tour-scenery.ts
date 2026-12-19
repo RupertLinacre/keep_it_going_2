@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Kit,cream,lemon,pink,aqua,plum,navy,gold,origin,type V} from './kit.ts'
+import {shoreline,snowGlobe} from './winter-landmarks.ts'
 import {promenade} from './promenade.ts'
 import * as village from './lapland.ts'
 import {tau} from './motion.ts'
@@ -75,6 +76,8 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='swing')gallery(k,map,1,false)
   if(district==='landing')gallery(k,map,1,true,20)
   if(district==='tree'){
+    shoreline(k,map)
+    snowGlobe(k,map)
     // Chalets nestle inside the sweeping approach behind the clock tower.
     for(const side of [-1,1]){
       hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347)
@@ -83,14 +86,33 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
       tree(side*14,-14,4.7,true)
       lamp(side*14,-1)
       village.snowman(k,map,side*12,1)
-      for(let j=0;j<8;j++)tree(side*(30+j%3*4),-22+j*3.7,4+2*Math.cos(j*4))
     }
-    hut(0,-20.5,-.15,.69,0xbd3837)
+    hut(-36,-16,.63,.92,0xbd3837)
+    village.snowman(k,map,-31,-15)
+    lamp(-39,-20)
+    lamp(-22,-16)
+    tree(-41,-17,5)
+    for(const [x,z] of [[-29,-20],[-15,-21],[-37,-12],[-46,-23],[18,-31],[22,-14]]){
+      tree(x,z,4.3+.7*Math.cos(x))
+    }
+    for(let i=0;i<7;i++)village.gift(k,-24+i*1.12,-21+.7*Math.cos(i*3),.7+.19*Math.sin(4*i),[0xd03845,aqua,plum][i%3])
+
     hut(-31,5,.5,1.13,0x398b81)
     hut(22,10,-.2,.92,0x985146)
-    for(let i=-9;i<=9;i++)tree(i*3.8,-29+1.7*Math.cos(i),5.4+2*Math.sin(i*4))
-    for(const x of [-10,-6,4,9,14])tree(x,-20,4+Math.cos(x),true)
-    for(const [x,z] of [[-29,-3],[-26,1],[-27,9],[21,-6],[25,4],[24,14]])tree(x,z,6,true)
+    for(let j=0;j<10;j++)tree(-51+1.8*Math.sin(j*3),-35+j*3.8,5+2*Math.sin(j*4))
+    for(let i=-14;i<=11;i++)tree(i*3.8,-41+1.7*Math.cos(i),5.4+2*Math.sin(i*4))
+    for(const [x,z] of [[-39,-34],[-8,-35],[13,-29],[23,-38],[29,-26],[39,-15],[52,-11],[59,9],[39,17],[30,5]]){
+      tree(x,z,5.4,true)
+    }
+    for(const [x,z] of [[-33,-24],[14,-26],[31,7],[59,-4],[55,17]])lamp(x,z)
+    for(let j=0;j<14;j++)tree(65+2*Math.cos(4*j),-32+3.6*j,5.8+Math.cos(j))
+    for(let j=0;j<6;j++)tree(43+3.7*j,-21+Math.sin(j),5.4)
+    hut(60,5,-1.08,.94,0xb21738)
+    hut(51,-14,-.51,.95,0x128170)
+    village.snowman(k,map,56,13)
+    village.snowman(k,map,14,-27)
+    for(const x of [-33,-12,-7,7,12,16])tree(x,-20,4+Math.cos(x),true)
+    for(const [x,z] of [[-34,-13],[-26,1],[-27,9],[21,-6],[25,4],[24,14]])tree(x,z,6,true)
     return stacks
   }
   if(district==='takeoff'){
@@ -112,7 +134,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
       tree(x,z,5.6,true)
     for(const [x,z] of [[-23,-16],[-12,2],[-1,6],[8,5],[28,5],[44,5],[55,2]])lamp(x,z)
     for(const x of [-17,-4,12,32,48])village.snowman(k,map,x,4)
-    for(let j=0;j<15;j++)tree(64+Math.sin(j*6)*3,-45+j*3.6,5+Math.sin(j)*2)
+    for(let j=0;j<9;j++)tree(79+Math.sin(j*6)*3,-23+j*3.6,5+Math.sin(j)*2)
     for(let j=0;j<18;j++)tree(-34+Math.sin(j*6)*3,-45+j*3.6,5.6+Math.sin(j)*2)
     for(let j=0;j<21;j++)tree(-23+j*4.4,21+Math.sin(j*4)*2,3.5+Math.sin(j*1.2))
     return stacks

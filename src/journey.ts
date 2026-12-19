@@ -5,7 +5,7 @@ import {buildElement,elements,type Element} from './elements.ts'
 import {fir,spiral} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
 import {tourView} from './tour-view.ts'
-import {chairTurns,centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
+import {lake,globe,chairTurns,centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -164,7 +164,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     points.push(...custom.points)
     stunts.push(...custom.holds)
   }else if(christmas){
-    if(tour)line(870,treeApproach())
+    if(tour)line(1450,treeApproach())
     else line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
     wind(0,480*fir.turns,spiral)
     if(tour)line(920,treeDescent())
@@ -245,6 +245,14 @@ export function section(seed:string,id:number,fairground=false,tour=false){
       const gate=district==='midway'?p.x+28:district==='swing'?28-p.x:Infinity
       const fast=district==='wheel'?Math.min(1,Math.max(0,(21-Math.abs(p.x))/10))*ease(Math.max(0,1-Math.abs(p.z)/16)):0
       return v*(1-.37*ease(Math.min(1,gate/10))*(1-fast))
+    }
+    if(district==='tree'){
+      const x=p.x+origin.x,z=p.z+origin.z
+      // Coast across the ice and through the glass. Leave both sockets
+      // and the tree spiral on their original speed profile.
+      const shore=Math.hypot(x-lake.x,z-lake.z)
+      const dome=Math.hypot(x-globe.x,z-globe.z-globe.railZ)
+      return v*(1-.56*ease(Math.min(1,Math.max(0,(21-Math.min(shore,dome))/11))))
     }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
@@ -338,8 +346,21 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     }
     return {entry,exit,summit,turn}
   }
+  // Locate the two crossings by arc length, independent of the sampling
+  // density or later changes to the approach and exit curves.
+  function crossing(x:number,z:number){
+    let best=Infinity,index=0
+    for(let i=0;i<stunts[0].first;i++){
+      const d=(points[i].x+origin.x-x)**2+(points[i].z+origin.z-z)**2
+      if(d<best){best=d;index=i}
+    }
+    return lengths[index]
+  }
+  const crossings=district==='tree'?{
+    lake:crossing(lake.x,lake.z),globe:crossing(globe.x,globe.z+globe.railZ)
+  }:null
   const tree=christmas?treeClimb():null
-  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,follow,crossings,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 
@@ -399,8 +420,10 @@ export class Journey {
     }
     const position=piece.point(d),speed=piece.speed(position)
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
+    const crossing=piece.crossings
+    const winter=crossing?{lake:d+leadOffset-crossing.lake,globe:d+leadOffset-crossing.globe}:null
     const flightX=piece.flight?piece.flightPhase(position.x):null
-    return {id:piece.id,piece,x,z,view,d,speed,lights,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    return {id:piece.id,piece,x,z,view,d,speed,lights,winter,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>

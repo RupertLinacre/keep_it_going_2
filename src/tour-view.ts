@@ -1,5 +1,6 @@
 import {MathUtils,type Vector3} from 'three'
 import type {Section} from './journey.ts'
+import {lake,globe} from './tour.ts'
 import {fir} from './tree-climb.ts'
 import {wheelHeight,wheelZ,swingZ} from './midway-layout.ts'
 
@@ -45,7 +46,18 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     hold(0,5.3+.16*p.y,swingZ,.95,smoothstep(Math.min(d-feature.entry,feature.exit-d),-20,0))
   }
   if(tree){
-    hold(0,6,fir.z,1.2,smoothstep(d,48,82)*smoothstep(tree.entry-d,0,23)*.83)
+    if(piece.crossings){
+      const ice=d-piece.crossings.lake,glass=d-piece.crossings.globe
+      // Carry a single pan over the ridge between the two crossings.
+      const between=smoothstep(ice,0,ice-glass)
+      const a=lake.x-piece.origin.x,b=globe.x-piece.origin.x
+      const c=lake.z-piece.origin.z,e=globe.z-piece.origin.z
+      const w=smoothstep(ice,-41,-8)*smoothstep(-glass,-42,-8)
+      hold(-31,5.7,-13,1.12,smoothstep(glass,12,35)*smoothstep(-glass,-71,-40))
+      hold(lerp(lerp(a,b,between),p.x,.39),2.8+4.7*between,
+        lerp(lerp(c,e,between),p.z-1.5,.33),.98+.04*between,w)
+    }
+    hold(0,6,fir.z,1.2,smoothstep(d,tree.entry-48,tree.entry-19)*smoothstep(tree.entry-d,0,23)*.83)
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)
     hold(0,8.7+2.74*climb,fir.z,1.04,smoothstep(Math.min(d-tree.entry,tree.exit+9-d),-24,0))
   }

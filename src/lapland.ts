@@ -9,9 +9,9 @@ const wreath=new T.TorusGeometry(.252,.067,6,16)
 const firCone=new T.ConeGeometry(1,1,11).toNonIndexed()
 firCone.computeVertexNormals()
 
-export function cabin(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:number,color:number){
+export function cabin(k:Kit,map:Lightmap|null,x:number,z:number,yaw:number,size:number,color:number){
   const c=Math.cos(yaw),s=Math.sin(yaw)
-  map.occlude(x,z,4.8*size,.8)
+  map?.occlude(x,z,4.8*size,.8)
   k.local([x,0,z],[0,yaw,0],()=>{
     k.base.scale(new T.Vector3(size,size,size))
     k.part('soft',0x746785,[0,.18,0],[5.12,.36,4.18])
@@ -49,7 +49,7 @@ export function cabin(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
       for(const front of [true,false]){
         const lx=front?side*1.536:side*2.52, lz=front?2.057:.217
         const a=front?0:side*Math.PI/2
-        map.window(x+size*(c*lx+s*lz),z+size*(c*lz-s*lx),yaw+a,size)
+        map?.window(x+size*(c*lx+s*lz),z+size*(c*lz-s*lx),yaw+a,size)
         k.local([lx,1.56,lz],[0,a,0],()=>{
           k.part('box',wood,origin,[1.35,1.514,.195])
           k.part('box',honey,[0,0,.105],[1.099,1.241,.06],origin,3.3)
@@ -67,8 +67,8 @@ export function gift(k:Kit,x:number,z:number,w:number,color:number){
   k.part('box',gold,[x,w*.5,z],[w*.146,w*1.009,w*1.009])
   for(const side of [-1,1])k.part('bead',honey,[x+side*w*.127,w*1.056,z],[w*.164,w*.082,.062],[0,0,side*.42])
 }
-export function tree(k:Kit,map:Lightmap,x:number,z:number,h:number,festive=false){
-  map.occlude(x,z,h*.387,.66)
+export function tree(k:Kit,map:Lightmap|null,x:number,z:number,h:number,festive=false){
+  map?.occlude(x,z,h*.387,.66)
   k.part('pole',wood,[x,h*.184,z],[h*.047,h*.362,h*.047])
   for(let j=0;j<3;j++){
     const r=h*(.29-.059*j), y=h*(.342+j*.218), ht=h*(.471-.059*j)
@@ -102,8 +102,8 @@ export function lamp(k:Kit,map:Lightmap,x:number,z:number){
   k.part('cone',snow,[x,3.121,z],[.521,.471,.521],[0,.786,0])
   k.spill([x,2.08,z],0xff963a,2.67)
 }
-export function snowman(k:Kit,map:Lightmap,x:number,z:number){
-  map.occlude(x,z,1.55,.58)
+export function snowman(k:Kit,map:Lightmap|null,x:number,z:number){
+  map?.occlude(x,z,1.55,.58)
   k.dot(snow,[x,.625,z],.822)
   k.dot(snow,[x,1.56,z],.578)
   k.part('drum',red,[x,1.26,z],[.61,.189,.61])
