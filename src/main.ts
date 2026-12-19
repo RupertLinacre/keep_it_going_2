@@ -2,6 +2,7 @@ import {loadTransport,type Transport} from './transport'
 import './style.css'
 import {Quality} from './quality'
 import {fair,winter} from './motion'
+import {tourDuration} from './journey'
 import {createRenderer} from './renderer'
 import {elementNames} from './elements'
 
@@ -15,7 +16,8 @@ const toggle=find('toggle')
 const speeds=document.querySelectorAll<HTMLButtonElement>('[data-speed]')
 const worlds=document.querySelectorAll<HTMLButtonElement>('[data-world]')
 const lighting=find<HTMLSelectElement>('lighting')
-const endless=find<HTMLButtonElement>('endless')
+const routeMode=find<HTMLSelectElement>('endless')
+const stage=find<HTMLOutputElement>('stage')
 const route=find<HTMLFormElement>('route')
 const seedBox=find<HTMLInputElement>('seed')
 const spillHint=find('spillHint')
@@ -25,18 +27,23 @@ const worldName=()=>snow?'Twilight Lapland':'Midnight Midway'
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase()}
-let seed=new URLSearchParams(location.search).get('seed')?.trim().slice(0,32)||undefined
+let seed:string|undefined
+let tour=false
+// Keep the automatic station fade outside the seekable range.
+const stationTime=.87
+let worldNumber=1
 let spill=false
 spillHint.onclick=()=>{spill=false;ambient.disabled=compare.disabled=false;dirty=true}
 function chooseSeed(next?:string){
-  seed=next
   const url=new URL(location.href)
+  if(next||routeMode.value==='tour')url.searchParams.delete('loop')
+  else url.searchParams.set('loop','1')
   if(next)url.searchParams.set('seed',next)
   else url.searchParams.delete('seed')
   history.replaceState(null,'',url)
   selectWorld()
 }
-endless.onclick=()=>chooseSeed(seed?undefined:seedBox.value||randomSeed())
+routeMode.onchange=()=>chooseSeed(routeMode.value==='seeded'?seedBox.value||randomSeed():undefined)
 find('shuffle').onclick=()=>chooseSeed(randomSeed())
 function applySeed(){
   const next=seedBox.value.trim()||randomSeed()
@@ -63,16 +70,16 @@ lighting.onchange=()=>changeMode(Number(lighting.value))
 async function prepare(world:boolean){
   if(notice!==undefined){clearTimeout(notice);notice=undefined;status.hidden=true}
   transport=undefined
-  if(seed)return
+  if(seed||tour)return
   lighting.disabled=true
   lighting.parentElement!.classList.add('loading')
   if(!cache.has(world))cache.set(world,loadTransport(world))
   try{
     const data=await cache.get(world)
-    if(world===snow&&!seed){transport=data;changeMode(Number(preference))}
+    if(world===snow&&!seed&&!tour){transport=data;changeMode(Number(preference))}
   }catch(error){
     cache.delete(world)
-    if(world===snow&&!seed){
+    if(world===snow&&!seed&&!tour){
       lighting.value='0'
       compare.disabled=ambient.disabled=false
       dirty=true
@@ -82,7 +89,7 @@ async function prepare(world:boolean){
     }
     console.error(error)
   }finally{
-    if(world===snow&&!seed){
+    if(world===snow&&!seed&&!tour){
       lighting.disabled=!transport
       lighting.parentElement!.classList.remove('loading')
     }
@@ -90,27 +97,36 @@ async function prepare(world:boolean){
 }
 let snow=false, duration=fair.duration
 function selectWorld(){
+  const params=new URLSearchParams(location.search)
+  seed=params.get('seed')?.trim().slice(0,32)||undefined
+  tour=!seed&&!params.has('loop')
   snow=location.hash==='#lapland'
   route.hidden=!seed
   slider.hidden=!!seed
   if(seed)seedBox.value=seed
-  quality.title=seed?'Lighting quality. Press P to see only light from bulbs.':'Lighting quality'
-  endless.setAttribute('aria-pressed',String(!!seed))
-  lighting.parentElement!.hidden=!!seed
+  routeMode.value=tour?'tour':seed?'seeded':'loop'
+  worldNumber=1
+  stage.hidden=!tour
+  quality.title=seed||tour?'Lighting quality. Press P to see only light from bulbs.':'Lighting quality'
+  lighting.parentElement!.hidden=!!seed||tour
   spill=false
-  if(seed)ambient.disabled=compare.disabled=false
+  if(seed||tour)ambient.disabled=compare.disabled=false
   else changeMode(Number(preference))
-  duration=snow?winter.duration:fair.duration
+  syncWorld()
+  time=tour?stationTime:0;last=0;dirty=true
+  void prepare(snow)
+}
+function syncWorld(){
+  duration=tour?tourDuration(snow):snow?winter.duration:fair.duration
+  stage.value='World '+worldNumber
   worlds.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.world==='lapland')===snow)))
   const name=worldName()
   subtitle.textContent=name
   document.title='Keep it going! · '+name
-  const rides=seed?'a tumbling Ferris wheel, Waveswinger, pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler':'the Sizzler and Waveswinger'
+  const rides=seed||tour?'a tumbling Ferris wheel, Waveswinger, pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler':'the Sizzler and Waveswinger'
   document.querySelector('canvas')!.setAttribute('aria-label',snow?
-    seed?'A sleigh flies with reindeer and spirals around a Christmas tree with fireworks':'A Christmas sleigh coaster trailing glitter in a snowy village':
+    seed||tour?'A sleigh flies with reindeer and spirals around a Christmas tree with fireworks':'A Christmas sleigh coaster trailing glitter in a snowy village':
     `A toy rollercoaster powers ${rides} at a night fairground`)
-  time=0;last=0;dirty=true
-  void prepare(snow)
 }
 let time=0, speed=1, paused=false, seeking=false, last=0, dirty=true
 worlds.forEach(b=>b.onclick=()=>{location.hash=b.dataset.world!})
@@ -123,7 +139,7 @@ function setPause(value:boolean){
   toggle.title=label+' (Space)'
   last=0
 }
-function replay(){time=0; dirty=true; setPause(false)}
+function replay(){time=tour?stationTime:0; dirty=true; setPause(false)}
 toggle.onclick=()=>setPause(!paused)
 find('replay').onclick=replay
 speeds.forEach(button=>button.onclick=()=>{
@@ -134,7 +150,11 @@ slider.onpointerdown=()=>{seeking=true}
 function release(){seeking=false;last=0}
 window.addEventListener('pointerup',release)
 window.addEventListener('pointercancel',release)
-slider.oninput=()=>{time=duration*slider.valueAsNumber/1000;dirty=true}
+slider.oninput=()=>{
+  const margin=tour?stationTime:0
+  time=margin+(duration-2*margin)*slider.valueAsNumber/1000
+  dirty=true
+}
 function full(){
   if(document.fullscreenElement) void document.exitFullscreen()
   else if(document.fullscreenEnabled) void document.documentElement.requestFullscreen()
@@ -144,7 +164,7 @@ if(!document.fullscreenEnabled)find('full').style.display='none'
 document.onfullscreenchange=()=>find('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 window.onkeydown=e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
-  if(e.code==='Space'&&e.target!==lighting&&e.target!==quality&&e.target!==compare){e.preventDefault();setPause(!paused)}
+  if(e.code==='Space'&&!(e.target instanceof HTMLSelectElement)&&e.target!==compare){e.preventDefault();setPause(!paused)}
   if(e.code==='KeyR')replay()
   if(e.code==='KeyF')full()
 }
@@ -175,7 +195,7 @@ try{
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
     if(e.code==='KeyL'&&!ambient.disabled)compareAmbient()
-    if(e.code==='KeyP'&&seed){
+    if(e.code==='KeyP'&&(seed||tour)){
       spill=!spill
       ambient.disabled=compare.disabled=spill
       dirty=true
@@ -195,23 +215,32 @@ try{
     if(!paused&&!seeking){
       if(last){
         time+=speed*Math.min(.1,(now-last)/1000)
-        if(!seed)time%=duration
-        if(quality.value==='auto'&&!spill&&(seed||lighting.value!=='4'))adaptive.observe(now-last)
+        if(tour&&time>=duration){
+          time-=duration
+          worldNumber++
+          snow=!snow
+          history.replaceState(null,'',snow?'#lapland':'#fairground')
+          syncWorld()
+        }else if(!tour&&!seed)time%=duration
+        if(quality.value==='auto'&&!spill&&(seed||tour||lighting.value!=='4'))adaptive.observe(now-last)
       }
       dirty=true
     }
     last=now
     if(dirty){
-      const mode=seed?(spill?4:2):Number(lighting.value)
-      const pass=scene.render(time,snow,mode,transport,seed,adaptive.level)
+      const mode=seed||tour?(spill?4:2):Number(lighting.value)
+      const pass=scene.render(time,snow,mode,transport,seed,adaptive.level,tour)
       if(pass){
         const name=pass.piece.flight?'Reindeer flight':pass.piece.tree?'Starlight spiral':pass.piece.element?elementNames[pass.piece.element]:worldName()
         if(subtitle.textContent!==name)subtitle.textContent=name
         const value=Math.floor(pass.metres)+' m'
         if(distance.value!==value)distance.value=value
-      }else{
-        if(!seeking)slider.value=String(1000*time/duration)
-        slider.style.setProperty('--at',time*100/duration+'%')
+      }
+      if(!seed){
+        const margin=tour?stationTime:0
+        const fraction=Math.min(1,Math.max(0,(time-margin)/(duration-2*margin)))
+        if(!seeking)slider.value=String(1000*fraction)
+        slider.style.setProperty('--at',fraction*100+'%')
       }
       const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
       if(quality.options[0].text!==label)quality.options[0].text=label

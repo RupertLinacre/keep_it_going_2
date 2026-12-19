@@ -440,6 +440,7 @@ void main(){
 }`
 export const composite=/* glsl */`
 varying vec2 st;
+uniform float passage;
 uniform sampler2D src,lensColor,scattering,b0,b1,b2,b3,b4,b5;
 uniform bool bulbOnly;
 void main(){
@@ -451,5 +452,7 @@ void main(){
   c*= .86-.57*dot(st-.5,st-.5);
   c=max(c-.003,vec3(0.));
   c=(c*(2.1*c+.078))/(c*(2.07*c+.79)+.202);
-  gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(.4545)),1.);
+  vec3 display=pow(clamp(c,0.,1.),vec3(.4545));
+  float iris=smoothstep(0.,1.,passage*1.68-length(st-.5)*.96);
+  gl_FragColor=vec4(mix(vec3(.038,.026,.092),display,iris),1.);
 }`

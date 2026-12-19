@@ -1,11 +1,8 @@
 # Keep it going! · Miniature railways
 
-Two seeded endless railways and two fixed showcase loops for recent desktop
-browsers with WebGL 2 and floating-point colour buffers. Midnight Midway
-has seven rides in Endless and a Sizzler and Waveswinger in the fixed loop.
-In Twilight Lapland, five connected sleighs wind between chalets and climb
-around a Christmas tree. The original game
-remains a separate project.
+An endless ride through two miniature worlds for recent desktop browsers
+with WebGL 2 and floating-point colour buffers. **World tour** is the default.
+The original game remains a separate project.
 
 ## Running locally
 
@@ -14,14 +11,41 @@ on a static site, run `npm run build` and upload the contents of `dist/`. Asset
 paths are relative. Use `npm run preview` to inspect the build. No backend or
 remote assets are needed.
 
-## Endless railway
+## World tour
 
-Select a world and switch on **Endless**. The first ride gets a random seed.
-Enter a seed and press Enter, shuffle for a different one, or share the
-resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
-**R** restarts the same course. Switching worlds keeps the seed and starts at
-zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
-here. Turn Endless off to restore the original timeline and GI comparisons.
+Start at `#fairground` or `#lapland`. Each world has a fixed open track.
+It folds back through the scenery before reaching a covered station. The
+train goes through the station into the next world, alternating indefinitely.
+At 1× a complete trip through both worlds takes about 2 minutes 9 seconds.
+
+- **Midnight Midway** takes about 69 seconds. The train circles the Sizzler,
+  spirals down around the helter-skelter, slows by Miami Surf, loops over
+  the tumbling Ferris wheel and passes the pendulum. A banked horseshoe
+  round the Waltzer leads into a double climb round the Waveswinger.
+- **Twilight Lapland** takes about 60 seconds. The sleigh winds through
+  the chalets, climbs around the clock tower and crosses its earlier path
+  beside the frozen pond. The tree spiral, summit fireworks and reindeer
+  flight follow before the sleigh returns to the rails.
+
+The timeline and **R** replay the current world. Selecting the other world
+starts a new tour there. Speed, background light and quality carry over
+between worlds. **Space** pauses and **F** toggles full screen.
+
+`tour.ts` defines the route, ride positions and activation distances.
+`tour-scenery.ts` places the buildings and scenery. The tour uses the
+same rolling window of track, models and lights as the seeded railway.
+Each station matches the next one in gauge, direction and speed. A short
+iris transition covers the change between the coaster and sleigh.
+
+Choose **Loop** or use `?loop=1#fairground` or `?loop=1#lapland` for the
+original closed showcases and their baked lighting comparisons.
+
+## Seeded railway
+
+Choose **Seeded** for a random route. Enter a seed and press Enter,
+shuffle for a different one, or share the resulting URL. Try
+`?seed=night#fairground` and `?seed=night#lapland`. **R** restarts the
+same course. Switching worlds keeps the seed and starts at zero.
 
 Ordinary seeds insert one shared coaster element after each pair of regular
 plots. Each group of five elements includes all five shapes in a seeded
@@ -95,7 +119,7 @@ the simulation clock and leaves the track geometry unchanged.
 
 ## Adaptive quality
 
-The quality selector applies to both modes. **Auto** starts at High. Two
+The quality selector applies to all three modes. **Auto** starts at High. Two
 consecutive 1.5-second windows with over 18% of frames slower than 22 ms
 lower quality one step. Eight windows with less than 2.5% slow frames raise
 it one step. A manual setting overrides adaptation. All settings retain the

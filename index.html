@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Ride an endless miniature railway through a glowing night fairground and a snowy Christmas village.">
 <meta name="theme-color" content="#100c31">
 <title>Keep it going! · Midnight Midway</title>
 <link rel="icon" href="./star.svg">
@@ -13,7 +14,9 @@
 <nav aria-label="Railway">
 <button data-world="fairground"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="8"/><path d="M6 22l6-12 6 12M4 10h16M12 2v8M6 4l12 12M6 16 18 4"/></svg>Fairground</button>
 <button data-world="lapland"><svg viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4M3 14l4 1-1 4M21 10l-4-1 1-4M21 14l-4 1 1 4"/></svg>Christmas</button>
-<button id="endless" aria-pressed="false" title="Switch between a fixed loop and an endless, seeded railway"><svg viewBox="0 0 24 24"><path d="M12 12C8 4 2 5 2 12S8 20 12 12 22 5 22 12 16 20 12 12Z"/></svg>Endless</button>
+<select id="endless" aria-label="Route mode" title="Tour connects both worlds. Loop repeats a showcase. Seeded generates a route.">
+<option value="tour">World tour</option><option value="loop">Loop</option><option value="seeded">Seeded</option>
+</select>
 </nav>
 <div class="settings">
 <button id="spillHint" hidden>Bulb spill only ×</button>
@@ -40,6 +43,7 @@
 <section aria-label="Playback controls">
 <button id="replay" aria-label="Replay" title="Replay (R)"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
 <button id="toggle" aria-label="Pause" title="Pause (Space)"><svg viewBox="0 0 24 24"><path id="pause" d="M8 6v12M16 6v12"/><path id="play" d="M7 5l12 7-12 7Z"/></svg></button>
+<output id="stage" aria-live="polite" hidden></output>
 <input id="seek" aria-label="Ride position" type="range" min="0" max="1000" step="1" value="0">
 <form id="route" hidden>
 <output id="distance" aria-live="off">0 m</output>

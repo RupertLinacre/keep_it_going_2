@@ -86,8 +86,10 @@ nav svg{width:18px;height:18px;stroke-width:1.7}
 
 .ambient:has(#ambient:disabled){opacity:.4;pointer-events:none}
 [hidden]{display:none!important}
-nav #endless{margin-left:4px;border:1px solid #fff2;color:#c4b7ff}
-nav #endless[aria-pressed=true]{background:#c6baff;color:#211738}
+nav #endless{margin-left:4px;border:1px solid #fff3;color:#eee8ff;font:700 14px Outfit,sans-serif;border-radius:22px;background:#41376c;cursor:pointer;padding:0 10px;color-scheme:dark}
+#stage{color:#ffda77;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:1190px),(max-height:540px){nav #endless{font-size:12px;padding:0 5px}}
+@media(max-width:440px){#stage{font-size:12px}nav button{padding:0 7px;gap:3px}nav svg{display:none}nav{max-width:calc(100vw - 64px)}nav #endless{min-width:0}}
 #route{display:flex;align-items:center;gap:7px;font-size:13px}
 #distance{font-size:15px;min-width:66px;color:#ffda77;font-variant-numeric:tabular-nums;text-align:center}
 #route label{color:#d9d5f7}

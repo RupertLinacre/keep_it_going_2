@@ -196,9 +196,10 @@ test('each coach takes the local bank of its own stretch of rail',()=>{
 
 test('support columns and braces clear riders on both passes of a crossing',()=>{
   const midway=[0,1,2,3,4,5,6,8,10,11,13,14,19].map(id=>section('night',id,true))
-  for(const part of [...midway,section('night',0)]){
+  const tour=[section('tour',0,true,true),section('tour',2,true,true),section('tour',0,false,true)]
+  for(const part of [...midway,section('night',0),...tour]){
     const scene=new T.Group()
-    landscape('night',part,!!part.tree).k.finish(scene,new T.ShaderMaterial())
+    landscape('night',part,!!part.tree||part.district==='village').k.finish(scene,new T.ShaderMaterial())
     const supports=[]
     for(const mesh of scene.children){
       const m=new T.Matrix4(),scale=new T.Vector3()

@@ -8,6 +8,7 @@ import * as fair from './midway.ts'
 import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
+import {tourScenery} from './tour-scenery.ts'
 
 // Test the column and the arm linking it to the spine against the swept
 // carriage body. The track can pass under itself at a different bank angle.
@@ -46,7 +47,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
       k.dot(0xffcf4e,[x,h+.2,z+.09],.113,6)
     }
   }
-  const heights=snow?[.36,.82,1.27,1.66]:[.36,.82,1.27]
+  const heights=[.36,.82,1.27,1.66]
   const sweep=frames.flatMap(({p,up})=>heights.map(h=>p.clone().addScaledVector(up,h)))
   function rail(i:number,side:number,drop:number):V{
     const {p,right,up}=frames[i]
@@ -227,6 +228,10 @@ export function landscape(seed:string,part:Section,snow:boolean){
   const helix=part.kind==='helix'
   k.joint=slot(part.id)
   railway(k,map,part,snow)
+  if(part.district){
+    const stacks=tourScenery(k,map,part.district,snow,part.id)
+    if(!snow||part.kind==='circuit'||part.kind==='tunnel')return {k,map,stacks}
+  }
   k.zone=snow?4:0
   function pine(x:number,z:number,h:number){
     if(snow)village.tree(k,map,x,z,h)
@@ -341,7 +346,7 @@ export function landscape(seed:string,part:Section,snow:boolean){
     }
   }
   for(const s of [-1,1]){
-    lantern(s*23,part.feature?.name==='wheel'?-.5:2)
+    if(!(part.district==='landing'&&s>0))lantern(s*23,part.feature?.name==='wheel'?-.5:2)
     lantern(s*17,part.element?12:10.7)
     pine(s*24,-3,range(3.4,5.9))
     pine(s*21,12,range(2.8,5.5))

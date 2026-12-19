@@ -4,6 +4,7 @@ import {tau} from './motion.ts'
 import {buildElement,elements,type Element} from './elements.ts'
 import {fir,spiral} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
+import {districtAt,districts,openingCircuit,waltzerBend} from './tour.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -94,21 +95,25 @@ function schedule(seed:string,id:number):{plot:number,element:Element|null}{
   return {plot,element:deck[index%deck.length]}
 }
 
-export function section(seed:string,id:number,fairground=false){
+export function section(seed:string,id:number,fairground=false,tour=false){
+  const district=tour?districtAt(!fairground,id):null
+  const circuit=district==='midway'||district==='village'
   // The flight spans one pair of regular plots. For its preview swap
   // the first two pairs, leaving the shared element slots untouched.
   const preview=!fairground&&seed==='flight'&&id>=0&&id<5&&id!==2
-  const {plot,element}=schedule(seed,preview?id+(id<2?3:-3):id)
+  const {plot,element}=district?{plot:id,element:null}:schedule(seed,preview?id+(id<2?3:-3):id)
   const rand=randomFor(seed,plot,'rail')
-  const ride=fairground&&!element?rideFor(plot):null
+  const ride=district?(district==='wheel'?rideFor(0):district==='swing'?rideFor(1):null):
+    fairground&&!element?rideFor(plot):null
   const feature=ride?.name==='wheel'||ride?.name==='swing'?ride:null
-  const christmas=!fairground&&!element&&plot%7===0
+  const christmas=district?district==='tree':!fairground&&!element&&plot%7===0
   const pair=plot%14
-  const flight=!fairground&&!element&&(pair===2||pair===3||pair===10||pair===11)
+  const flight=district?(district==='takeoff'||district==='landing'?district:null):
+    !fairground&&!element&&(pair===2||pair===3||pair===10||pair===11)
     ?(plot%2===0?'takeoff':'landing'):null
   const boost=!!flight||christmas||feature?.name==='wheel'||element==='topHat'
-  const ordinary=feature?.name==='wheel'?'loop':feature||christmas?'helix':sectionKind(plot,rand)
-  const kind=element??(flight?'flight':ordinary)
+  const ordinary=feature?.name==='wheel'?'loop':feature||christmas||circuit?'helix':sectionKind(plot,rand)
+  const kind=element??(flight?'flight':circuit?'circuit':district==='tunnel'?'tunnel':ordinary)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
   const hand=(element?randomFor(seed,id,'hand')():rand())<.5?1:-1
   const waves=rand()<.5?2:3
@@ -126,7 +131,11 @@ export function section(seed:string,id:number,fairground=false){
   }
   const base=railBase
   const altitude=16.6,drift=-4.6
-  if(flight){
+  if(circuit){
+    line(1800,openingCircuit(!fairground))
+  }else if(district==='tunnel'){
+    line(56,u=>new Vector3(width*(u-.5),base,6))
+  }else if(flight){
     // The two halves meet level high above the village. Flatten both
     // ends of the arc so each runner rolls cleanly on and off the rail.
     line(560,u=>{
@@ -164,7 +173,8 @@ export function section(seed:string,id:number,fairground=false){
     line(210,u=>approach(u,1))
   }else if(feature?.name==='swing'){
     const {radius:r,turns,rise}=swingClimb
-    line(210,u=>new Vector3(28*(u-1),base+1.64*Math.sin(Math.PI*u)**2,6))
+    if(district==='swing')line(780,waltzerBend())
+    else line(210,u=>new Vector3(28*(u-1),base+1.64*Math.sin(Math.PI*u)**2,6))
     wind(0,480*turns,u=>{
       const a=tau*turns*u
       // Constant pitch through the overlapping decks, easing to level
@@ -209,6 +219,11 @@ export function section(seed:string,id:number,fairground=false){
   }
   function speed(p:Vector3){
     const v=Math.sqrt(speedSquared(p.y,boost))
+    if(district==='wheel'){
+      // Linger by the two side stages, then accelerate into the loop.
+      const x=Math.abs(p.x)
+      return v*(1-.56*ease(Math.min(1,(28-x)/6))*ease(Math.max(0,Math.min(1,(x-9)/5))))
+    }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
     // both outer joints and across the centre of the flight.
@@ -261,7 +276,7 @@ export function section(seed:string,id:number,fairground=false){
   // Project onto the forward route, then smooth over the entry/exit.
   // The train can reverse on screen without reversing the whole landscape.
   function follow(d:number){
-    const offset=Math.min(6,d,length-d)
+    const offset=Math.min(circuit?11:6,d,length-d)
     let sum=0
     for(let i=-4;i<=4;i++){
       const s=d+offset*i/4
@@ -286,9 +301,21 @@ export function section(seed:string,id:number,fairground=false){
     return {entry,exit,summit,turn}
   }
   const tree=christmas?treeClimb():null
-  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
+
+// World boundaries use the same arc-length clock as the train. Keep the
+// small timetable, leaving scenery and lighting in the streaming window.
+export const tourSeed='tour'
+const durations=new Map<boolean,number>()
+export function tourDuration(snow:boolean){
+  if(!durations.has(snow)){
+    const total=districts(snow).reduce((sum,_,i)=>sum+section(tourSeed,i,!snow,true).duration,0)
+    durations.set(snow,total)
+  }
+  return durations.get(snow)!
+}
 
 export class Journey {
   readonly seed:string
@@ -297,9 +324,10 @@ export class Journey {
   start=0
   metres=0
   readonly fairground:boolean
-  constructor(seed:string,fairground=false){this.seed=seed;this.fairground=fairground}
+  readonly tour:boolean
+  constructor(seed:string,fairground=false,tour=false){this.seed=seed;this.fairground=fairground;this.tour=tour}
   get(id:number){
-    if(!this.pieces.has(id))this.pieces.set(id,section(this.seed,id,this.fairground))
+    if(!this.pieces.has(id))this.pieces.set(id,section(this.seed,id,this.fairground,this.tour))
     return this.pieces.get(id)!
   }
   at(seconds:number){
