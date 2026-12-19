@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Kit,cream,lemon,pink,aqua,plum,navy,gold,origin,type V} from './kit.ts'
-import * as fair from './midway.ts'
+import {promenade} from './promenade.ts'
 import * as village from './lapland.ts'
 import {tau} from './motion.ts'
 import {stops,type District} from './tour.ts'
@@ -59,12 +59,10 @@ function clockTower(k:Kit,map:Lightmap,x:number,z:number){
 export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number){
   const stacks:T.Vector3[]=[]
   function tree(x:number,z:number,h:number,lit=false){
-    if(snow)village.tree(k,map,x,z,h,lit)
-    else {fair.tree(k,x,z,h,Math.floor(Math.abs(x*31+z*7)));map.occlude(x,z,h*.32)}
+    village.tree(k,map,x,z,h,lit)
   }
   function lamp(x:number,z:number){
-    if(snow)village.lamp(k,map,x,z)
-    else fair.lamp(k,x,z)
+    village.lamp(k,map,x,z)
     map.pool(x,z,3.68,0xffa749,27)
   }
   function hut(x:number,z:number,angle:number,size:number,color:number){
@@ -120,27 +118,6 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     return stacks
   }
   if(district==='landing'||district==='tunnel')return stacks
-  if(district==='wheel'){
-    for(let i=-9;i<=9;i++)tree(4.4*i,-30+1.2*Math.sin(i*1.5),5.6+1.85*Math.cos(4*i))
-    for(let i=0;i<12;i++){
-      tree(-35-3*Math.sin(i*4),-24+3.6*i,5+Math.sin(i*2))
-      tree(49+3*Math.cos(i*4),-24+3.6*i,6+Math.sin(i*2))
-    }
-    fair.pavilion(k,-21,7,pink)
-    lamp(-13,6)
-    fair.balloons(k,-17,8)
-    fair.pavilion(k,35,0,pink)
-    fair.balloons(k,32,4)
-    fair.pavilion(k,36,-13,aqua)
-    fair.booth(k,32,-6,.41,pink)
-    fair.booth(k,37,-6,-.34,plum)
-    for(let j=0;j<6;j++)fair.figure(k,[31+j*1.31,0,-3+.6*Math.sin(j*4)],j*1.7,j%5)
-    for(const x of [32,37])map.pool(x,-4,3.4,0xff883b,40)
-    lamp(31,6);lamp(36,-8);lamp(39,-15)
-  }
-  if(district==='swing'||district==='midway'){
-    for(const x of [-24,-19,-10,-6,5,13,21,26])tree(x,16+Math.cos(x),3.55+Math.sin(x*3))
-  }
   if(district==='village'){
     // The raised return curls around the clock square and crosses
     // the low line on the far side of the frozen pond.
@@ -173,52 +150,12 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     map.occlude(ride.x,ride.z,ride.radius,.86)
     map.pool(ride.x,ride.z,ride.radius+1,ride.colour,24)
   }
-  function stall(x:number,z:number,yaw:number,c:number){
-    fair.booth(k,x,z,yaw,c)
-    fair.figure(k,[x,0,z+2.14],yaw+2.8,Math.abs(Math.floor(x))%5)
-    map.pool(x,z+1.37,3.1,0xff8a30,39)
-  }
   if(district==='midway'){
-    stall(-16,2.6,.18,pink);stall(-11,2.8,-.18,aqua)
-    stall(5,8.5,-.08,plum);stall(10,8.2,.1,pink)
-    fair.pavilion(k,-12,-23.9,pink)
-    fair.pavilion(k,-24.6,-5.7,plum)
-    fair.balloons(k,-20.2,2.48);fair.balloons(k,14.2,7.3)
-    for(const [x,z] of [[-24,-16],[-17,-20],[-7,-23],[2,-26],[19,-24],[26,-10],
-      [-19,9],[-8,10],[.4,2],[15,1.9],[21,5]])lamp(x,z)
-    for(const [x,z] of [[-24,-12],[-21,-22],[4,-27],[23,-25],[26,-18]])tree(x,z,4.7)
-    for(let j=0;j<9;j++)fair.figure(k,[3+j*1.33,0,2.91+.62*Math.sin(j*4)],j*.74,j%5)
-  }else{
-    for(const side of [-1,1]){
-      const x=side*19
-      if(district==='swing'&&side<0){
-        stall(-14,-2,.2,aqua)
-        fair.balloons(k,-10.7,-1)
-        lamp(-22,10)
-        tree(-26,12,4.51)
-        continue
-      }
-      if(district==='swing'){
-        fair.pavilion(k,18,-12,pink)
-        fair.pavilion(k,23,-21,aqua)
-        stall(14,-20,.4,plum)
-        stall(22,-6,-.51,pink)
-      }
-      stall(x,district==='wheel'?-4:-2,-side*.2,side>0?pink:aqua)
-      fair.balloons(k,x+side*2,-3.5)
-      lamp(x,district==='wheel'?8.2:11.8);lamp(side*25,-5)
-      fair.bench(k,x-1,10,Math.PI)
-      for(let j=0;j<4;j++)fair.figure(k,[x+Math.sin(7*j)*2.6,0,.32+j*.37],j*.87,j%5)
-      for(const z of [-26,-8,12])tree(26*side,z,4.51)
-    }
-    if(district==='wheel'){
-      fair.pavilion(k,-4,-22,plum)
-      fair.pavilion(k,5,-23,pink)
-      for(const x of [-10,-3,4,11])lamp(x,-7)
-    }else{
-      for(const x of [0,5,10])stall(x,-22,.04*x,x===0?pink:aqua)
-      for(const x of [13,16])lamp(x,-3)
-    }
+    // Place the public spaces in one pass using park coordinates.
+    const offset=map.offset.clone()
+    map.offset.set(0,0,0)
+    k.local([-offset.x,0,-offset.z],origin,()=>promenade(k,map))
+    map.offset.copy(offset)
   }
   return stacks
 }

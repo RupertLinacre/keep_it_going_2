@@ -163,8 +163,8 @@ function ramp(t:number){
   return t<=0?0:t>=.2?t-.1:25*t*t*t*(1-2.5*t)
 }
 const spin=new T.Matrix4()
-export function poseWaltzer(k:Kit,x:number,z:number,t:number){
-  const angle=t<=0||t>=1?0:tau*(ramp(t)-ramp(t-.8))/.8
+export function poseWaltzer(k:Kit,x:number,z:number,t:number,continuous=false){
+  const angle=!continuous&&(t<=0||t>=1)?0:tau*(ramp(t)-(continuous?0:ramp(t-.8)))/.8
   k.joints[31].makeTranslation(x,0,z)
   k.joints[32].makeRotationY(angle).setPosition(x,0,z)
   for(let i=0;i<paints.length;i++){

@@ -123,10 +123,10 @@ function chairTilt(omega:number){
 }
 // Four turns of the chairs during two turns of the train. Run up and
 // coast down for a quarter turn each, then gear the shaft to rail distance.
-export function spiralDrive(d:number,speed:number,entry:number,exit:number){
-  const turns=2*swingClimb.turns,rate=(turns-.5)/(exit-entry)
+export function spiralDrive(d:number,speed:number,entry:number,exit:number,continuous=false){
+  const turns=2*swingClimb.turns,rate=continuous?1/37:(turns-.5)/(exit-entry)
   const ramp=.5/rate
-  const gap=Math.min(d-entry,exit-d)
+  const gap=continuous?d-entry:Math.min(d-entry,exit-d)
   const v=Math.max(0,Math.min(1,1+gap/ramp))
   const engagement=smooth(v)
   const angle=tau*(gap>=0?.25+(d-entry)*rate:

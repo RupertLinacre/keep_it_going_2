@@ -125,12 +125,12 @@ export function wheel(k:Kit,x:number,z:number){
 export function wheelProgress(d:number,entry:number,exit:number){
   return T.MathUtils.clamp(.1+.8*(d-entry)/(exit-entry),0,1)
 }
-export function wheelTurn(t:number){
+export function wheelTurn(t:number,continuous=false){
   const ramp=(v:number)=>v<0?0:v<.2?25*v*v*v*(1-2.5*v):v-.1
-  return (ramp(t)-ramp(t-.8))/.8
+  return continuous?(ramp(t)/.8)%1:(ramp(t)-ramp(t-.8))/.8
 }
-export function poseWheel(k:Kit,x:number,z:number,t:number){
-  const u=wheelTurn(t)
+export function poseWheel(k:Kit,x:number,z:number,t:number,continuous=false){
+  const u=wheelTurn(t,continuous)
   const angle=tau*u
   k.joints[rotor].makeRotationZ(angle).setPosition(x,hub,z)
   for(let i=0;i<count;i++){

@@ -8,6 +8,7 @@ const fade=(x:number)=>{const t=clamp(x);return t*t*(3-2*t)}
 
 export class Lightmap {
   private data:Uint8Array
+  private pavement?:Uint8Array
   private direct:Uint8Array
   private W:number
   private H:number
@@ -30,6 +31,22 @@ export class Lightmap {
       for(let row=0;row<H;row++)pixels.set(p.data.subarray(row*stride,(row+1)*stride),(row*parts.length+i)*stride)
     })
     const texture=new T.DataTexture(pixels,W*parts.length,H)
+    texture.minFilter=texture.magFilter=T.LinearFilter
+    texture.needsUpdate=true
+    return texture
+  }
+  // A rounded union of walking paths. Store distance across the edge
+  // for the two inlaid borders. The floor keeps its usual reflections.
+  pave(x:number,z:number,r:number){
+    const data=this.pavement??=new Uint8Array(this.W*this.H)
+    this.patch(x,z,r+1,(dx,dz,i)=>{
+      const distance=r-Math.sqrt(dx*dx+dz*dz)
+      data[i/4]=Math.max(data[i/4],Math.min(255,128+distance*120))
+    })
+  }
+  pavementTexture(){
+    if(!this.pavement)return null
+    const texture=new T.DataTexture(this.pavement,this.W,this.H,T.RedFormat)
     texture.minFilter=texture.magFilter=T.LinearFilter
     texture.needsUpdate=true
     return texture

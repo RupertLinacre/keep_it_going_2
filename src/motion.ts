@@ -74,7 +74,7 @@ function ramp(d:number){
   const t=d/13
   return t<=0?0:t>=1?d-6.5:13*t*t*t*(1-t*.5)
 }
-export function drive(s:number){
-  const angle=tau*2*(ramp(s+25)-ramp(s-57))/82
-  return {angle,rotor:-angle*3,power:smooth((s+25)/15)*smooth((71-s)/17)}
+export function drive(s:number,continuous=false){
+  const angle=tau*2*(ramp(s+25)-(continuous?0:ramp(s-57)))/82
+  return {angle,rotor:-angle*3,power:smooth((s+25)/15)*(continuous?1:smooth((71-s)/17))}
 }

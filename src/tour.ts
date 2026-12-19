@@ -14,26 +14,31 @@ export function districtAt(snow:boolean,id:number):District{
 // Positive Z is towards the viewer. The gallery ends extend the sockets
 // so the trailing cars and sleigh glitter can sample past either station.
 const centres={
-  midway:[-28,16],wheel:[0,-26],swing:[30,16],
+  midway:[-28,16],wheel:[0,-44],swing:[30,29],
   village:[0,8],tree:[0,-26],takeoff:[-20,26],landing:[20,26]
 }
 export function centre(snow:boolean,id:number){
   const district=districtAt(snow,id)
   const [x,z]=district!=='tunnel'?centres[district]:id<0?
-    (snow?[-56,8]:[-84,16]):(snow?[68,26]:[86,16])
+    (snow?[-56,8]:[-84,16]):(snow?[68,26]:[86,29])
   return new Vector3(x,0,z)
 }
 
-// Locations and the fractions of each district during which each
-// mechanism runs. A second pass can wake a ride on the other side of town.
-function stop(index:number,x:number,z:number,start=0,end=1){
-  return {...rideFor(index),x,z,start,end}
+// Model coordinates measured from the park square. All the ride pads
+// face the pedestrian avenues, independent of the track tangents.
+// Start/end drive the travelling spotlights. An offset in metres lets
+// a ride come to life as the train approaches from the previous district.
+function stop(area:keyof typeof centres,index:number,x:number,z:number,start:number,end:number,offset=0){
+  const [cx,cz]=centres[area]
+  return {...rideFor(index),x:x-cx,z:z-cz,start,end,offset}
 }
 export const park={
-  midway:[stop(6,8,-9,0,.51),stop(4,-12,-8.5,.51,1)],
-  wheel:[stop(5,-15,-13,0,.35),stop(0,0,rideFor(0).depth,.35,.68),stop(2,15,-13,.68,1)],
-  swing:[stop(3,-15.85,-18.45,0,.417),stop(1,0,rideFor(1).depth,.417,1)]
+  midway:[stop('midway',6,-34,4,0,.36),stop('midway',4,-10,15,.36,1)],
+  wheel:[stop('wheel',5,-26,-54,0,.32,21),stop('wheel',0,0,centres.wheel[1]+rideFor(0).depth,.32,.72),
+    stop('wheel',2,39,-20,.72,1)],
+  swing:[stop('swing',3,11,-10,0,.26,-16),stop('swing',1,30,centres.swing[1]+rideFor(1).depth,.26,1)]
 }
+export const chairTurns=1
 export function stops(district:District){
   return district==='midway'||district==='wheel'||district==='swing'?park[district]:[]
 }
@@ -41,24 +46,22 @@ export function stops(district:District){
 // Open, hand-laid routes. The first pass is low across the front of
 // the model, the return runs behind it and the flyover exits to the east.
 export function openingCircuit(snow:boolean){
-  const knots=snow?[
+  if(!snow)return avenue('midway',[
+    [-56,railBase,22],[-51,railBase,22],[-42,2.64,20],[-33,3.7,19],[-23,2.21,23],
+    [-12,2.65,31.5],[-3,4.4,27],[1,5.2,19],[-1,4.1,10],[-9,2.6,5],[-17,2.1,2],
+    [-21,3.1,-5],[-27,railBase,-11],[-32,railBase,-11]
+  ])
+  const knots=[
     [-28,railBase,6],[-24,railBase,6],[-19,2.8,6.5],[-14,1.37,6.8],
     [-9,2.68,6],[-4,2.1,7],[1,1.4,5.7],[6,2.4,2.8],[9,1.95,1]
-  ]:[
-    [-28,railBase,6],[-24,railBase,6],[-19,2.6,6],[-13,1.3,6.7],[-8,3.48,6.3],
-    [-3,1.54,5.3],[3,2.64,5.2],[9,1.32,5],[15,3.35,4.8],[20,2.5,2],
-    [23,1.49,-4],[23,4.3,-11],[20,5.73,-18],[14,3.8,-22],[7,1.81,-23],
-    [1,3.7,-22],[-5,8.72,-18.8],[-9,11.5,-17.45]
   ]
-  const direction=snow?1:-1
   for(let i=0;i<=48;i++){
     const a=tau*i/32
-    knots.push([direction*(12+8.7*Math.sin(a)),snow?2.05+i*.188:11.96-i*.123,
-      -8.5+direction*8.7*Math.cos(a)])
+    knots.push([12+8.7*Math.sin(a),2.05+i*.188,
+      -8.5+8.7*Math.cos(a)])
   }
-  if(snow)knots.push([7.5,10.6,-17.8],[1,7.4,-21],[-5,4,-23],[-12,2.47,-22.5],
+  knots.push([7.5,10.6,-17.8],[1,7.4,-21],[-5,4,-23],[-12,2.47,-22.5],
     [-19,4.04,-20],[-23,6.9,-14],[-23.5,4.18,-7],[-21,5.56,0],[-16,8.2,5.4],[-10,7.8,10])
-  else knots.push([-8,5.9,1.5],[-4,6.88,6.4],[-.5,6.6,10.2])
   knots.push([5,4.58,12.5],[11,2.01,12],[17,3.69,9.2],[22,2.51,6.5],[25,railBase,6],[28,railBase,6])
   return spline(knots)
 }
@@ -72,27 +75,22 @@ function avenue(district:keyof typeof centres,knots:number[][]){
 
 export function wheelApproach(){
   return avenue('wheel',[
-    [0,railBase,22],[3,railBase,22],[6,2.6,18],[5,4.8,12],[.3,7.3,6],
-    [-1,8.1,-1],[-5,6.4,-7],[-15,4,-11],[-24,2.5,-13],[-29,3.6,-18],
-    [-30,4.4,-25],[-26,3.3,-28],[-20,2.2,-26],[-13,railBase,-22.89],
-    [-8,railBase,-22.89],[0,railBase,-22.89]
+    [-32,railBase,-11],[-36,railBase,-11],[-44,3.4,-16],[-45,5.8,-27],
+    [-43,4.6,-38],[-36,3.1,-47],[-25,2.7,-46],[-14,railBase,-40.89],
+    [-8,railBase,-40.89],[0,railBase,-40.89]
   ])
 }
 export function wheelReturn(){
   return avenue('wheel',[
-    [0,railBase,-26.61],[9,railBase,-26.61],[15,2.4,-26.5],[23,4.7,-28],
-    [28,6.3,-34],[30,4.4,-42],[35,2.4,-46],[41,3.2,-44],[44,6.4,-37],
-    [42,9,-27],[39,6.6,-19],[36,2.8,-14],[33,railBase,-12],[30,railBase,-12]
+    [0,railBase,-44.61],[9,railBase,-44.61],[18,2.7,-42],[24,5.6,-31],
+    [25,4.1,-21],[23,2.6,-10],[21,3.9,-2],[16,railBase,2],[12,railBase,2]
   ])
 }
 
 export function waltzerBend(){
   return avenue('swing',[
-    [30,railBase,-12],[27,railBase,-12],[20,2.3,-14],[13,3,-15],[6,2.3,-12],
-    [2,1.6,-6],[2.7,2.9,1],[7,6.2,7],[15,10.9,9],[22,13.7,6],
-    [25,14.2,0],[24,12.2,-7],[20,11,-12],[13,9.6,-13.6],[7,9.1,-11],
-    [4,8.3,-5],[5,9.6,3],[10,10.4,11],[13,6,17],[19,3.2,21],
-    [26,railBase,22],[30,railBase,22]
+    [12,railBase,2],[8,railBase,2],[3,3.9,5],[4,4.2,13],[9,4.5,23],
+    [17,2.4,32],[26,railBase,35],[30,railBase,35]
   ])
 }
 

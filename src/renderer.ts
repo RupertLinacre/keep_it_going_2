@@ -51,14 +51,14 @@ export function createRenderer(canvas:HTMLCanvasElement){
     passage:{value:1},flightX:{value:-56},
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
-    midway:{value:new T.Vector3()},riders:{value:new T.Vector4()},
+    midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
     treeCue:{value:new T.Vector2(-1,-10)},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
-    baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
+    pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
     fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
     trainPos:{value:new T.Vector3()},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
@@ -89,7 +89,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     kit.finish(models,surface)
     const field=lightField(kit,u)
     const clusters=clusteredLights(kit,field.mesh.geometry,u)
-    return {kit,models,magic,stars:glints(kit,u),field,clusters,baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,magic,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
   const weather=flurries(u)
@@ -175,7 +175,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour)
     const pass=running?.journey.at(time)
     const fixed=snow?winter:fair
-    const {kit,models,magic,stars,field,clusters,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const {kit,models,magic,stars,field,clusters,pavement,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
     const course=pass??fixed
     const {point}=course
     u.endless.value=!!pass
@@ -196,6 +196,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.mode.value=pass?1:transport?(mode===3?2:mode):0
     u.clustered.value=u.mode.value!==0&&mode!==3&&(quality>0||mode===4)
     u.bulbOnly.value=mode===4&&u.clustered.value
+    u.pavement.value=pavement??neutral
     u.baked.value=u.mode.value!==0&&direct?direct:baked
     u.fieldRows.value=field.rows
     u.fluxMap.value=field.volume.textures[0]
@@ -211,7 +212,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
     const driven=pass&&!snow?running!.animate(pass,kit):null
-    u.midway.value.set(driven?.current.zone??0,driven?.t??0,driven?.gain??0)
+    u.midway.value=driven?.current.zone??0
+    if(driven)u.shows.value=driven.shows
     if(driven)u.riders.value.copy(driven.riders)
     u.rideAngle.value=snow?0:driven?.angle??drive(x).angle
     u.power.value=snow?0:driven?.power??turn(kit,x)
@@ -255,6 +257,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
       const cx=driven.current.x-pass.x
       pink.set(cx-6,.7,z-6)
       blue.set(cx+6,.7,z-6)
+      if(tour)energy=driven.current.name==='sizzler'?energy*driven.gain:0
       if(driven.current.name==='track'){
         pink.set(cx-9,.42,13)
         blue.set(cx+9,.42,13)

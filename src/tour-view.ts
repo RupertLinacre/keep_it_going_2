@@ -26,17 +26,22 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   x-=.51*Math.sign(worldX)*Math.max(0,Math.abs(worldX)-21)
   z+=.64*Math.max(0,-worldZ-29)
   z-=.36*Math.max(0,worldZ-18)
-  if(piece.kind==='circuit'){
+  if(piece.district==='midway'){
+    // Let the train cross the foreground and round the slide while
+    // keeping both of the family rides in the same view.
+    hold(.37*p.x+1,4.6,-7+.27*(p.z+7),1.16,smoothstep(length-d,0,37))
+  }
+  if(piece.district==='village'){
     const w=1-smoothstep(d,length-38,length)
     hold(.19*p.x,4.4,-6+.19*(p.z+6),1.13,w)
   }
   if(feature?.name==='wheel'){
-    hold(-14,6,-4,1.12,smoothstep(d,29,67)*smoothstep(feature.entry-d,0,22))
-    hold(24,6,-3,1.14,smoothstep(d-feature.exit,0,37)*smoothstep(length-d,0,29))
-    hold(0,wheelHeight,wheelZ,1.07,smoothstep(Math.min(d-feature.entry,feature.exit-d),-24,0))
+    hold(-24,6,3,1.15,smoothstep(d,14,45)*smoothstep(feature.entry-d,0,38))
+    hold(27,6,24,1.18,smoothstep(d-feature.exit,18,45)*smoothstep(length-d,0,25))
+    hold(0,wheelHeight,wheelZ,1.07,smoothstep(Math.min(d-feature.entry,feature.exit-d),-30,0))
   }
   if(feature?.name==='swing'){
-    hold(-15,6,-15,1.01,smoothstep(d,0,31)*smoothstep(feature.entry-d,13,34))
+    hold(-21,5,-24,1.2,smoothstep(d,0,14)*smoothstep(feature.entry-d,12,40))
     hold(0,5.3+.16*p.y,swingZ,.95,smoothstep(Math.min(d-feature.entry,feature.exit-d),-20,0))
   }
   if(tree){

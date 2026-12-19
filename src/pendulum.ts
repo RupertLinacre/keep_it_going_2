@@ -117,13 +117,13 @@ export function pendulum(k:Kit){
   k.zone=k.joint=0
 }
 
-export function posePendulum(k:Kit,x:number,z:number,t:number){
+export function posePendulum(k:Kit,x:number,z:number,t:number,continuous=false){
   // Drive both motions from distance. Ease into the outer swings and spin
   // through two complete turns, docking at the same pose on every pass.
-  const u=Math.min(1,Math.max(0,t))
-  const ramp=Math.min(1,Math.min(u,1-u)/.34)
+  const u=continuous?t:Math.min(1,Math.max(0,t))
+  const ramp=Math.min(1,(continuous?u:Math.min(u,1-u))/.34)
   const angle=1.64*ramp*ramp*(3-2*ramp)*Math.cos(2*tau*u)
-  const spin=2*(tau*u-Math.sin(tau*u))
+  const spin=continuous?2*tau*(u<.2?2.5*u*u:u-.1):2*(tau*u-Math.sin(tau*u))
   k.joints[28].makeTranslation(x,0,z)
   k.joints[29].makeRotationZ(angle).setPosition(x,height,z)
   k.joints[30].makeRotationY(spin).setPosition(0,-length,0).premultiply(k.joints[29])

@@ -5,7 +5,7 @@ import {buildElement,elements,type Element} from './elements.ts'
 import {fir,spiral} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
 import {tourView} from './tour-view.ts'
-import {centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
+import {chairTurns,centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -134,6 +134,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   function line(n:number,fn:(u:number)=>Vector3){
     for(let i=points.length?1:0;i<=n;i++)points.push(fn(i/n))
   }
+  const turns=district==='swing'?chairTurns:swingClimb.turns
   const base=railBase
   const altitude=16.6,drift=-4.6
   const span=tour&&flight?40:width
@@ -191,8 +192,8 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     if(tour)line(720,wheelReturn())
     else line(210,u=>approach(u,1))
   }else if(feature?.name==='swing'){
-    const {radius:r,turns,rise}=swingClimb
-    if(district==='swing')line(780,waltzerBend())
+    const r=swingClimb.radius,rise=swingClimb.rise*turns/swingClimb.turns
+    if(district==='swing')line(340,waltzerBend())
     else line(210,u=>new Vector3(28*(u-1),base+1.64*Math.sin(Math.PI*u)**2,6))
     wind(0,480*turns,u=>{
       const a=tau*turns*u
@@ -238,11 +239,12 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }
   function speed(p:Vector3){
     const v=Math.sqrt(speedSquared(p.y,boost))
-    if(district==='wheel'){
-      // Linger by the two side stages, then accelerate into the loop.
-      const x=Math.abs(p.x)
-      const near=ease(Math.max(0,Math.min(1,(10-Math.abs(p.z))/5)))
-      return v*(1-.56*near*ease(Math.max(0,Math.min(1,(28-x)/6)))*ease(Math.max(0,Math.min(1,(x-9)/5))))
+    if(district&&fairground&&district!=='tunnel'){
+      // Cruise through the stalls. Match the other world at the galleries,
+      // and gather speed on the clear straight through the wheel.
+      const gate=district==='midway'?p.x+28:district==='swing'?28-p.x:Infinity
+      const fast=district==='wheel'?Math.min(1,Math.max(0,(21-Math.abs(p.x))/10))*ease(Math.max(0,1-Math.abs(p.z)/16)):0
+      return v*(1-.37*ease(Math.min(1,gate/10))*(1-fast))
     }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
@@ -267,7 +269,8 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return lengths[i]+(lengths[i+1]-lengths[i])*(t-times[i])/(times[i+1]-times[i])
   }
   const east=new Vector3(1,0,0)
-  const startDir=district==='swing'?-1:1,endDir=district==='wheel'?-1:1
+  const startDir=district==='swing'||district==='wheel'?-1:1
+  const endDir=district==='wheel'||district==='midway'?-1:1
   function point(s:number){
     if(s<=0)return points[0].clone().addScaledVector(east,startDir*s)
     if(s>=length)return points.at(-1)!.clone().addScaledVector(east,endDir*(s-length))
@@ -320,7 +323,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     }
     return sum/9
   }
-  const orbit=feature?{...feature,entry:lengths[stunts[0].first],exit:lengths[stunts[0].last]}:null
+  const orbit=feature?{...feature,turns,entry:lengths[stunts[0].first],exit:lengths[stunts[0].last]}:null
   function treeClimb(){
     const {first,last}=stunts[0],entry=lengths[first],exit=lengths[last]
     // Arc length per revolution falls as the tree narrows. Recover the

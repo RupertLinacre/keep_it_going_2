@@ -386,7 +386,7 @@ void main(){
 }`
 export const floorF=shading+/* glsl */`
 uniform vec2 size;
-uniform sampler2D mirror;
+uniform sampler2D mirror,pavement;
 varying vec3 world,lightCoord;
 void main(){
   vec2 uv=gl_FragCoord.xy/size;
@@ -412,6 +412,17 @@ void main(){
     }
     }
     vec3 base=vec3(.061,.029,.102);
+    if(tour){
+      float edge=texture2D(pavement,lightUV).r;
+      vec2 brick=(a+surfaceOrigin)*vec2(1.1,1.9);
+      brick.x+=.5*mod(floor(brick.y),2.);
+      vec2 seam=abs(fract(brick)-.5);
+      float grout=smoothstep(.41,.5,max(seam.x,seam.y));
+      vec3 stone=vec3(.23,.13,.19)*(.94+.13*hash(floor(brick))-.18*grout);
+      float rim=1.-smoothstep(.025,.085,abs(edge-.53));
+      base=mix(vec3(.027,.052,.077),stone,smoothstep(.4,.51,edge));
+      base+=vec3(.35,.21,.09)*(rim+.38*(1.-smoothstep(.01,.06,abs(edge-.72))));
+    }
     if(bulbOnly){
       gl_FragColor=vec4(.82*pointLights(world,vec3(0,1,0),v,base*1.94)*mix(.34,1.,lightmap.a)*mix(.3,1.,traced.a),1.);
       return;

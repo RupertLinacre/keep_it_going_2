@@ -140,10 +140,12 @@ export function helter(k:Kit){
   k.zone=k.joint=0
 }
 
-export function poseHelter(k:Kit,x:number,z:number,t:number,riders?:T.Vector4){
+export function poseHelter(k:Kit,x:number,z:number,t:number,riders?:T.Vector4,continuous=false){
   k.joints[43].makeTranslation(x,0,z)
   for(let i=0;i<4;i++){
-    const v=(t-.03-.13*i)/.55, mat=k.joints[44+i]
+    // Launch another mat as soon as this one clears the landing.
+    const age=t-.03-(continuous?.15:.13)*i
+    const v=(continuous?age%.6:age)/.55, mat=k.joints[44+i]
     if(v<=0||v>=1){
       mat.makeTranslation(x,-500,z)
       riders?.setComponent(i,-1)

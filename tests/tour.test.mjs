@@ -106,6 +106,32 @@ test('all seven attractions take their turn and can be revisited by seeking',()=
   route.dispose()
 })
 
+test('all seven rides keep running to the exit and rewind with the train',()=>{
+  const u={...clusterUniforms(),rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}
+  const route=stream(tourSeed,false,new T.ShaderMaterial(),u,true)
+  const joints={sizzler:1,surf:48,wheel:50,pendulum:29,waltzer:32,swing:12}
+  function sample(seconds){
+    const p=route.journey.at(seconds)
+    const {kit}=route.update(p)
+    const {shows,power,swing,riders}=route.animate(p,kit)
+    // Ignore translations from the moving camera.
+    const rotations=Object.values(joints).map(id=>kit.joints[id].toArray().slice(0,12))
+    return {rotations,riders:riders.toArray(),lights:[power,swing.power,...shows.map(s=>s.y)]}
+  }
+  const end=tourDuration(false)
+  const a=sample(end-1.85),b=sample(end-1.37)
+  assert.deepEqual(a.lights,Array(7).fill(1))
+  for(const [i,name] of Object.keys(joints).entries())
+    assert.notDeepEqual(a.rotations[i],b.rotations[i],name)
+  assert.ok(a.riders.some(v=>v>0))
+  assert.notDeepEqual(a.riders,b.riders,'helter-skelter')
+  const start=sample(0)
+  assert.deepEqual(start.lights,Array(7).fill(0))
+  assert.deepEqual(start.riders,Array(4).fill(-1))
+  assert.deepEqual(sample(end-1.85),a)
+  route.dispose()
+})
+
 test('the Lapland train returns to the same village and the team clears the exit roof',()=>{
   const stacks=Array.from({length:24},()=>new T.Vector3())
   const u={...clusterUniforms(),stacks:{value:stacks}}

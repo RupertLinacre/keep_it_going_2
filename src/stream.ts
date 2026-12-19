@@ -31,7 +31,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,m
   const section=journey.get(id)
   const layout=journey.tour?districts(snow).map((_,j)=>journey.get(j)):[]
   const data=landscape(journey.seed,section,snow,map,layout)
-  const rides=snow?[]:section.district?stops(section.district):[{...attraction(section),start:0,end:1}]
+  const rides=snow?[]:section.district?stops(section.district):[{...attraction(section),start:0,end:1,offset:0}]
   const {k}=data
   // The takeoff tile stays in the window through the landing. Batch
   // the team once so there is no handoff of animals at the crest.
@@ -62,6 +62,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   const field=lightField(kit,u,parts.some(p=>p.tall))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
+  const pavement=parts[0].map.pavementTexture()
   const baked=parts[0].section.district?parts[0].map.texture():Lightmap.join(parts.map(p=>p.map))
   function dispose(){
     for(const mesh of [stars,field.mesh,clusters.mesh,magic?.mesh]){
@@ -74,14 +75,17 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
     clusters.gather.dispose()
     clusters.grid.table.dispose()
     clusters.grid.list.dispose()
+    pavement?.dispose()
     baked.dispose()
   }
-  return {kit,field,stars,clusters,magic,baked,direct:null,dispose}
+  return {kit,field,stars,clusters,magic,baked,pavement,direct:null,dispose}
 }
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false){
   const journey=new Journey(seed,!snow,tour),models=new T.Scene()
   const riders=new T.Vector4()
+  // Light chases for the five stage rides have independent clocks.
+  const shows=Array.from({length:5},()=>new T.Vector2())
   const parts=new Map<number,ReturnType<typeof tile>>()
   const actors=new Kit(),group=new T.Group()
   actors.zone=2
@@ -144,29 +148,47 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
     const feature=p.piece.feature
     const progressFor=(ride:typeof current)=>ride.name==='wheel'&&feature?.name==='wheel'?
       wheelProgress(p.d,feature.entry,feature.exit):T.MathUtils.clamp((fraction-ride.start)/(ride.end-ride.start),0,1)
+    const gain=T.MathUtils.smoothstep(Math.min(fraction-current.start,current.end-fraction)/(current.end-current.start),0,.2)
     const t=progressFor(current)
-    const spin=drive(current.name==='sizzler'?t*96-25:-25)
+    const spin=drive(tour?p.metres-25:current.name==='sizzler'?t*96-25:-25,tour)
     const angle=spin.angle*.5
-    const swing=feature?.name==='swing'?spiralDrive(p.d,p.speed,feature.entry,feature.exit):swingDrive(60,0)
+    const swing=feature?.name==='swing'?spiralDrive(p.d,p.speed,feature.entry,feature.exit,tour):swingDrive(60,0)
     let wheelDistance=Infinity
     u.rideCenter.value.set(-200,0)
     u.swingCenter.value.set(-200,0)
+    let start=0
+    for(const show of shows)show.set(0,0)
     for(const part of window){
       const i=part.section.id-p.id
+      const d=p.metres-start
+      start+=part.section.length
       for(const ride of part.rides){
         const {name}=ride
         const x=part.section.origin.x-p.piece.origin.x-p.x+ride.x
         const z=part.section.origin.z-p.piece.origin.z-p.z+ride.z
-        const progress=i===0?progressFor(ride):i<0?1:0
+        // Absolute distance since the approach gives the same moving
+        // park on a seek, a replay or a change in playback speed.
+        const age=Math.max(0,d-part.section.length*ride.start-ride.offset)
+        let progress=i===0?progressFor(ride):i<0?1:0
+        if(tour){
+          const loop=part.section.feature
+          if(name==='wheel'&&loop)progress=Math.max(0,.1+.8*(d-loop.entry)/(loop.exit-loop.entry))
+          else if(name==='surf')progress=(age/52)%1
+          else progress=age/(name==='waltzer'?50:name==='helter'?56:63)
+        }
+        if(ride.zone>=10){
+          const phase=name==='wheel'?wheelTurn(progress,tour):progress
+          shows[ride.zone-10].set(phase,tour?T.MathUtils.smoothstep(age,0,10):i===0?gain:0)
+        }
         switch(name){
           case 'surf':poseSurf(k,x,z,progress);break
           case 'wheel':
             wheelDistance=Math.abs(x)
-            poseWheel(k,x,z,progress)
+            poseWheel(k,x,z,progress,tour)
             break
-          case 'pendulum':posePendulum(k,x,z,progress);break
-          case 'waltzer':poseWaltzer(k,x,z,progress);break
-          case 'helter':poseHelter(k,x,z,progress,riders);break
+          case 'pendulum':posePendulum(k,x,z,progress,tour);break
+          case 'waltzer':poseWaltzer(k,x,z,progress,tour);break
+          case 'helter':poseHelter(k,x,z,progress,riders,tour);break
           case 'sizzler':
             poseRide(k,angle)
             k.joints[11].makeTranslation(x-rideX,0,z-rideZ)
@@ -183,8 +205,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
         }
       }
     }
-    const gain=T.MathUtils.smoothstep(Math.min(fraction-current.start,current.end-fraction)/(current.end-current.start),0,.2)
-    return {swing,power:spin.power,angle,current,wheelDistance,t:current.name==='wheel'?wheelTurn(t):t,gain,riders}
+    return {shows,swing,power:spin.power,angle,current,wheelDistance,t:current.name==='wheel'?wheelTurn(t):t,gain,riders}
   }
   function dispose(){
     active?.dispose()

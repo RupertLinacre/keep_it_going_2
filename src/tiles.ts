@@ -172,6 +172,16 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }
     if(up.y<0)continue
     if(part.element&&p.y>5&&i%18)continue
+    // Bridge the pedestrian crossings without putting columns
+    // through the walking lanes or across the loading queues.
+    if(part.district&&!snow&&!special){
+      const x=p.x+part.origin.x,z=p.z+part.origin.z
+      if((Math.abs(z-14)<2.2&&Math.abs(x-4)<5)||
+        (Math.abs(z+17)<2.2&&Math.abs(x-24)<2)||
+        (Math.abs(x+26)<2.3&&z< -42)||
+        (Math.abs(x-11)<2.2&&Math.abs(z-2)<2)||
+        (Math.abs(z-4)<1.8&&Math.abs(x+12)<4))continue
+    }
     const anchor=p.clone().addScaledVector(up,-.34)
     const top=anchor.clone()
     let column=-1
@@ -183,7 +193,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }else if(special&&!wheel&&feature){
       // Both decks share a ring of evenly spaced columns. Attach each
       // cantilever to the closest saddle on its turn.
-      const count=18,stations=count*swingClimb.turns
+      const count=18,stations=count*feature.turns
       const n=Math.round((i-first)*stations/(last-first))
       if(Math.round((first+n*(last-first)/stations)/6)*6!==i)continue
       column=n%count

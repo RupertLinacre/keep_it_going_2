@@ -7,18 +7,19 @@ export const driveLight=/* glsl */`
 uniform int mode;
 uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
-// Active ride zone, distance through the section and power at the gate.
-uniform vec3 midway;
+// Active spotlight zone and per-stage (motion phase, light power).
+uniform float midway;
+uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
 uniform vec2 treeCue;
 uniform vec4 riders;
-float rideGain(float zone){return zone==midway.x?midway.z:0.;}
+float rideGain(float zone){return shows[int(zone)-10].y;}
 uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
   float d=length(p-trainPos);
-  if((zone==14.||zone==9.)&&phase>=0.&&zone==midway.x){
+  if((zone==14.||zone==9.)&&phase>=0.&&zone==midway){
     float passing=1.-smoothstep(1.4,5.8,d);
     g*=1.+1.15*passing*passing;
   }
@@ -79,13 +80,13 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   }else if(zone>=10. && phase>=0.){
     // Light runs up the legs and out along the boom. The Waltzer has
     // counter-rotating scallops, the slide a descending string of crests.
-    float motion=midway.y*6.2831853;
+    float motion=shows[int(zone)-10].x*6.2831853;
     float wave=zone==10.?2.*phase-7.*motion:
       zone==11.?5.*phase+(info.x==31.?8.:-6.)*motion:4.*phase-7.*motion;
     // Follow the reversal of the surf cranks. Counter-chase around
     // the wheel rim and along the roof and sill of each tumbling car.
     if(zone==13.){
-      float travelOut=smoothstep(0.,1.,1.-abs(2.*midway.y-1.));
+      float travelOut=smoothstep(0.,1.,1.-abs(2.*shows[int(zone)-10].x-1.));
       wave=3.*phase-18.849556*travelOut;
     }
     if(zone==14.){

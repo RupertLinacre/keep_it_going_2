@@ -16,12 +16,14 @@ remote assets are needed.
 Start at `#fairground` or `#lapland`. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
-At 1× a complete trip through both worlds takes about 2 minutes 45 seconds.
+At 1× a complete trip through both worlds takes about 2 minutes 25 seconds.
 
-- **Midnight Midway** takes about 86 seconds. The track circles the Sizzler
-  and helter-skelter, then runs up the centre of the park to Miami Surf
-  and the Ferris wheel. Beyond the pendulum the train turns back towards
-  the viewer, circles the Waltzer twice and climbs around the Waveswinger.
+- **Midnight Midway** takes about 66 seconds. The train passes the Sizzler
+  and helter-skelter on its way to Miami Surf and the Ferris wheel loop.
+  It returns between the pendulum and Waltzer, crosses the square and
+  banks around the Waveswinger. Each ride keeps running once the train
+  activates it. Seeking along the track restores the whole park to that
+  point in the trip. A fresh visit starts with the rides at rest.
 - **Twilight Lapland** takes about 79 seconds. The sleigh rounds the clock
   tower and frozen pond before travelling behind the Christmas tree.
   After the spiral and summit fireworks, it sails back over the village
@@ -32,7 +34,8 @@ starts a new tour there. Speed, background light and quality carry over
 between worlds. **Space** pauses and **F** toggles full screen.
 
 `tour.ts` defines the route, ride positions and activation distances.
-`tour-scenery.ts` places the buildings and scenery. Each world shares one ground
+`promenade.ts` lays out the fairground paths, stalls and queues.
+`tour-scenery.ts` places the remaining scenery. Each world shares one ground
 lightmap across its districts. The camera and local lighting follow the
 train in both horizontal axes, keeping the whole layout available for
 return passes. The next world replaces it inside the covered station.
