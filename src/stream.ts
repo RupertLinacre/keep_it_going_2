@@ -3,6 +3,8 @@ import * as T from 'three'
 import {poseClock} from './clock-tower.ts'
 import {Kit,SceneBounds} from './kit.ts'
 import {Journey,type Passage} from './journey.ts'
+import {makeFir} from './study/trees.ts'
+import {sapphire} from './sapphire.ts'
 import type {VillageFir} from './tour-scenery.ts'
 import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
@@ -99,7 +101,11 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   return {kit,field,stars,clusters,magic,lanterns,baked,pavement,windows,direct:null,dispose}
 }
 
-export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false,decorate?:VillageFir){
+const sapphireFir=makeFir(sapphire)
+export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false,decorate?:VillageFir|null){
+  // The game and the offline lighting compiler share the same default.
+  // The gallery passes null to show the original mixed tree styles.
+  const fir=decorate===null?undefined:decorate??(tour&&snow?sapphireFir:undefined)
   const journey=new Journey(seed,!snow,tour),models=new T.Scene()
   const riders=new T.Vector4()
   // Light chases for the five stage rides have independent clocks.
@@ -121,7 +127,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   const map=tour?new Lightmap(144,10,128):undefined
   let window:ReturnType<typeof tile>[]=[]
   function ensure(id:number){
-    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map,bounds,decorate))
+    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map,bounds,fir))
     return parts.get(id)!
   }
   function update(p:Passage){

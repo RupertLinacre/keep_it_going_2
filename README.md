@@ -18,13 +18,14 @@ Switch the grid between Clock square, Skating rink and Wide view. Select
 a design to play the first 23 seconds of the village ride or drag the
 comparison divider against the original. The arrow buttons switch designs
 at the same point in the ride. The URL records the design and camera view.
-The main game keeps its original lighting and trees.
+The main game uses **Sapphire moon** in Lapland. The gallery's Original
+view retains the previous lighting and mixed tree colours.
 
 The gallery loads stills first. Play loads one WebGL renderer shared by
-all nine designs. Each design uses the same compiled village shadow and
-bounce data, so the shadows from the different fir shapes are approximate.
+all nine designs. The village shadow and bounce data are compiled for
+Sapphire moon, so shadows from the other fir shapes are approximate.
 The sky fill, directional moonlight, fog, tree bulbs and local light change
-in the live renderer. The settings are in `src/study/looks.ts`.
+in the live renderer. The game and gallery share `src/sapphire.ts`.
 
 After changing the designs, refresh the stills with the Vite dev server
 running on port 4298 (`npm run dev -- --host 127.0.0.1 --port 4298`).
@@ -94,8 +95,9 @@ The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
 Windows, eaves and market stalls light up on the sleigh's first pass
 and stay lit until the next visit. The same distance cues turn on the
-window light on the snow. Five styles of decorated fir surround the
-village. Blue lamps shine up through the ice, the skaters leave fading
+window light on the snow. Sapphire moon lights the snowy roofs and the
+four tiers of the village firs, hung with warm gold and ivory lights.
+Blue lamps shine up through the ice, the skaters leave fading
 trails and two fires flicker by the rink.
 `snow-lanes.ts` draws the paths into a shared distance map so the cobbles
 and snowbanks receive the same window and sleigh light as the snow.

@@ -1,3 +1,5 @@
+import {sapphire} from '../sapphire.ts'
+
 // Only small, serialisable data lives in the gallery's initial bundle.
 // Moon, sky and rim are linear RGB irradiance, before exposure/tone mapping.
 export const views=[
@@ -6,13 +8,7 @@ export const views=[
   {id:'wide',title:'Wide view',time:8.92,zoom:1.08},
 ]
 export const looks=[
-  {
-    id:'sapphire',title:'Sapphire moon',
-    note:'A clear blue moon picks out snowy roofs. Warm scallops of fairy lights hang from deep green branches.',
-    sky:[.014,.043,.19],moon:[.061,.226,.64],rim:[.04,.19,.58],mist:[.012,.055,.24,.44],
-    lamps:[1.13,.96,.86],grade:[1.06,1.1,1.13,.09],
-    tree:'swag',tiers:4,width:.285,green:0x075335,bulbs:[0xffad2d,0xffe897],star:0xffcf48
-  },{
+  sapphire,{
     id:'silver',title:'Silver frost',
     note:'Pale, silvery light glances off the snow. Slender firs carry crystal icicles and eight-pointed stars.',
     sky:[.026,.104,.25],moon:[.32,.65,.91],rim:[.22,.65,.92],mist:[.079,.26,.51,.74],

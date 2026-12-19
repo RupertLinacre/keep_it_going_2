@@ -1,5 +1,8 @@
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
+import type {Look} from './study/looks'
+import {sapphire} from './sapphire'
+import {moonlight} from './moonlight'
 import type {VillageFir} from './tour-scenery'
 import {stream} from './stream'
 import {glitter} from './sleigh'
@@ -31,12 +34,10 @@ import * as shader from './shaders'
 const quad=(frag:string, uniforms:Record<string,T.IUniform>) => new T.ShaderMaterial({
   uniforms,vertexShader:shader.fullscreen,fragmentShader:frag,depthTest:false,depthWrite:false,
 })
-// Only the lighting comparison page supplies the extra shader functions.
+// The gallery can override the village style and camera independently.
 export type LightingStudy={
-  decorate?:VillageFir
-  surface:string
-  grade:string
-  uniforms:Record<string,T.IUniform>
+  decorate:VillageFir|null
+  look?:Look
   zoom:number
 }
 export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:LightingStudy){
@@ -68,6 +69,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   const neutral=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1)
   neutral.needsUpdate=true
   let running:ReturnType<typeof stream>|undefined
+  const moon=moonlight()
   const u={
     lanternSky:{value:0},passage:{value:1},flightX:{value:-56},
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
@@ -111,7 +113,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   }
   const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.geometry,glslVersion:T.GLSL3})
   const reflected=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.reflected})
-  const resolve=quad((study?.surface??'')+shader.paint,{...u,...study?.uniforms,surfaceDepth:{value:gbuffer.depthTexture},surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
+  const resolve=quad(shader.paint,{...u,...moon.uniforms,surfaceDepth:{value:gbuffer.depthTexture},surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
   resolve.depthWrite=resolve.depthTest=true
   function build(snow:boolean){
     const {kit,map}=makeWorld(snow)
@@ -140,7 +142,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   const ground=target()
   const groundSize={value:new T.Vector2()}
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
-    uniforms:{...u,...study?.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:(study?.surface??'')+shader.floorF,
+    uniforms:{...u,...moon.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
     depthTest:false,depthWrite:false
   }))
   const base=new T.Mesh(floor.geometry,new T.ShaderMaterial({
@@ -186,7 +188,8 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   const glowMaps=Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))
   const focus=quad(lens,{...u,...glowMaps,sparkFocus:sparks.focus,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
-  const final=quad((study?.grade??'')+shader.composite,{...glowMaps,...study?.uniforms,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
+  const final=quad(shader.composite,{...glowMaps,...moon.uniforms,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
+  if(study)for(const material of [resolve,floor.material])material.defines.GALLERY=1
   if(fast)for(const material of [surface,resolve,focus,final])material.defines.COMPACT=1
   let mobile=false,portrait=false
   function resize(){
@@ -226,6 +229,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false,compiled?:TourLighting,blend=1){
     if(tour)seed=tourSeed
+    moon.select(tour&&snow?(study?study.look:sapphire):undefined)
     const variant=tour?Number(snow):undefined
     const atlas=fast&&tour&&compiled?.snow===snow&&mode!==4&&u.lighting.value?compiled.visibility:undefined
     u.shadowTex.value=atlas?.moon??shadow.depthTexture!

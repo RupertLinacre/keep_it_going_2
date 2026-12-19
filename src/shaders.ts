@@ -1,3 +1,4 @@
+import {moonSurface,moonGrade} from './moonlight.ts'
 import {enchantedIce} from './winter-effects'
 import {skating} from './festive.ts'
 import {jointCount} from './kit.ts'
@@ -40,6 +41,9 @@ const noise=/* glsl */`
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
+#if defined(TOUR) && TOUR==1
+${moonSurface}
+#endif
 uniform bool lighting;
 #ifdef TOUR
   const bool winter=TOUR==1, endless=true, tour=true;
@@ -238,10 +242,10 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
       moon*=vec3(.61,.64,.76);
       spill=spill*.83+lightmap.rgb*vec3(1.93,1.51,1.07)+received*vec3(1.57,1.28,1.);
     }
-    #ifdef WINTER_STUDY
-    if(studyActive){
-      moon=studySky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,sun,cycle);
-      spill*=studyLamps;
+    #if defined(TOUR) && TOUR==1
+    if(moonlitActive){
+      moon=moonlitSky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,sun,cycle);
+      spill*=moonlitLamps;
     }
     #endif
     float grain=1.+.057*(flake-.5)+.38*slope.y;
@@ -255,8 +259,8 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
 }
 vec3 fogged(vec3 rgb,vec3 p){
   if(bulbOnly)return rgb;
-  #ifdef WINTER_STUDY
-  if(studyActive)return studyHaze(rgb,p);
+  #if defined(TOUR) && TOUR==1
+  if(moonlitActive)return moonlitHaze(rgb,p,ambient);
   #endif
   float haze=1.-smoothstep(-55.,-23.,p.z);
   return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
@@ -375,10 +379,10 @@ void main(){
     cool+=vec3(.087,.129,.223)*light*max(0.,dot(n,key));
     col=albedo*(cool+vec3(.053,.08,.14)*max(0.,-n.y))+.24*spec+vec3(.029,.065,.12)*fres;
   }
-  #ifdef WINTER_STUDY
-  if(studyActive){
-    vec3 skyLight=studySky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,light,cycle);
-    col=albedo*skyLight+studyRim*fres*(.36+.64*light)+.21*spec;
+  #if defined(TOUR) && TOUR==1
+  if(moonlitActive){
+    vec3 skyLight=moonlitSky(world+vec3(surfaceOrigin.x,0.,surfaceOrigin.y),n,light,cycle);
+    col=albedo*skyLight+moonlitRim*fres*(.36+.64*light)+.21*spec;
   }
   #endif
   // Scale the sky, moon, rim and studio highlights in linear space before
@@ -404,8 +408,8 @@ void main(){
     col+=indirect(world,n,albedo,false);
   }
   vec3 lampsHere=.74*illuminate(world,n,v,albedo);
-  #ifdef WINTER_STUDY
-  if(studyActive)lampsHere*=studyLamps;
+  #if defined(TOUR) && TOUR==1
+  if(moonlitActive)lampsHere*=moonlitLamps;
   #endif
   col+=lampsHere;
 
@@ -626,7 +630,7 @@ void main(){
   if(first)a*=smoothstep(.68,1.62,m);
   gl_FragColor=vec4(a,1.);
 }`
-export const composite=/* glsl */`
+export const composite=moonGrade+/* glsl */`
 varying vec2 st;
 uniform float passage;
 uniform sampler2D src,lensColor,scattering,b1,b2,b3,b4,b5;
@@ -640,9 +644,7 @@ void main(){
   #endif
   c*=texture2D(scattering,st).a;
   if(bulbOnly)c=texture2D(src,st).rgb;
-  #ifdef WINTER_STUDY
-  if(studyActive)c=studyGrade(c,texture2D(scattering,st).rgb,st);
-  #endif
+  if(moonlitActive&&!bulbOnly)c=moonlitGrade(c,texture2D(scattering,st).rgb,st);
   c*= .86-.57*dot(st-.5,st-.5);
   c=max(c-.003,vec3(0.));
   c=(c*(2.1*c+.078))/(c*(2.07*c+.79)+.202);

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {looks,views} from '../src/study/looks.ts'
+import {moonlight} from '../src/moonlight.ts'
+import {sapphire} from '../src/sapphire.ts'
 import {makeFir} from '../src/study/trees.ts'
 import {Color} from 'three'
 import {Kit} from '../src/kit.ts'
@@ -44,5 +46,19 @@ test('each tree style emits its own consistent palette on the boughs and on the 
       }
       assert.equal(properties[4*i+3],4)
     })
+  }
+})
+
+test('Sapphire moon shares the gallery palette and resets between worlds',()=>{
+  assert.equal(looks.find(l=>l.id==='sapphire'),sapphire)
+  const {select,uniforms}=moonlight()
+  for(let lap=0;lap<2;lap++){
+    select(sapphire)
+    assert.ok(uniforms.moonlitActive.value)
+    assert.deepEqual(uniforms.moonKey.value,sapphire.moon)
+    assert.deepEqual(uniforms.moonlitTone.value,sapphire.grade)
+    assert.equal(uniforms.moonlitWeather.value,0)
+    select()
+    assert.equal(uniforms.moonlitActive.value,false)
   }
 })
