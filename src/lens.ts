@@ -4,7 +4,7 @@ export const lens = /* glsl */`
 in vec2 st;
 layout(location=0) out vec4 blurred;
 layout(location=1) out vec4 scatter;
-uniform sampler2D src,depthMap;
+uniform sampler2D src,depthMap,b1,b2,b3,b4,b5;
 uniform float aspect,fov,focusDepth;
 uniform bool defocus,lighting,winter;
 uniform mat4 viewToWorld;
@@ -98,5 +98,10 @@ void main(){
     color=sum/weights;
   }
   blurred=vec4(color,smoothstep(.025,.235,blur));
-  scatter=vec4(lighting?shafts(rayAt(st),d):vec3(0.),contact(d));
+  #ifdef COMPACT
+  vec3 glow=texture2D(b1,st).rgb*.25+texture2D(b2,st).rgb*.18+texture2D(b3,st).rgb*.21+texture2D(b4,st).rgb*.255+texture2D(b5,st).rgb*.315;
+  #else
+  vec3 glow=vec3(0.);
+  #endif
+  scatter=vec4(glow*.31+(lighting?shafts(rayAt(st),d):vec3(0.)),contact(d));
 }`

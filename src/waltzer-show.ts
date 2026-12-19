@@ -64,7 +64,7 @@ function turbulence(){
 }
 
 const minOpacity=.002
-export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
+export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture,compact=false){
   // Circumscribe the visible disc. A square spends its corners shading
   // transparent pixels on every overlapping puff.
   const disc=new T.CircleGeometry(1/Math.cos(Math.PI/8),8)
@@ -156,7 +156,7 @@ export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
         if(quality>0){
           // The opaque pass already recorded depth. Soften intersections
           // without copying the framebuffer or reading the active depth target.
-          float z=texelFetch(surfaces,ivec2(gl_FragCoord.xy),0).g;
+          float z=texelFetch(surfaces,ivec2(gl_FragCoord.xy),0).${compact?'r':'g'};
           if(z>0.)alpha*=smoothstep(0.,radius*.76,2300./(230.-220.*z)-1./gl_FragCoord.w);
           for(int i=0;i<=2;i++){
             vec3 path=world-spotPos[i];

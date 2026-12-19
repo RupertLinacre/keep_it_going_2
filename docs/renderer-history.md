@@ -371,3 +371,50 @@ display pacing. The portrait case uses the phone layout on desktop hardware.
 | --- | ---: | ---: | ---: |
 | Desktop High, 2385 × 1341 | 6.82 → 6.91 | 5.78 → 5.76 | 6.20 → 6.34 |
 | Portrait Balanced, 780 × 970 | 2.29 → 2.35 | 1.84 → 1.89 | 2.07 → 2.14 |
+
+## Compiled shadows and direct light
+
+The default renderer replaces both shadow draws with offline visibility
+maps. A 3072 × 3072 height map stores the upper envelope of static
+geometry along the moon direction. Each lead car pose has a 48 × 48
+headlamp depth map. Depth comparisons happen before interpolation.
+
+Each distinct bulb profile gets a 32 × 32 tile of square-root radiance
+indexed by horizontal distance and height. The compiler integrates 125
+samples per texel. Rotational symmetry lets 22 tiles in Lapland and 24
+in the fairground cover all light types. The existing animated light
+field accumulates each bulb's colour and direction using its tile. This
+replaces CPU cell binning, both GPU list passes and the variable-length
+per-pixel loop. A profile mismatch falls back to clustered lighting.
+
+The geometry pass keeps both ten-bit normal coordinates and the four-bit
+zone. It stores these in RGB8 and log emission in the remaining byte.
+The resolve and smoke shaders sample the existing depth attachment.
+Positive HDR colours use R11G11B10F. Bloom is combined with scattering
+at half resolution. An experiment with forward shading increased Lapland
+render time, so the renderer still shades only visible surfaces.
+
+### Timings
+
+Chrome on an Apple M4. Median milliseconds per frame after loading,
+with 35% background light and matching poses. Each row compares the
+previous hybrid path with the default fast path. Portrait uses the mobile
+camera on the desktop GPU. The figures exclude display pacing.
+
+| Drawing buffer | Lapland | Fairground | Waltzer smoke |
+| --- | ---: | ---: | ---: |
+| Desktop High, 2385 × 1341 | 6.86 → 4.35 | 5.67 → 3.71 | 6.30 → 4.06 |
+| Portrait Balanced, 780 × 970 | 2.28 → 1.45 | 1.95 → 1.14 | 2.07 → 1.28 |
+
+During development, replacing only the shadow passes gave approximately
+6.5 ms in Lapland and 5.4 ms in the fairground. Adding the bulb volumes
+brought these to 5.4 and 4.5 ms. Packing HDR targets and moving the bloom
+mix gave 4.6 and 3.9 ms. Compact material storage supplied the final
+improvement. Timings vary with machine load.
+
+Run `npm run dev` and open `/tests/lighting-benchmark.html` at 1920 × 1080
+or `/tests/lighting-benchmark.html?portrait` at 578 × 719 with pixel ratio
+1. Keep the tab in front. Both paths warm up before seven alternating
+batches of 40 poses, with one WebGL readback at the end of each batch.
+The Waltzer sample spans seconds 42–47. The page reports the actual
+drawing buffer dimensions and exposes all samples in `window.results`.

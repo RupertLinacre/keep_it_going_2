@@ -40,7 +40,12 @@ vec2 surfaceUV(vec2 p){
 }
 uniform float ambient;
 uniform float waltzerGain,answerBoost;
+#ifdef VOLUMES
+const bool bulbOnly=false;
+vec3 pointLights(vec3 p,vec3 n,vec3 v,vec3 pigment){return vec3(0.);}
+#else
 ${sampleClusters}
+#endif
 ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
@@ -61,7 +66,20 @@ vec3 windowLight(vec3 p,vec3 n){
 uniform vec3 spotDir[3],spotPos[3],spotColor[3];
 uniform highp sampler2D shadowTex;
 const vec3 key=vec3(.473,.675,.568);
-float visibility(vec3 coords){
+#ifdef BAKED_SHADOWS
+float visibility(vec3 coords,vec3 p){
+  vec2 uv=(p.xz+surfaceOrigin-p.y*vec2(.7,.84)+88.)/160.;
+  if(any(greaterThan(abs(uv-.5),vec2(.499))))return 1.;
+  vec2 texel=uv*3072.-.5;
+  ivec2 a=ivec2(floor(texel));
+  vec4 heights=25.5*vec4(texelFetch(shadowTex,a,0).r,texelFetch(shadowTex,a+ivec2(1,0),0).r,
+    texelFetch(shadowTex,a+ivec2(0,1),0).r,texelFetch(shadowTex,a+ivec2(1),0).r);
+  vec4 lit=smoothstep(-.165,-.048,p.y-heights);
+  vec2 f=fract(texel);
+  return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
+}
+#else
+float visibility(vec3 coords,vec3 p){
   if(any(greaterThan(abs(coords-.5),vec3(.499))))return 1.;
   float lit=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -70,6 +88,7 @@ float visibility(vec3 coords){
   }
   return lit/9.;
 }
+#endif
 vec3 localLight(vec3 p,vec3 n,vec3 v,vec3 pos,vec3 tint,vec3 base,float gain){
   vec3 delta=pos-p;
   float a=dot(delta,delta);
@@ -78,10 +97,23 @@ vec3 localLight(vec3 p,vec3 n,vec3 v,vec3 pos,vec3 tint,vec3 base,float gain){
   float spec=pow(max(0.,dot(n,normalize(l+v))),34.);
   return gain*tint*(base*(.12+diffuse)+.57*spec)/(a+2.);
 }
+#ifdef BAKED_SHADOWS
+// Compare depths before blending across pose tiles so a passing post
+// fades instead of dragging a phantom occluder through the beam.
+float transmission(vec2 tile,vec2 uv,float d){
+  ivec2 at=ivec2(tile)*48+ivec2(clamp(uv*48.-.5,vec2(0.),vec2(46.)));
+  vec4 z=12.*vec4(texelFetch(beamShadow,at,0).r,texelFetch(beamShadow,at+ivec2(1,0),0).r,
+    texelFetch(beamShadow,at+ivec2(0,1),0).r,texelFetch(beamShadow,at+ivec2(1),0).r);
+  return dot(smoothstep(-.13-.02*d,.025,z-d),vec4(.25));
+}
+#endif
 float lampVisibility(vec3 p){
   vec4 clip=beamVP*vec4(p,1.);
   vec3 q=clip.xyz/clip.w*.5+.5;
   if(clip.w<=0.||any(greaterThan(abs(q-.5),vec3(.498))))return 0.;
+#ifdef BAKED_SHADOWS
+  return .15+.85*mix(transmission(tourTiles.xy,q.xy,clip.w),transmission(tourTiles.zw,q.xy,clip.w),trainMix);
+#else
   // Treat the headlight as a finite emitter. Estimate blocker distance
   // first so sleepers cast progressively softer shadows on distant banks.
   float z=texture2D(beamShadow,q.xy).r;
@@ -95,6 +127,7 @@ float lampVisibility(vec3 p){
     hit+=smoothstep(-.0004,.0004,sampleZ-q.z+.00055);
   }
   return .15+.85*hit/16.;
+#endif
 }
 // Coloured strips underneath the Sizzler cars sweep across the dark
 // platform. Integrate a short sector behind each rotor to soften the motion.
@@ -200,11 +233,13 @@ vec3 fogged(vec3 rgb,vec3 p){
 }
 `
 // Store the nearest visible surface before running the long light loops.
-// The first attachment holds normal, zone and exact window depth.
-// The second holds HDR pigment and the animated emission multiplier.
 export const geometry=driveLight+/* glsl */`
 in vec3 world,N,albedo,emission;
+#ifdef COMPACT
+layout(location=0) out vec4 surface;
+#else
 layout(location=0) out vec2 surface;
+#endif
 layout(location=1) out vec4 colour;
 void main(){
   vec3 n=normalize(N);
@@ -214,25 +249,44 @@ void main(){
   // one float. Reserve zero for background and keep full depth precision.
   uvec2 oct=uvec2(round((n.xy*.5+.5)*1023.));
   uint packedNormal=oct.x|(oct.y<<10u)|((uint(round(emission.z))+1u)<<20u);
+  #ifdef COMPACT
+  // Store the same 24 normal/zone bits in RGB8. Log emission keeps the
+  // dark starts of bulb chases and the high peaks of the star in range.
+  uvec3 bytes=uvec3(packedNormal,packedNormal>>8u,packedNormal>>16u)&255u;
+  surface=vec4(vec3(bytes)/255.,log2(1.+intensity(world,emission))/8.);
+  colour=vec4(albedo,1.);
+  #else
   surface=vec2(float(packedNormal),gl_FragCoord.z);
   colour=vec4(albedo,intensity(world,emission));
+  #endif
 }`
 export const paint = shading + /* glsl */`
-uniform highp sampler2D surfaces,colours;
+uniform highp sampler2D surfaces,colours,surfaceDepth;
 uniform mat4 viewToWorld,lightVP;
 uniform float aspect,fov;
 varying vec2 st;
 void main(){
   ivec2 pixel=ivec2(gl_FragCoord.xy);
-  vec2 packedSurface=texelFetch(surfaces,pixel,0).rg;
+  vec4 packedSurface=texelFetch(surfaces,pixel,0);
+  #ifdef COMPACT
+  uvec3 bytes=uvec3(round(255.*packedSurface.rgb));
+  uint bits=bytes.x|(bytes.y<<8u)|(bytes.z<<16u);
+  if(bits==0u)discard;
+  float z=texelFetch(surfaceDepth,pixel,0).r;
+  #else
   uint bits=uint(packedSurface.x);
   if(bits==0u)discard;
-  gl_FragDepth=packedSurface.y;
-  float d=2300./(230.-packedSurface.y*220.);
+  float z=packedSurface.y;
+  #endif
+  gl_FragDepth=z;
+  float d=2300./(230.-z*220.);
   vec3 ray=mat3(viewToWorld)*vec3((st-.5)*vec2(aspect,1.)*fov,-1.);
   vec3 world=cameraPosition+d*ray;
   vec3 lightCoord=(lightVP*vec4(world,1.)).xyz*.5+.5;
   vec4 colour=texelFetch(colours,pixel,0);
+  #ifdef COMPACT
+  colour.a=exp2(8.*packedSurface.w)-1.;
+  #endif
   vec3 albedo=colour.rgb;
   float zone=float((bits>>20u)-1u);
   vec2 oct=vec2(bits&1023u,(bits>>10u)&1023u)*(2./1023.)-1.;
@@ -241,7 +295,7 @@ void main(){
   n=normalize(n);
   vec3 v=-normalize(ray);
   float fres=pow(1.-max(dot(n,v),0.),3.);
-  float light=visibility(lightCoord+n*.00076);
+  float light=visibility(lightCoord+n*.00076,world+n*.045);
   if(mode!=0 && winter && zone==5.){
     vec2 uv=surfaceUV(world.xz);
     vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),groundTransport(uv));
@@ -440,7 +494,7 @@ void main(){
   vec2 a=world.xz;
   vec3 v=normalize(cameraPosition-world);
   vec4 lightmap=texture2D(baked,surfaceUV(a));
-  float sun=visibility(lightCoord);
+  float sun=visibility(lightCoord,world);
   vec3 col;
   vec2 lightUV=surfaceUV(a);
   vec4 traced=groundTransport(lightUV);
@@ -512,12 +566,15 @@ void main(){
 export const composite=/* glsl */`
 varying vec2 st;
 uniform float passage;
-uniform sampler2D src,lensColor,scattering,b0,b1,b2,b3,b4,b5;
+uniform sampler2D src,lensColor,scattering,b1,b2,b3,b4,b5;
 uniform bool bulbOnly;
 void main(){
-  vec3 glow=texture2D(b1,st).rgb*.25+texture2D(b2,st).rgb*.18+texture2D(b3,st).rgb*.21+texture2D(b4,st).rgb*.255+texture2D(b5,st).rgb*.315;
   vec4 blurred=texture2D(lensColor,st);
-  vec3 c=mix(texture2D(src,st).rgb,blurred.rgb,blurred.a)+texture2D(scattering,st).rgb+glow*.31;
+  vec3 c=mix(texture2D(src,st).rgb,blurred.rgb,blurred.a)+texture2D(scattering,st).rgb;
+  #ifndef COMPACT
+  vec3 glow=texture2D(b1,st).rgb*.25+texture2D(b2,st).rgb*.18+texture2D(b3,st).rgb*.21+texture2D(b4,st).rgb*.255+texture2D(b5,st).rgb*.315;
+  c+=glow*.31;
+  #endif
   c*=texture2D(scattering,st).a;
   if(bulbOnly)c=texture2D(src,st).rgb;
   c*= .86-.57*dot(st-.5,st-.5);

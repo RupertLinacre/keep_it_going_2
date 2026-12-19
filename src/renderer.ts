@@ -28,9 +28,12 @@ import * as shader from './shaders'
 const quad=(frag:string, uniforms:Record<string,T.IUniform>) => new T.ShaderMaterial({
   uniforms,vertexShader:shader.fullscreen,fragmentShader:frag,depthTest:false,depthWrite:false,
 })
-const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer})
-
-export function createRenderer(canvas:HTMLCanvasElement){
+export function createRenderer(canvas:HTMLCanvasElement,fast=true){
+  // These targets contain positive RGB radiance only. Pack it into 32
+  // bits per texel, keeping the full exponent range for bright glints.
+  const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,fast
+    ?{format:T.RGBFormat,type:T.UnsignedInt101111Type,depthBuffer}
+    :{type:T.HalfFloatType,depthBuffer})
   const gpu=new T.WebGLRenderer({canvas,powerPreference:'high-performance',antialias:false})
   if(!gpu.extensions.has('EXT_color_buffer_float')) throw Error('HDR rendering requires EXT_color_buffer_float.')
   gpu.autoClear=false
@@ -63,8 +66,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     clockCue:{value:0},winterCue:{value:new T.Vector2()},iceMirror:{value:false},
     treeCue:{value:new T.Vector2(-1,-10)},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
+    kernels:{value:neutral},
     ...transportUniforms(),...clusterUniforms(),
-    beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
+    beamShadow:{value:beamShadow.depthTexture as T.Texture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
@@ -78,17 +82,24 @@ export function createRenderer(canvas:HTMLCanvasElement){
     spotColor:{value:[new T.Vector3(.68,.39,.13),new T.Vector3(),new T.Vector3()]},
     coach:{value:Array.from({length:4},()=>new T.Vector3())},
     lamps:{value:Array.from({length:4},()=>new T.Vector3())},
-    shadowTex:{value:shadow.depthTexture},lightVP:{value:new T.Matrix4()},
+    shadowTex:{value:shadow.depthTexture as T.Texture},lightVP:{value:new T.Matrix4()},
     mirror:{value:mirror.texture}, size:{value:new T.Vector2()},
   }
-  // RG32F for normal/zone and depth, RGBA16F for colour and emission.
-  // Neither attachment is interpolated when resolving the visible samples.
+  // The compact path samples hardware depth and stores only eight bytes
+  // of material data per pixel. The reference layout uses sixteen.
   const gbuffer=new T.WebGLRenderTarget(1,1,{count:2,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
-  gbuffer.textures[0].format=T.RGFormat
-  gbuffer.textures[1].type=T.HalfFloatType
+  if(fast){
+    gbuffer.depthTexture=new T.DepthTexture(1,1)
+    gbuffer.textures[0].type=T.UnsignedByteType
+    gbuffer.textures[1].type=T.UnsignedInt101111Type
+    gbuffer.textures[1].format=T.RGBFormat
+  }else{
+    gbuffer.textures[0].format=T.RGFormat
+    gbuffer.textures[1].type=T.HalfFloatType
+  }
   const surface=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.geometry,glslVersion:T.GLSL3})
   const reflected=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:shader.reflected})
-  const resolve=quad(shader.paint,{...u,surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
+  const resolve=quad(shader.paint,{...u,surfaceDepth:{value:gbuffer.depthTexture},surfaces:{value:gbuffer.textures[0]},colours:{value:gbuffer.textures[1]}})
   resolve.depthWrite=resolve.depthTest=true
   function build(snow:boolean){
     const {kit,map}=makeWorld(snow)
@@ -159,9 +170,11 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const downs=bloom.map((_,i)=>quad(shader.down,{
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
   }))
-  const focus=quad(lens,{...u,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
+  const glowMaps=Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))
+  const focus=quad(lens,{...u,...glowMaps,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
-  const final=quad(shader.composite,{passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
+  const final=quad(shader.composite,{...glowMaps,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
+  if(fast)for(const material of [surface,resolve,focus,final])material.defines.COMPACT=1
   let mobile=false,portrait=false
   function resize(){
     mobile=document.body.classList.contains('touch')
@@ -200,16 +213,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false,compiled?:TourLighting,blend=1){
     if(tour)seed=tourSeed
-    // Specialise the two expensive lighting shaders once per world.
-    // Three caches both programs when the train returns to the station.
     const variant=tour?Number(snow):undefined
-    if(resolve.defines.TOUR!==variant){
-      for(const material of [resolve,floor.material]){
-        if(tour)material.defines.TOUR=variant
-        else delete material.defines.TOUR
-        material.needsUpdate=true
-      }
-    }
+    const atlas=fast&&tour&&compiled?.snow===snow&&mode!==4&&u.lighting.value?compiled.visibility:undefined
+    u.shadowTex.value=atlas?.moon??shadow.depthTexture!
+    u.beamShadow.value=atlas?.beam??beamShadow.depthTexture!
     if(u.quality.value!==quality){u.quality.value=quality;resize()}
     if(running&&(seed!==running.seed||snow!==running.snow||tour!==running.journey.tour)){
       running.dispose()
@@ -251,7 +258,21 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.cycle.value=pass?(time%20)/20:time/fixed.duration
     if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0,pass)
     else kit.joints[11].makeTranslation(0,u.mode.value?0:-500,0)
-    const probes=u.clustered.value?field.diffuse:field.mesh
+    const volumes=!!atlas&&u.clustered.value&&field.bindKernels(atlas.profiles)
+    // Specialise both lighting shaders when the world or data availability changes.
+    if(resolve.defines.TOUR!==variant||!!resolve.defines.BAKED_SHADOWS!==!!atlas||!!resolve.defines.VOLUMES!==volumes){
+      for(const material of [resolve,floor.material]){
+        if(tour)material.defines.TOUR=variant
+        else delete material.defines.TOUR
+        if(volumes)material.defines.VOLUMES=1
+        else delete material.defines.VOLUMES
+        if(atlas)material.defines.BAKED_SHADOWS=1
+        else delete material.defines.BAKED_SHADOWS
+        material.needsUpdate=true
+      }
+    }
+    u.kernels.value=volumes?atlas.kernels:neutral
+    const probes=volumes?field.fast:u.clustered.value?field.diffuse:field.mesh
     if(lanterns&&pass)lanterns.update(pass,probes.geometry)
     gpu.info.reset()
     const x=pass?.d??fixed.position(time)
@@ -415,8 +436,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     sun.lookAt(0,0,-8)
     sun.updateMatrixWorld()
     u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
-    clusters.update(u.clustered.value,quality===1&&!u.bulbOnly.value,viewVolume)
-    if(u.clustered.value){
+    clusters.update(u.clustered.value&&!volumes,quality===1&&!u.bulbOnly.value,viewVolume)
+    if(u.clustered.value&&!volumes){
       gpu.setRenderTarget(clusters.lights)
       gpu.render(clusters.mesh,camera)
       blit(clusters.gather,clusters.ordered)
@@ -425,16 +446,18 @@ export function createRenderer(canvas:HTMLCanvasElement){
       gpu.setRenderTarget(field.volume)
       gpu.clear()
       if(u.lighting.value)gpu.render(probes,camera)
-      gpu.setRenderTarget(shadow)
-      gpu.clear()
-      models.overrideMaterial=depth
-      gpu.render(models,sun)
-      if(u.lighting.value&&quality>0){
-        gpu.setRenderTarget(beamShadow)
+      if(!atlas){
+        gpu.setRenderTarget(shadow)
         gpu.clear()
-        gpu.render(models,lamp)
+        models.overrideMaterial=depth
+        gpu.render(models,sun)
+        if(u.lighting.value&&quality>0){
+          gpu.setRenderTarget(beamShadow)
+          gpu.clear()
+          gpu.render(models,lamp)
+        }
+        models.overrideMaterial=null
       }
-      models.overrideMaterial=null
       if((!snow&&quality===2)||u.iceMirror.value){
         gpu.setRenderTarget(mirror)
         gpu.clear()
@@ -456,7 +479,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // Prepare the noise tile and shader during the covered station change,
     // so the first burst doesn't compile a new material in mid-ride.
     if(!mist&&tour&&!snow){
-      mist=waltzerMist(u,gbuffer.textures[0])
+      mist=waltzerMist(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
       gpu.compile(mist.mesh,camera)
     }
     if(mist&&haze>0&&u.lighting.value){

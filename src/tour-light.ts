@@ -1,6 +1,18 @@
 import * as T from 'three'
-import {groundSize,scenerySize,poseSize,poseColumns,poseCount,texels,payloadSize} from './tour-format.ts'
+import {moonSize,beamSize,kernelSize,profileCount,groundSize,scenerySize,poseSize,poseColumns,poseCount,texels,payloadSize} from './tour-format.ts'
 import {volume} from './transport.ts'
+
+export function visibilityTextures(data:Uint8Array,snow:boolean){
+  const moon=new T.DataTexture(data.subarray(0,moonSize**2),moonSize,moonSize,T.RedFormat)
+  const end=moonSize**2+beamSize**2*poseCount(snow)
+  const kernels=new T.DataTexture(data.subarray(end,end+kernelSize**2),kernelSize,kernelSize,T.RedFormat)
+  kernels.minFilter=kernels.magFilter=T.LinearFilter
+  kernels.needsUpdate=true
+  const profiles=new Float32Array(data.buffer,data.byteOffset+end+kernelSize**2,profileCount*3)
+  const beam=new T.DataTexture(data.subarray(moonSize**2,end),beamSize*poseColumns,beamSize*poseCount(snow)/poseColumns,T.RedFormat)
+  moon.needsUpdate=beam.needsUpdate=true
+  return {moon,beam,kernels,profiles}
+}
 
 export function tourTextures(data:Uint8Array,snow:boolean,length:number){
   const frames=poseCount(snow)
@@ -12,23 +24,32 @@ export function tourTextures(data:Uint8Array,snow:boolean,length:number){
   ground.needsUpdate=true
   const [x,y,z]=poseSize
   const train=volume(data.subarray(end),[x*poseColumns,y*frames/poseColumns,z])
-  return {snow,length,frames,scenery,ground,train}
+  return {snow,length,frames,scenery,ground,train,visibility:undefined as ReturnType<typeof visibilityTextures>|undefined}
 }
 export type TourLighting=ReturnType<typeof tourTextures>
 
-export function loadTourLighting(snow:boolean,length:number){
+export async function loadTourLighting(snow:boolean,length:number,fast=true){
   const url=snow?new URL('./gi/tour-lapland.bin',import.meta.url):new URL('./gi/tour-fairground.bin',import.meta.url)
-  return new Promise<TourLighting>((resolve,reject)=>{
+  const extra=snow?new URL('./gi/visibility-lapland.bin',import.meta.url):new URL('./gi/visibility-fairground.bin',import.meta.url)
+  const [base,shadows]=await Promise.all([
+    load(url,snow,length,false),
+    fast?load(extra,snow,length,true).catch(error=>{console.warn('Using live shadows.',error)}):undefined,
+  ])
+  const light=tourTextures(base,snow,length)
+  if(shadows)light.visibility=visibilityTextures(shadows,snow)
+  return light
+}
+
+function load(url:URL,snow:boolean,length:number,visibility:boolean){
+  return new Promise<Uint8Array>((resolve,reject)=>{
     const worker=new Worker(new URL('./tour-worker.ts',import.meta.url),{type:'module'})
     worker.onerror=event=>{worker.terminate();reject(Error(event.message))}
     worker.onmessage=({data})=>{
       worker.terminate()
-      try{
-        if(!(data instanceof Uint8Array))throw Error(String(data))
-        resolve(tourTextures(data,snow,length))
-      }catch(error){reject(error)}
+      if(data instanceof Uint8Array)resolve(data)
+      else reject(Error(String(data)))
     }
-    worker.postMessage({url:url.href,snow,length})
+    worker.postMessage({url:url.href,snow,length,visibility})
   })
 }
 

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {profile} from './light-profile.ts'
 import {jointCount,type Kit} from './kit.ts'
 
 // The visible material and the light volume share this function so a bulb
@@ -202,11 +203,40 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
     broad.setAttribute(key,new T.InstancedBufferAttribute(data,stride,false,slices))
   }
   broad.instanceCount=ids.length*slices
+  // The accelerated field uses the full geometry so lantern and sparkle
+  // updates keep their original buffer offsets across quality changes.
+  let profiles:Float32Array|undefined
+  let compatible=false
+  function bindKernels(table:Float32Array){
+    if(profiles===table)return compatible
+    profiles=table
+    compatible=false
+    const data=new Float32Array(kit.kinds.length*2)
+    const {properties,bulb}=kit.sources
+    for(let i=0;i<kit.kinds.length;i++){
+      const params=profile(kit.kinds[i],properties[i*4+3],bulb[i*2])
+      if(!params)continue
+      let j=0
+      while(j<table.length&&(table[j]!==Math.fround(params[0])||table[j+1]!==Math.fround(params[1])||
+        table[j+2]!==Math.fround(params[2])))j+=3
+      if(j===table.length)return false
+      data[2*i]=params[0]
+      data[2*i+1]=(j/3+1)*Math.sign(params[2])
+    }
+    geom.setAttribute('kernel',new T.InstancedBufferAttribute(data,2,false,slices))
+    compatible=true
+    return true
+  }
   const material=new T.ShaderMaterial({
     glslVersion:T.GLSL3,uniforms,
     depthWrite:false,depthTest:false,transparent:true,blending:T.CustomBlending,
     blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
     vertexShader:driveLight+/* glsl */`
+      #ifdef VOLUMES
+      uniform bool winter;
+      in vec2 kernel;
+      flat out vec3 footprint;
+      #endif
       in vec3 point,flux;
       in vec2 bulb,weights;
       in vec4 properties;
@@ -218,6 +248,18 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         vec3 p=(joints[int(properties.x)]*vec4(point,1.)).xyz;
         float weight=clustered?weights.y:weights.x;
         float layer=floor(p.y/${spacing})-${halfSpan-1}.+float(gl_InstanceID%${slices});
+        float dy=p.y-layer*${spacing};
+        vec2 v=p.xz-vec2(-4.,-8.);
+        #ifdef VOLUMES
+        bool direct=kernel.x>0.;
+        weight=direct?1.:weights.y;
+        float tileIndex=abs(kernel.y)-1.;
+        footprint=vec3(mod(tileIndex,8.),floor(tileIndex/8.),kernel.x);
+        if(direct&&(abs(dy)>kernel.x||(kernel.y<0.&&dy<=0.)||abs(v.x)>40.+kernel.x||abs(v.y)>28.+kernel.x)){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        #endif
         if(weight==0.||layer<0.||layer>=${layers}.){
           gl_Position=vec4(2.,2.,2.,1.);
           return;
@@ -225,12 +267,16 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         float gain=weight*intensity(p,properties.yzw);
         float flash;
         energy=bulbLight(flux,properties,bulb,flash)*gain;
+        #ifdef VOLUMES
+        if(direct)energy*=winter?1.54:.57;
+        #else
         if(mode!=0 && properties.w==4. && bulb.x>0.)energy*=1.66;
+        #endif
         float radius=min(${maxRadius}.,sqrt(max(energy.r,max(energy.g,energy.b)))*9.);
+        #ifdef VOLUMES
+        if(direct)radius=kernel.x;
+        #endif
         range2=radius*radius;
-        float dy=p.y-layer*${spacing};
-        vec2 center=vec2(-4.,-8.);
-        vec2 v=p.xz-center;
         if(abs(dy)>radius||abs(v.x)>40.+radius||abs(v.y)>28.+radius||radius<.32){
           gl_Position=vec4(2.,2.,2.,1.);
           return;
@@ -242,6 +288,10 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         gl_Position=vec4((tile+tileUV)*vec2(.5,2./${rows}.)-1.,0.,1.);
       }`,
     fragmentShader:/* glsl */`
+      #ifdef VOLUMES
+      uniform sampler2D kernels;
+      flat in vec3 footprint;
+      #endif
       in vec3 toLamp,energy;
       in vec2 tileUV;
       in float range2;
@@ -252,6 +302,13 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         if(d2>=range2||any(greaterThan(abs(tileUV-.5),vec2(.5))))discard;
         float edge=1.-d2/range2;
         vec3 c=energy*(edge*edge/(d2+.42));
+        #ifdef VOLUMES
+        if(footprint.z>0.){
+          vec2 dist=vec2(length(toLamp.xz),abs(toLamp.y))/footprint.z;
+          float k=texture(kernels,(footprint.xy*32.+.5+31.*dist)/256.).r;
+          c=energy*(64.*k*k);
+        }
+        #endif
         float lum=dot(c,vec3(.28,.54,.18));
         light=vec4(c,lum);
         direction=vec4(toLamp*inversesqrt(d2+.08)*lum,0.);
@@ -259,8 +316,14 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
   })
   const mesh=new T.Mesh(geom,material)
   const diffuse=new T.Mesh(broad,material)
-  mesh.frustumCulled=diffuse.frustumCulled=false
-  return {mesh,diffuse,volume,rows}
+  const fast=new T.Mesh(geom,new T.ShaderMaterial({
+    defines:{VOLUMES:1},uniforms,glslVersion:T.GLSL3,
+    vertexShader:material.vertexShader,fragmentShader:material.fragmentShader,
+    depthWrite:false,depthTest:false,transparent:true,blending:T.CustomBlending,
+    blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
+  }))
+  mesh.frustumCulled=diffuse.frustumCulled=fast.frustumCulled=false
+  return {mesh,diffuse,fast,bindKernels,volume,rows}
 }
 
 export const sampleField=/* glsl */`

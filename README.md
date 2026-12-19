@@ -92,20 +92,25 @@ return passes. The next world replaces it inside the covered station.
 Each station matches the next one in gauge, direction and speed. A short
 iris transition covers the change between the coaster and sleigh.
 
-## Hybrid tour lighting
+## Tour lighting
 
-The game starts with live lighting while a worker fetches and decodes the
-current world’s illumination. The result fades in over 450 ms. The other
-world loads in the final 15 seconds of the ride. The same two sets of
-textures are reused on later visits. If a file is missing or incompatible,
-the game carries on with live lighting. To compare the two, append
-`?lighting=live` or `?start=fairground&lighting=live` to the game URL.
+The default fast renderer starts with live lighting. Workers download the
+current world's indirect light and shadow data in parallel. The indirect
+light fades in over 450 ms. The next world loads during the final 15 seconds
+of the ride. Both sets of textures are reused on later visits. Missing or
+incompatible data falls back to live rendering.
+
+For comparison, append `?lighting=hybrid` for the previous renderer with
+baked bounce and fully dynamic shadows and point lights, or `?lighting=live`
+to skip the downloads entirely. The fairground accepts the same options,
+for example `?start=fairground&lighting=hybrid`.
 
 Run `npm run bake:tours` after editing the track, fixed scenery, steady
-light sources or train. This requires Node 24 and a C++17 compiler
-(`CXX` defaults to `c++`). Commit both generated `src/gi/tour-*.bin` files.
-The normal build and GitHub Pages deployment use these files directly.
-The separate `npm run bake` command rebuilds the earlier closed loops.
+lights or train. This requires Node 24 and a C++17 compiler (`CXX` defaults
+to `c++`). Commit both `src/gi/tour-*.bin` and `src/gi/visibility-*.bin`.
+Use `npm run bake:fast` to rebuild just the shadows and lamp profiles when
+changing the direct light model. GitHub Pages serves the generated files
+directly. The separate `npm run bake` command rebuilds the earlier closed loops.
 
 - The exporter uses the same geometry and five-car poses as gameplay.
   The offline tracer computes up to four diffuse bounces, a ground map
@@ -116,10 +121,21 @@ The separate `npm run bake` command rebuilds the earlier closed loops.
   along the open route. There are 512 poses in Lapland and 288 in the
   fairground. Both endpoint poses are independent. Eco keeps the ground
   map and moving train light but skips the scenery volume lookup.
-- Direct illumination, headlights, shadows, animated bulbs, ride lighting,
-  lanterns, glitter and smoke stay live. A correct answer brightens both
-  the train’s lamps and their reflected light. Moving rides do not alter
-  the offline bounce or sky visibility.
+- The fast renderer projects the stationary scenery into a moon shadow
+  map and ray traces headlamp depth at each train pose offline. During
+  play it compares the two nearest poses and blends their visibility.
+  Moving models receive those shadows and retain screen-space contact
+  shading. They do not cast long moving moon shadows or block the
+  precomputed headlamp. Very thin shadows are softer on tight turns.
+- On Balanced and High, the compiler's lamp profiles replace the per-pixel
+  point light loop. The browser moves each lamp's illumination with its
+  joint and accumulates it in a directional grid. Tree activation, ride
+  chases, glitter, smoke, lanterns and answer boosts remain live. Small
+  pools and highlights can merge when bulbs are close together.
+- The new maps add 1.04 MB for Lapland and 0.56 MB for the fairground.
+  Camera, geometry and output resolution are unchanged. See the
+  [benchmark](docs/renderer-history.md#compiled-shadows-and-direct-light)
+  for measurements and instructions to reproduce them.
 
 ## Publishing
 

@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="UTF-8">
+<title>Tour lighting benchmark</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin:0; background:#0c1024; color:white }
+  canvas { width:100vw; height:100vh; position:absolute; inset:0 }
+  pre { position:relative; display:inline-block; margin:1em; padding:1em; background:#0c1024ee }
+</style>
+<body><pre>Preparing both lighting paths…</pre>
+<script type="module">
+import {createRenderer} from '../src/renderer.ts'
+import {loadTourLighting} from '../src/tour-light.ts'
+import {tourStats} from '../src/journey.ts'
+
+const report=document.querySelector('pre')
+const portrait=location.search.includes('portrait')
+document.body.classList.toggle('touch',portrait)
+const quality=portrait?1:2
+const pixel=new Uint8Array(4)
+const results=[]
+function setup(fast){
+  const canvas=document.createElement('canvas')
+  document.body.prepend(canvas)
+  const renderer=createRenderer(canvas,fast)
+  renderer.ambient.value=.35
+  const gl=canvas.getContext('webgl2')
+  return {size:[gl.drawingBufferWidth,gl.drawingBufferHeight],batch(snow,data,start,duration,count){
+    const t=performance.now()
+    for(let i=0;i<count;i++){
+      renderer.render(start+duration*(i+.45)/count,snow,2,undefined,undefined,quality,true,data)
+    }
+    // Wait for the GPU once per batch, without the display refresh cap.
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+    const ms=(performance.now()-t)/count
+    if(gl.getError()!==gl.NO_ERROR||gl.isContextLost())throw Error('WebGL error')
+    return +ms.toFixed(3)
+  }}
+}
+try{
+  const paths=[setup(false),setup(true)]
+  const lighting=await Promise.all([false,true].map(s=>loadTourLighting(s,tourStats(s).length)))
+  if(!lighting.every(l=>l.visibility))throw Error('Missing visibility data')
+  report.textContent=paths[0].size.join(' × ')+'   Median ms/frame   Hybrid → Fast\n'
+  for(const [scene,snow,start,duration] of [
+    ['Lapland',true,0,tourStats(true).duration],
+    ['Midway',false,0,tourStats(false).duration],
+    ['Waltzer',false,42,5],
+  ]){
+    const run=(i,n)=>paths[i].batch(snow,lighting[+snow],start,duration,n)
+    const times=[[],[]]
+    for(const i of [0,1])run(i,10)
+    for(let r=0;r<7;r++)for(const i of r%2?[1,0]:[0,1]){
+      await new Promise(requestAnimationFrame)
+      times[i].push(run(i,40))
+    }
+    const [before,after]=times.map(a=>[...a].sort((x,y)=>x-y)[3])
+    report.textContent+='\n'+scene.padEnd(10)+before+' → '+after+'    '+(before/after).toFixed(2)+'×'
+    results.push({scene,times,before,after})
+  }
+  window.results=results
+}catch(error){
+  report.textContent=String(error)
+  throw error
+}
+</script>

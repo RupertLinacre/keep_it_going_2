@@ -1,17 +1,22 @@
 import * as T from 'three'
 import {execFileSync} from 'node:child_process'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {stream} from '../src/stream.ts'
 import {tourSeed,tourStats} from '../src/journey.ts'
 import {advance} from '../src/train.ts'
 import {poseCount} from '../src/tour-format.ts'
 import {triangles} from './triangles.mjs'
+import {gzipSync} from 'node:zlib'
+import {kernels} from './kernels.mjs'
 import {pack} from './pack-tour.mjs'
 
 const run=(cmd,args)=>execFileSync(cmd,args,{stdio:'inherit'})
 mkdirSync('output/bake',{recursive:true})
 const binary='output/bake/tours'
-run(process.env.CXX||'c++',['-std=c++17','-O3','-ffp-contract=off','bake/tours.cpp','-o',binary])
+const fastOnly=process.argv.includes('--fast-only')
+for(const target of fastOnly?['visibility']:['tours','visibility']){
+  run(process.env.CXX||'c++',['-std=c++17','-O3','-ffp-contract=off','bake/'+target+'.cpp','-o','output/bake/'+target])
+}
 for(const snow of [true,false]){
   const name=snow?'lapland':'fairground',path='output/bake/tour-'+name
   const vector=()=>({value:new T.Vector2()})
@@ -59,8 +64,19 @@ for(const snow of [true,false]){
     }
   }
   writeFileSync(path+'.poses',poses)
+  const profiles=kernels(kit)
   route.dispose()
   console.log(name,count,'triangles,',frames,'poses over',length.toFixed(2),'metres')
-  run(binary,[name,'6'])
-  pack(name,frames,length)
+  if(!fastOnly){
+    run(binary,[name,'6'])
+    pack(name,frames,length)
+  }
+  run('output/bake/visibility',[path])
+  const header=Buffer.alloc(16)
+  header.write('KIV1')
+  header.writeUInt32LE(+snow,4)
+  header.writeUInt32LE(frames,8)
+  header.writeFloatLE(length,12)
+  const data=readFileSync(path+'.visibility')
+  writeFileSync('src/gi/visibility-'+name+'.bin',gzipSync(Buffer.concat([header,data,...profiles]),{level:9}))
 }

@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "bake": "node bake/run.mjs",
+    "bake:fast": "node bake/tours.mjs --fast-only",
     "bake:tours": "node bake/tours.mjs"
   },
   "dependencies": {

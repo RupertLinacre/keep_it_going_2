@@ -74,6 +74,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
       mesh?.geometry.dispose()
       mesh?.material.dispose()
     }
+    field.fast.material.dispose()
     field.diffuse.geometry.dispose()
     field.volume.dispose()
     clusters.lights.dispose()

@@ -51,15 +51,17 @@ window.addEventListener('keydown',e=>{
 document.onvisibilitychange=()=>{last=0}
 
 try{
-  const scene=createRenderer(canvas)
+  const lighting=params.get('lighting')
+  const fast=lighting!=='live'&&lighting!=='hybrid'
+  const scene=createRenderer(canvas,fast)
   // Render immediately with live lighting. Fetch each tour at most once,
   // and prepare the other one as we approach the covered station.
   const compiled=new Map<boolean,{light:TourLighting,ready:number}>()
   const requested=new Set<boolean>()
   function prepare(world:boolean){
-    if(requested.has(world)||params.get('lighting')==='live')return
+    if(requested.has(world)||lighting==='live')return
     requested.add(world)
-    loadTourLighting(world,tourStats(world).length).then(light=>{
+    loadTourLighting(world,tourStats(world).length,fast).then(light=>{
       compiled.set(world,{light,ready:performance.now()})
       if(snow===world)dirty=true
     }).catch(error=>console.warn('Using live lighting for this tour.',error))
