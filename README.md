@@ -77,8 +77,11 @@ At the festival, 256 paper lanterns light in waves as the sleigh approaches.
 All quality levels draw the lanterns in one instanced batch and feed their
 moving flames into the shared lighting volume.
 
-The Sizzler, Miami Surf, pendulum and wheel release coloured smoke as
-they start up. The swings, Helter Skelter and Waltzer stay clear. Paired jets,
+The Ferris wheel loop fires golden spark fountains along the outer rail as
+the lead car passes, with a larger burst from the star at the top. The
+sparks and their light follow the train distance through pauses and boosts.
+
+Only the Sizzler, Miami Surf and pendulum release coloured smoke. Paired jets,
 low fog and backlit plumes follow the same distance clock as each ride.
 The Waltzer also takes over the two sweeping spotlights as the train
 approaches. Visible smoke across the whole park shares one instanced draw.

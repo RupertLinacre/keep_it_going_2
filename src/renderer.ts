@@ -4,6 +4,7 @@ import {stream} from './stream'
 import {glitter} from './sleigh'
 import {glints} from './glints'
 import {lens} from './lens'
+import {loopSparks} from './loop-sparks'
 import {rideSmoke} from './ride-smoke'
 import {sweepWaltzer} from './waltzer-show'
 import {lightField} from './irradiance'
@@ -11,7 +12,7 @@ import * as T from 'three'
 import {makeWorld} from './world'
 import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {sampleTour,type TourLighting} from './tour-light'
-import {advance} from './train'
+import {advance,leadOffset} from './train'
 import {drive,fair,winter} from './motion'
 import {width,tourSeed} from './journey'
 import {midnight} from './clock-tower'
@@ -65,7 +66,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
     waltzerGain:{value:0},
     clockCue:{value:0},winterCue:{value:new T.Vector2()},iceMirror:{value:false},
-    treeCue:{value:new T.Vector2(-1,-10)},
+    treeCue:{value:new T.Vector2(-1,-10)},loopTravel:{value:-1},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     kernels:{value:neutral},
     ...transportUniforms(),...clusterUniforms(),
@@ -111,7 +112,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     kit.finish(models,surface)
     const field=lightField(kit,u)
     const clusters=clusteredLights(kit,field.mesh.geometry,u)
-    return {kit,models,magic,lanterns:null,stars:glints(kit,u),field,clusters,windows:null,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,magic,lanterns:null,fountains:null,stars:glints(kit,u),field,clusters,windows:null,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
   const glacialDust=caveGlitter(u)
@@ -122,6 +123,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
   const weather=flurries(u)
   let mist:ReturnType<typeof rideSmoke>|undefined
   const fireworks=starburst(u)
+  const sparks=loopSparks(u)
   const hoofprints=flightSparkles(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
   // Shade the broad ground lighting once per 2x2 block. Rasterise the same
@@ -173,7 +175,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
   }))
   const glowMaps=Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))
-  const focus=quad(lens,{...u,...glowMaps,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
+  const focus=quad(lens,{...u,...glowMaps,sparkFocus:sparks.focus,src:{value:bloom[0].texture},depthMap:{value:hdr.depthTexture}})
   focus.glslVersion=T.GLSL3
   const final=quad(shader.composite,{...glowMaps,passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture}})
   if(fast)for(const material of [surface,resolve,focus,final])material.defines.COMPACT=1
@@ -227,7 +229,8 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour)
     const pass=running?.journey.at(time)
     const fixed=snow?winter:fair
-    const {kit,models,magic,lanterns,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    u.loopTravel.value=pass?.piece.feature?.name==='wheel'?pass.d+leadOffset-pass.piece.feature.entry:-1
     const course=pass??fixed
     const {point}=course
     u.endless.value=!!pass
@@ -485,6 +488,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     if(!mist&&tour&&!snow){
       mist=rideSmoke(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
       gpu.compile(mist.mesh,camera)
+      gpu.compile(sparks.mesh,camera)
     }
     if(mist&&tour&&!snow&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
       gpu.render(mist.mesh,camera)
@@ -494,6 +498,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(airX!=null)gpu.render(hoofprints,camera)
     if(pass?.lights&&pass.lights.age>=0&&pass.lights.age<2.8)gpu.render(fireworks,camera)
+    if(sparks.update(fountains,u.loopTravel.value,quality))gpu.render(sparks.mesh,camera)
     if(snow&&tour&&pass?.winter)gpu.render(glacialDust,camera)
     if(showGlobe){
       gpu.render(flakes,camera)

@@ -1,4 +1,4 @@
-import {rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
+import {rideFor,swingClimb,wheelHeight,wheelTrussDrop} from './midway-layout.ts'
 import * as T from 'three'
 import {Kit,lemon,pink,plum,aqua,blue,gold,cream,origin,type V} from './kit.ts'
 import {randomFor,width,type Section} from './journey.ts'
@@ -88,7 +88,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     // A triangulated outer ring carries the wheel loop. On the spiral,
     // festoons hang from the outside rail, clear of the banked train.
     const at=(i:number):V=>{
-      if(wheel)return rail(i,0,.48+.62*T.MathUtils.smoothstep(frames[i].p.y,2,6))
+      if(wheel)return rail(i,0,wheelTrussDrop(frames[i].p.y))
       const p=rail(i,.52,.2)
       p[1]-=.16+.41*Math.sin(Math.PI*(i-first)/12)**2
       return p

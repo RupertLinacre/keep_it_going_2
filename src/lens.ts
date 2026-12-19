@@ -10,6 +10,7 @@ uniform bool defocus,lighting,winter;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
 uniform vec2 treeCue;
+uniform float sparkFocus;
 uniform vec3 spotPos[3],spotDir[3];
 uniform vec3 spotColor[3];
 uniform float waltzerGain;
@@ -24,7 +25,14 @@ float coc(float d,vec2 p){
   float trainDepth=dot(trainPos-viewToWorld[3].xyz,-viewToWorld[2].xyz);
   float depthBlur=smoothstep(9.,34.,abs(d-focusDepth));
   float tilt=smoothstep(.268,.536,abs(p.y-.515));
-  return (.47*depthBlur+.59*tilt)*smoothstep(1.,7.,abs(d-trainDepth));
+  float blur=(.47*depthBlur+.59*tilt)*smoothstep(1.,7.,abs(d-trainDepth));
+  // The sparks are additive. Where the depth buffer sees scenery through
+  // them, focus on the train plane in a small area around the passing cars.
+  if(sparkFocus>0.&&d>trainDepth){
+    float miss=length(viewToWorld[3].xyz+rayAt(p)*trainDepth-trainPos);
+    blur*=1.-sparkFocus*(1.-smoothstep(10.,15.,miss));
+  }
+  return blur;
 }
 vec3 shafts(vec3 ray,float d){
   vec3 eye=viewToWorld[3].xyz;

@@ -42,8 +42,8 @@ function smokeRig(){
   return {mesh,u,view,update:(distance,quality)=>update(distance,quality,view)}
 }
 
-const smokeRides=new Set(['sizzler','surf','wheel','pendulum'])
-test('only the four smoke shows follow the ride power, move with the park and replay exactly',()=>{
+const smokeRides=new Set(['sizzler','surf','pendulum'])
+test('only the three smoke shows follow the ride power, move with the park and replay exactly',()=>{
   const {mesh,u,view,update}=smokeRig()
   const {source,count,clock}=mesh.material.uniforms
   assert.equal(update(0,2),false)
@@ -79,16 +79,17 @@ test('only the four smoke shows follow the ride power, move with the park and re
       rides++
     }
   }
-  assert.equal(rides,4)
+  assert.equal(rides,3)
   u.power.value=1
   view.setFromProjectionMatrix(new Matrix4().makeOrthographic(500,600,100,-100,-100,100))
   assert.equal(update(14,2),false)
   assert.equal(mesh.geometry.instanceCount,0)
 })
 
-test('the Waltzer and swing stay clear while active smoke rigs scale with quality',()=>{
+test('the wheel, Waltzer and swing stay clear while active smoke rigs scale with quality',()=>{
   const {mesh,u,update}=smokeRig()
   u.shows.value[1].set(1.5,1)
+  u.shows.value[4].set(1.5,1)
   u.swingPower.value=1
   assert.equal(update(450,2),false)
   u.power.value=1
@@ -102,7 +103,7 @@ test('the Waltzer and swing stay clear while active smoke rigs scale with qualit
   u.power.value=u.swingPower.value=1
   for(const show of u.shows.value)show.y=1
   update(450,2)
-  assert.equal(mesh.geometry.instanceCount,4*counts[2])
+  assert.equal(mesh.geometry.instanceCount,3*counts[2])
 })
 
 test('each new smoke rig has paired platform lights with the correct activation zone',()=>{

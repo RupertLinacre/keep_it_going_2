@@ -4,6 +4,7 @@ import * as T from 'three'
 import {section} from '../src/journey.ts'
 import {Kit} from '../src/kit.ts'
 import {wheelHeight,wheelLoop,swingClimb} from '../src/midway-layout.ts'
+import {loopFountains,loopSparks} from '../src/loop-sparks.ts'
 import {wheel,poseWheel,wheelProgress} from '../src/wheel.ts'
 import {spiralDrive} from '../src/waveswinger.ts'
 import {tau} from '../src/motion.ts'
@@ -90,4 +91,48 @@ test('two climbing turns surround the extended swing chairs and drive four rotat
   assert.equal(dock.angle,4*tau)
   assert.equal(dock.power,0)
   assert.equal(dock.tilt,0)
+})
+
+test('wheel fountains follow the outer rail with matching light cues and a burst at the star',()=>{
+  const k=new Kit(),part=section('tour',1,true,true)
+  const {entry,exit}=part.feature
+  assert.equal(loopFountains(k,section('tour',2,true,true)),null)
+  const jets=loopFountains(k,part)
+  assert.equal(k.zone,0)
+  assert.equal(k.lightCue,-1)
+  assert.equal(jets.length,23)
+  jets.forEach(({x,y,z,w},i)=>{
+    assert.ok(w>0&&w<exit-entry&&(!i||w>jets[i-1].w))
+    const {p,up}=part.frame(entry+w)
+    assert.ok(new T.Vector3(x,y,z).sub(p).dot(up)<-.46)
+    assert.deepEqual(k.sources.point.slice(i*3,i*3+3),[x,y,z])
+    assert.deepEqual(k.sources.properties.slice(i*4+2,i*4+4),[-2-w,14])
+  })
+  const top=jets[(jets.length-1)/2]
+  assert.ok(Math.abs(top.x)<.01&&top.y>wheelHeight+wheelLoop.radius+2)
+  assert.ok(Math.abs(top.w-(exit-entry)/2)<.01)
+})
+
+test('sparkler draw skips idle outlets, scales with quality and rewinds across the crown',()=>{
+  const jets=loopFountains(new Kit(),section('tour',1,true,true))
+  const {mesh,focus,update}=loopSparks({})
+  const geo=mesh.geometry,{firstJet}=mesh.material.uniforms
+  const sample=(travel,q=2)=>{
+    const active=update(jets,travel,q)
+    if(!active)return null
+    const first=firstJet.value,last=first+geo.instanceCount-1
+    assert.ok(jets[first].w>=travel-15&&jets[last].w<=travel)
+    assert.ok(!jets[last+1]||jets[last+1].w>travel)
+    return [first,last,geo.drawRange.count,focus.value]
+  }
+  assert.equal(sample(0),null)
+  const crown=sample(jets[11].w)
+  assert.equal(crown[1],11)
+  assert.equal(crown[3],1)
+  assert.ok(sample(32,0)[2]<sample(32,1)[2]&&sample(32,1)[2]<crown[2])
+  assert.equal(sample(jets.at(-1).w+16),null)
+  assert.deepEqual(sample(jets[11].w),crown)
+  assert.equal(update(null,32,2),false)
+  assert.equal(focus.value,0)
+  assert.equal(geo.instanceCount,0)
 })

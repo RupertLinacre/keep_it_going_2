@@ -11,6 +11,7 @@ import {swingBase,waveswinger,poseSwing,spiralDrive,swingDrive,swingX,swingZ} fr
 import {surf,poseSurf} from './surf.ts'
 import {wheel,poseWheel,wheelProgress,wheelTurn} from './wheel.ts'
 import {pendulum,posePendulum} from './pendulum.ts'
+import {loopFountains} from './loop-sparks.ts'
 import {smokeLights} from './ride-smoke.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
@@ -55,13 +56,14 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,m
     }
   }
   // Append after the ride bulbs so their twinkle seeds stay stable.
+  k.joint=section.joint
   if(!snow&&section.district){
-    k.joint=section.joint
     for(const ride of stops(section.district))smokeLights(k,ride)
   }
+  const fountains=loopFountains(k,section)
   const group=new T.Group()
   k.finish(group,material,bounds,section.joint)
-  return {...data,section,group,rides,tall:section.boost,team:section.flight==='takeoff'}
+  return {...data,section,group,rides,fountains,tall:section.boost,team:section.flight==='takeoff'}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
@@ -160,7 +162,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const stacks=u.stacks.value as T.Vector3[]
       while(chimney<stacks.length)stacks[chimney++].set(0,-100,0)
     }
-    return {...active,models}
+    return {...active,models,fountains:parts.get(p.id)!.fountains}
   }
   // Each attraction has its own local frame and clutch. Pass distance
   // advances monotonically even when world X reverses in a loop.

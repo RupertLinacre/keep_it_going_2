@@ -46,9 +46,6 @@ const rigs:Partial<Record<Ride['name'],Rig>>={
   surf:{colours:[0x18ecff,0xff279d],jets:[
     [9,.9,2,1.7,10,-1,4.1,1.4],[7,1,3,-6,.8,2.3,3.7,1],[6,8,-2,3.4,4.8,-1,3.2,1],
   ]},
-  wheel:{colours:[0x965cff,0x24deff],jets:[
-    [7,.55,.5,1.6,12,-1,4.2,1.45],[5,.7,3.6,-4,.9,2,4.1,1],[4,.7,-3,-1.5,8,-1,4.4,1.2],
-  ]},
   pendulum:{colours:[0xff3d67,0x568aff],jets:[
     [5.5,1,4.2,3.7,8.4,-1,4.1,1.45],[8,.65,3,-6,1,2,3.7,.95],[5.5,1,-4.2,-2,7.5,1,4,1.15],
   ]},
@@ -137,7 +134,7 @@ export function rideSmoke(u:Record<string,T.IUniform>,surfaces:T.Texture,compact
                 +vec2(seed*.45,.26*age);
         vec2 size=vec2(radius)*(low?vec2(1.35,.64):vec2(.94,1.1));
         // Stretch the first wisps along the jet to close gaps between
-        // emission times, especially on the tall wheel at lower quality.
+        // emission times, especially on tall plumes at lower quality.
         if(!low)size.y+=abs(velocity.y)*1.45/steps*(1.-smoothstep(.0,.28,age));
         world=p+mat3(viewToWorld)*vec3(disc*size,0.);
         // White at the outlet, saturated in the uplight, cool at the edges.

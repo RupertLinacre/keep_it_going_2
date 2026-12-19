@@ -18,7 +18,7 @@ uniform float midway;
 uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
 uniform vec2 treeCue,winterCue;
-uniform float clockCue,villageDistance;
+uniform float clockCue,villageDistance,loopTravel;
 const float buildingPhase=${buildingPhase}.,firePhase=${firePhase}.,icePhase=${icePhase}.;
 float switchOn(float metres){
   float d=villageDistance-metres;
@@ -34,6 +34,10 @@ uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
+  if(zone==14.&&phase< -1.){
+    float age=loopTravel+phase+2.;
+    return g*smoothstep(0.,.32,age)*(1.-smoothstep(1.6,6.4,age));
+  }
   float d=length(p-trainPos);
   if((zone==14.||zone==9.)&&phase>=0.&&zone==midway){
     float passing=1.-smoothstep(1.4,5.8,d);
