@@ -2,7 +2,8 @@ import {loadTransport,type Transport} from './transport'
 import './style.css'
 import {Quality} from './quality'
 import {fair,winter} from './motion'
-import {tourDuration} from './journey'
+import {tourDuration,tourStats,stationTime} from './journey'
+import {mathsUI} from './maths-ui'
 import {createRenderer} from './renderer'
 import {elementNames} from './elements'
 
@@ -29,13 +30,31 @@ const adaptive=new Quality()
 function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase()}
 let seed:string|undefined
 let tour=false
-// Keep the automatic station fade outside the seekable range.
-const stationTime=.87
 let worldNumber=1
+let previousMetres=0
+const maths=mathsUI(()=>{
+  previousMetres=-tourStats(snow).start
+  worldNumber=1
+  syncWorld()
+  replay()
+})
+function switchMode(watch:boolean){
+  const url=new URL(location.href)
+  url.searchParams.delete('seed')
+  url.searchParams.delete('loop')
+  if(watch)url.searchParams.set('watch','1')
+  else url.searchParams.delete('watch')
+  history.replaceState(null,'',url)
+  setPause(false)
+  selectWorld()
+}
+find('watch').onclick=()=>switchMode(true)
+find('playMaths').onclick=()=>switchMode(false)
 let spill=false
 spillHint.onclick=()=>{spill=false;ambient.disabled=compare.disabled=false;dirty=true}
 function chooseSeed(next?:string){
   const url=new URL(location.href)
+  if(routeMode.value==='tour')url.searchParams.set('watch','1')
   if(next||routeMode.value==='tour')url.searchParams.delete('loop')
   else url.searchParams.set('loop','1')
   if(next)url.searchParams.set('seed',next)
@@ -100,6 +119,8 @@ function selectWorld(){
   const params=new URLSearchParams(location.search)
   seed=params.get('seed')?.trim().slice(0,32)||undefined
   tour=!seed&&!params.has('loop')
+  maths.reset(tour&&!params.has('watch'))
+  if(maths.enabled)setPause(false)
   snow=location.hash==='#lapland'
   route.hidden=!seed
   slider.hidden=!!seed
@@ -164,6 +185,10 @@ if(!document.fullscreenEnabled)find('full').style.display='none'
 document.onfullscreenchange=()=>find('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 window.onkeydown=e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
+  if(maths.enabled){
+    if(!maths.waiting&&e.code==='KeyF')full()
+    return
+  }
   if(e.code==='Space'&&!(e.target instanceof HTMLSelectElement)&&e.target!==compare){e.preventDefault();setPause(!paused)}
   if(e.code==='KeyR')replay()
   if(e.code==='KeyF')full()
@@ -193,7 +218,7 @@ try{
   compare.onclick=compareAmbient
   updateAmbient()
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
+    if(maths.enabled||e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target===seedBox)return
     if(e.code==='KeyL'&&!ambient.disabled)compareAmbient()
     if(e.code==='KeyP'&&(seed||tour)){
       spill=!spill
@@ -212,10 +237,12 @@ try{
   })
   window.onresize=()=>{scene.resize();dirty=true}
   function tick(now:number){
-    if(!paused&&!seeking){
+    if(!paused&&!seeking&&!maths.waiting){
       if(last){
-        time+=speed*Math.min(.1,(now-last)/1000)
+        const dt=Math.min(.1,(now-last)/1000)
+        time+=maths.enabled?maths.advance(dt):speed*dt
         if(tour&&time>=duration){
+          if(maths.enabled)previousMetres+=tourStats(snow).length
           time-=duration
           worldNumber++
           snow=!snow
@@ -226,17 +253,19 @@ try{
       }
       dirty=true
     }
-    last=now
+    last=maths.waiting?0:now
     if(dirty){
+      scene.boost.value=maths.boost
       const mode=seed||tour?(spill?4:2):Number(lighting.value)
       const pass=scene.render(time,snow,mode,transport,seed,adaptive.level,tour)
       if(pass){
+        if(maths.enabled)maths.update(previousMetres+pass.metres)
         const name=pass.piece.flight?'Reindeer flight':pass.piece.tree?'Starlight spiral':pass.piece.element?elementNames[pass.piece.element]:worldName()
         if(subtitle.textContent!==name)subtitle.textContent=name
         const value=Math.floor(pass.metres)+' m'
         if(distance.value!==value)distance.value=value
       }
-      if(!seed){
+      if(!seed&&!maths.enabled){
         const margin=tour?stationTime:0
         const fraction=Math.min(1,Math.max(0,(time-margin)/(duration-2*margin)))
         if(!seeking)slider.value=String(1000*fraction)

@@ -373,14 +373,20 @@ export type Section=ReturnType<typeof section>
 // World boundaries use the same arc-length clock as the train. Keep the
 // small timetable, leaving scenery and lighting in the streaming window.
 export const tourSeed='tour'
-const durations=new Map<boolean,number>()
-export function tourDuration(snow:boolean){
-  if(!durations.has(snow)){
-    const total=districts(snow).reduce((sum,_,i)=>sum+section(tourSeed,i,!snow,true).duration,0)
-    durations.set(snow,total)
+const timetable=new Map<boolean,{duration:number,length:number,start:number}>()
+export const stationTime=.87
+export function tourStats(snow:boolean){
+  if(!timetable.has(snow)){
+    const parts=districts(snow).map((_,i)=>section(tourSeed,i,!snow,true))
+    timetable.set(snow,{
+      duration:parts.reduce((n,p)=>n+p.duration,0),
+      length:parts.reduce((n,p)=>n+p.length,0),
+      start:parts[0].distance(stationTime)
+    })
   }
-  return durations.get(snow)!
+  return timetable.get(snow)!
 }
+export function tourDuration(snow:boolean){return tourStats(snow).duration}
 
 export class Journey {
   readonly seed:string

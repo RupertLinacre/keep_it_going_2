@@ -11,9 +11,30 @@ on a static site, run `npm run build` and upload the contents of `dist/`. Asset
 paths are relative. Use `npm run preview` to inspect the build. No backend or
 remote assets are needed.
 
-## World tour
+## Play the times tables ride
 
-Start at `#fairground` or `#lapland`. Each world has a fixed open track.
+Choose **Fairground** or **Christmas**. The ride previews until you answer
+the first sum correctly. That starts a solo run from the station. Keep
+answering to boost the train or sleigh. The yellow momentum bar turns red
+when you have less than three seconds left to coast.
+
+- **Times tables** selects any combination of tables from 1 to 12. Each
+  selected table includes every multiplier from 1 to 12 in a shuffled bag.
+  The default selection is 2–12. Difficulty changes how quickly momentum
+  drains. Your selection, sound preference and records stay on this device.
+- Type digits or tap the equation to open the number pad. Correct answers
+  boost immediately. Backspace deletes a digit and Escape clears the entry.
+  Enter or the tick checks an answer. A wrong submission resets your
+  streak and leaves the same question up for another try.
+- **P** or **Space** pauses and resumes. Switching tabs pauses a live run.
+  When momentum runs out you can see the missed fact and play again.
+  Best distance is tracked separately for each difficulty and table set.
+
+## Watch the world tour
+
+Select **Just watch** or open `?watch=1#fairground` or `?watch=1#lapland`
+to use the timeline and lighting controls. **Play maths** returns to the
+game. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
 At 1× a complete trip through both worlds takes about 2 minutes 53 seconds.

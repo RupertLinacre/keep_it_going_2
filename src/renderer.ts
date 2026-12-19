@@ -64,7 +64,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
     fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
-    trainPos:{value:new T.Vector3()},
+    trainPos:{value:new T.Vector3()},answerBoost:{value:0},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
     focusDepth:{value:97},aspect:{value:1}, fov:{value:1}, tilt:{value:0},
     viewToWorld:{value:camera.matrixWorld},
@@ -423,5 +423,5 @@ export function createRenderer(canvas:HTMLCanvasElement){
     blit(final,null)
     return pass
   }
-  return {render,resize,ambient:u.ambient,lighting:u.lighting,defocus:u.defocus}
+  return {render,resize,boost:u.answerBoost,ambient:u.ambient,lighting:u.lighting,defocus:u.defocus}
 }

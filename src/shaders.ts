@@ -41,6 +41,7 @@ uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
 uniform sampler2D baked;
 uniform vec3 lamps[4],coach[4];
+uniform float answerBoost;
 vec3 windowLight(vec3 p,vec3 n){
   vec3 color=vec3(0.);
   for(int i=0;i<4;i++){
@@ -137,6 +138,10 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     c+=chairLights(p);
   if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
+  if(answerBoost>0. && length(p-trainPos)<12.){
+    c+=answerBoost*localLight(p,n,v,lamps[3],vec3(1.,.65,.12),base,28.);
+    c+=answerBoost*windowLight(p,n)*base*6.;
+  }
 
   for(int i=0;i<3;i++){
     if(i>0&&winter)break;
