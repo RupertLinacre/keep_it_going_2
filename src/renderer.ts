@@ -157,7 +157,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   focus.glslVersion=T.GLSL3
   const final=quad(shader.composite,{passage:u.passage,bulbOnly:u.bulbOnly,lensColor:{value:optics.textures[0]},scattering:{value:optics.textures[1]},src:{value:hdr.texture},...Object.fromEntries(bloom.map((v,i)=>['b'+i,{value:v.texture}]))})
   function resize(){
-    const w=innerWidth,h=innerHeight
+    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
     const ratio=Math.min(devicePixelRatio*1.35,Math.sqrt([1440000,2250000,3200000][u.quality.value]/(w*h)))
     gpu.setPixelRatio(ratio)
     gpu.setSize(w,h,false)

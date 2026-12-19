@@ -18,10 +18,22 @@ test('selection keeps only unique tables and the shuffle covers every selected f
   }
 })
 
+test('the train waits at the station through idle time, partial answers and retries',()=>{
+  const g=twelve()
+  assert.equal(g.advance(60),0)
+  type(g,'14')
+  assert.equal(g.advance(20),0)
+  assert.equal(g.input('Enter'),'retry')
+  assert.equal(g.advance(1),0)
+  assert.equal(g.feedback,'')
+  assert.equal(g.momentum,0)
+  assert.equal(g.state,'ready')
+  type(g,'144')
+  assert.ok(g.advance(.05)>0)
+})
+
 test('the first correct answer launches, stays visible for 350 ms and never swallows the next digit',()=>{
   const g=twelve()
-  assert.equal(g.advance(60),60)
-  assert.equal(g.state,'ready')
   type(g,'14')
   assert.equal(g.correct,0)
   assert.equal(g.input('4'),'correct')

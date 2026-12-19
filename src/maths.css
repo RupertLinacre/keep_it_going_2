@@ -1,26 +1,15 @@
-/* The tour keeps its original inspection controls in watch mode. */
-body[data-ride=watch] :is(#maths,#watch,#chooseTables),
-body:not([data-ride=watch]) :is(footer,#endless,.settings),
 body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:none}
-body[data-ride=ready] nav{
-  top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
-  padding:7px;gap:4px;max-width:96vw;white-space:nowrap
-}
-#chooseTables{background:#534679;color:white}
-#watch{color:#ffc952}
-#playMaths,.card .primary{border-radius:40px;background:#ffce52;color:#241740;box-shadow:inset 0 2px 1px #fff6b3,0 4px 0 #bd6c2a;font-weight:900}
-#playMaths{align-self:center;padding:0 22px;height:48px;width:auto;white-space:nowrap}
-#playMaths:hover,.card .primary:hover{background:#ffe28a}
-#gameButtons{position:fixed;top:28px;right:84px;display:flex;gap:9px}
+.card .primary{border-radius:40px;background:#ffce52;color:#241740;box-shadow:inset 0 2px 1px #fff6b3,0 4px 0 #bd6c2a;font-weight:900}
+.card .primary:hover{background:#ffe28a}
 #gameButtons button,#dashboard,#keypad,#prompt{
   background:#100d32eb;border:1px solid #fff3;box-shadow:inset 0 1px 1px #fff1,0 4px 18px #08041b57
 }
 #gameButtons button{width:44px;height:44px}
-#gameButtons button:hover,#keypad button:hover,.card button:not(.primary):hover{background:#51437d}
+#gameButtons button:hover,body:not(.touch) #keypad button:hover,.card button:not(.primary):hover{background:#51437d}
 #gameButtons #hold{background:#ffce52;color:#231439}
 #sound[aria-pressed=true] #muted,#sound[aria-pressed=false] #waves{display:none}
 #challenge{
-  position:fixed;top:clamp(14px,3vh,32px);left:50%;transform:translateX(-50%);
+  position:fixed;z-index:2;top:clamp(14px,3vh,32px);left:50%;transform:translateX(-50%);
   display:flex;flex-direction:column;gap:9px;align-items:center;pointer-events:none
 }
 #sum{
@@ -38,7 +27,7 @@ body[data-ride=ready] nav{
 #challenge[data-feedback=retry] #answer{color:#b53251;border-color:#d9496a}
 #challenge[data-feedback=retry] #prompt{color:#ffbcbe}
 #dashboard{
-  position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
   display:flex;gap:22px;padding:11px 28px;align-items:center;border-radius:36px
 }
 .readout{text-align:center;white-space:nowrap;min-width:50px}
@@ -69,7 +58,7 @@ body[data-ride=ready] nav{
 .card button{height:44px}
 .card #dismiss{position:absolute;top:10px;right:10px;width:32px;height:32px;background:transparent;color:#d7d2ee}
 .card #dismiss:hover{background:#ffffff26}
-.card .primary{height:48px;font-size:19px;margin-bottom:8px}
+.card .primary{height:48px;font-size:19px;margin-bottom:8px;border-radius:30px;background:#ffce52}
 .card button:disabled{opacity:.46;cursor:default}
 #tables,#presets,#report{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
 #tables button{font-size:18px;border:1px solid #ffffff2a}
@@ -82,61 +71,6 @@ body[data-ride=ready] nav{
 #report{grid-template-columns:repeat(3,1fr);background:#120e32;border-radius:17px;padding:15px 8px}
 #record{color:#ffe08b}
 #leave{margin-top:4px}
-@media(max-width:1190px),(max-height:540px){
-  #gameButtons{top:15px;right:58px;gap:6px}
-  #gameButtons button{height:36px;width:36px}
-  #gameButtons svg{width:19px}
-}
-@media(max-width:1020px){
-  #playMaths{padding:0 12px;font-size:14px}
-  #dashboard{padding:10px 18px;gap:13px}
-  #maths:has(#keypad:not([hidden])) #dashboard{left:15px;transform:none}
-}
-@media(max-width:810px){
-  body[data-ride=watch] #playMaths{position:fixed;bottom:calc(100% + 12px);right:0}
-}
-@media(max-width:700px) and (orientation:portrait){
-  /* Put the train above the keys while keeping the full width of the track. */
-  body:not([data-ride=watch]):has(#keypad:not([hidden])) canvas{
-    top:-8vh;mask-image:linear-gradient(black 80%,transparent)
-  }
-  #challenge{top:max(14px,env(safe-area-inset-top))}
-  #gameButtons{left:10px;right:auto;top:15px;flex-direction:column-reverse}
-  #sum{font-size:clamp(24px,7.6vw,35px);gap:8px;padding:8px 12px;border-radius:18px}
-  #sum svg{width:17px}
-  #prompt{font-size:13px;padding:5px 12px}
-  body[data-ride=ready] nav{bottom:max(10px,env(safe-area-inset-bottom));gap:1px;padding:4px}
-  body[data-ride=ready] nav button{font-size:clamp(10px,3vw,13px);padding:0 2vw}
-  body[data-ride=ready] nav svg{display:none}
-  #keypad{bottom:calc(55px + env(safe-area-inset-bottom));width:min(330px,94vw);left:50%;right:auto;transform:translateX(-50%);gap:5px;padding:7px}
-  #keypad button{height:clamp(34px,5.75vh,51px)}
-  #dashboard,#maths:has(#keypad:not([hidden])) #dashboard{
-    left:50%;transform:translateX(-50%);bottom:calc(5px + env(safe-area-inset-bottom));gap:10px;padding:5px 15px
-  }
-  #dashboard .readout{min-width:38px}
-  #dashboard .readout strong{font-size:16px}
-  #dashboard .readout span,#powerLabel{font-size:9px;letter-spacing:.5px}
-  #power{gap:2px}
-  #power svg{width:17px}
-  .rail{width:24vw;height:9px}
-}
-@media(orientation:landscape) and (max-height:620px), (orientation:landscape) and (max-width:810px){
-  body:not([data-ride=watch]) header{display:none}
-  #sum{font-size:25px;border-radius:16px;padding:5px 12px;gap:8px}
-  #prompt{font-size:12px;padding:3px 9px}
-  #keypad{width:26vw;max-width:200px;right:8px;bottom:10px;padding:5px;gap:4px;border-radius:17px}
-  #keypad button{height:clamp(32px,10vh,47px);font-size:18px;border-radius:10px}
-  body[data-ride=ready] nav,#maths:has(#keypad:not([hidden])) #dashboard{left:8px;bottom:10px;transform:none;gap:2px;padding:4px}
-  body[data-ride=ready] nav button{padding:0 1.2vw;font-size:12px}
-  body[data-ride=ready] nav svg{display:none}
-  #dashboard{padding:5px 10px;gap:6px}
-  #dashboard .readout{min-width:56px}
-  #dashboard .readout strong{font-size:16px}
-  #dashboard .readout span,#powerLabel{font-size:9px;letter-spacing:.5px}
-  .rail{width:18vw}
-  #power{gap:2px}
-  #power svg{width:16px}
-}
 @media(max-height:520px){
   .card{padding:13px 18px;border-radius:18px;width:min(500px,94vw);max-height:96vh}
   .card h1{font-size:23px}
@@ -145,4 +79,87 @@ body[data-ride=ready] nav{
   .card button,.card .primary{height:34px;font-size:15px}
   #presets{margin:2px 0}
   .difficulty select{padding:4px}
+}
+#count{display:flex;flex-direction:column-reverse}
+.card .primary:hover{background:#ffe28a}
+.card{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);overflow:auto;overscroll-behavior:contain}
+@media (max-width:1050px){
+  #dashboard{padding:10px 18px;gap:13px}
+  body:not(.touch) #maths:has(#keypad:not([hidden])) #dashboard{left:15px;transform:none}
+  body:not(.touch) #sum{font-size:32px}
+}
+
+/* Reserve a real viewport for the train. The keys stay put through the
+   first boost, feedback, a three-digit product and low momentum. */
+.touch #maths{
+  display:grid;grid-template-rows:minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+.touch #view{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.touch #tools{position:static;padding:2px 9px;gap:5px}
+.touch header{font-size:17px;gap:5px;white-space:nowrap}
+.touch header img{width:33px}
+.touch small{font-size:7px;margin-top:4px;letter-spacing:1.35px}
+.touch #gameButtons{gap:5px}
+.touch #tools button{width:44px;height:44px}
+.touch #tools svg{width:19px}
+.touch #scene{overflow:hidden}
+.touch nav{bottom:7px;gap:2px;padding:4px;max-width:calc(100% - 8px)}
+.touch nav button{padding:0 clamp(6px,2.25vw,14px);font-size:clamp(12px,2vw,14px);height:42px}
+.touch #dashboard{
+  left:auto;right:9px;bottom:9px;transform:none;padding:6px 12px;
+  background:#151036dd;pointer-events:none
+}
+.touch #dashboard>:not(#count){display:none}
+.touch #count{flex-direction:row;align-items:baseline;gap:4px}
+.touch #count strong,.touch #count span{font-size:13px;letter-spacing:0;text-transform:none}
+.touch #controlPanel{
+  display:flex;flex-flow:column;align-items:center;justify-content:center;
+  padding:10px 12px 12px;background:linear-gradient(155deg,#21194a,#100e2c);
+  border-top:1px solid #ffffff2e
+}
+.touch #challenge{position:static;transform:none;gap:4px;width:100%}
+.touch #sum{
+  font-size:clamp(28px,7.8vw,38px);padding:5px 21px;line-height:1.1;
+  border-width:2px;border-radius:16px;box-shadow:0 3px #c8bde0;
+  cursor:default;opacity:1;-webkit-text-fill-color:currentColor;pointer-events:none
+}
+.touch #sum svg{display:none}
+.touch #answer{min-width:2em;font-variant-numeric:tabular-nums}
+.touch #challenge.low #answer{color:#974109;border-color:#f6a72d;background:#ffeaba}
+.touch #prompt,.touch #prompt:empty{
+  display:block;background:transparent;border:0;box-shadow:none;
+  font-size:13px;line-height:19px;height:23px;padding:0
+}
+.touch #keypad{
+  width:min(100%,420px);gap:7px;padding:0;position:static;
+  background:transparent;border:none;box-shadow:none;grid-template-columns:repeat(3,minmax(0,1fr))
+}
+.touch #keypad button{
+  height:clamp(44px,7svh,60px);font-size:25px;border-radius:12px;
+  box-shadow:inset 0 1px #ffffff26,0 2px #080523;
+  -webkit-touch-callout:none
+}
+.touch #keypad button:active{background:#64579c;transform:translateY(1px)}
+.touch #keypad button:last-child:active{background:#aaffe2}
+@container (max-width:430px){
+  .touch nav button{padding:0 2.2cqw;font-size:clamp(10px,3.6cqw,14px)}
+  .touch nav svg{display:none}
+}
+.touch #scene{container-type:inline-size}
+@media(orientation:landscape){
+  .touch #maths{grid-template-rows:100%;grid-template-columns:minmax(0,1fr) clamp(248px,36vw,360px)}
+  .touch #controlPanel{padding:6px 12px 8px;border-left:1px solid #fff2;border-top:0}
+  .touch #sum{font-size:clamp(26px,4.2vw,36px);padding:4px 12px}
+  .touch #keypad{gap:clamp(4px,1.4svh,9px)}
+  .touch #keypad button{height:clamp(40px,11svh,62px);font-size:23px}
+}
+@media(max-height:365px){
+  .touch header img{width:28px}
+  .touch header{font-size:16px}
+  .touch #tools button{width:38px;height:38px}
+  .touch #sum{font-size:25px;padding:2px 11px}
+  .touch #prompt,.touch #prompt:empty{height:18px;line-height:16px;font-size:12px}
+  .touch #keypad{gap:4px}
+  .touch #keypad button{height:clamp(34px,calc(25svh - 27px),44px)}
 }

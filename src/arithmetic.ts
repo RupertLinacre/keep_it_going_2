@@ -86,7 +86,7 @@ export class MathsRide {
     this.feedbackTime=Math.max(0,this.feedbackTime-dt)
     if(this.feedbackTime<=.37)this.accepted=undefined
     if(!this.feedbackTime)this.feedback=''
-    if(this.state==='ready')return dt
+    if(this.state==='ready')return 0
     const remaining=this.remaining
     const t=Math.min(dt,remaining)
     const loss=-(this.momentum+.6)*Math.expm1(-this.drag*t)

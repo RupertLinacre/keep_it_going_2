@@ -10,7 +10,7 @@ function write(key:string,value:unknown){
   try{localStorage.setItem(key,JSON.stringify(value))}catch{/* Private browsing. */}
 }
 
-export function mathsUI(launch:()=>void){
+export function mathsUI(resetTrack:()=>void){
   const saved=read(setupKey)
   let tables=tablesFor(saved?.tables)
   let level=Number.isInteger(saved?.level)&&levels[saved.level]?Number(saved.level):2
@@ -20,7 +20,7 @@ export function mathsUI(launch:()=>void){
   const challenge=find('challenge'),sum=find('sum'),pad=find('keypad')
   const meter=find('charge'),rail=meter.parentElement!,power=find('power')
   const metres=find('metres'),prompt=find('prompt')
-  let enabled=false,ride=new MathsRide(tables,level)
+  let ride=new MathsRide(tables,level)
   let audio:AudioContext|undefined
   function chime(success:boolean){
     if(!sound||!window.AudioContext)return
@@ -62,25 +62,31 @@ export function mathsUI(launch:()=>void){
     sum.title=open?'Hide number pad':'Show number pad'
     question()
   }
-  sum.onclick=()=>showPad(!!pad.hidden)
+  sum.onclick=()=>{if(!touch.matches)showPad(!!pad.hidden)}
   for(const key of ['1','2','3','4','5','6','7','8','9','Backspace','0','Enter']){
     const button=document.createElement('button')
     button.textContent=key==='Backspace'?'⌫':key==='Enter'?'✓':key
-    button.setAttribute('aria-label',key==='Enter'?'Check answer':key)
+    button.setAttribute('aria-label',key==='Enter'?'Submit answer':key==='Backspace'?'Delete digit':key)
     button.onclick=()=>{answer(key);button.blur()}
     pad.append(button)
   }
-  const touch=matchMedia('(pointer: coarse), (max-width: 700px)')
-  showPad(touch.matches)
-  touch.onchange=()=>showPad(touch.matches)
+  const touch=matchMedia('(pointer: coarse), (max-width: 800px), (max-height: 540px) and (max-width: 1000px)')
+  function layout(){
+    document.body.classList.toggle('touch',touch.matches)
+    sum.toggleAttribute('disabled',touch.matches)
+    showPad(touch.matches)
+    if(touch.matches)sum.removeAttribute('title')
+  }
+  layout()
+  touch.onchange=layout
   function answer(key:string){
-    if(!enabled||card.open||setup.open)return
+    if(card.open||setup.open)return
     if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
     const first=ride.state==='ready'
     const result=ride.input(key)
     if(result==='correct'&&first){
       document.body.dataset.ride='riding'
-      launch()
+      update(0)
     }
     question()
     if(result)chime(result==='correct')
@@ -123,15 +129,18 @@ export function mathsUI(launch:()=>void){
     if(!selected().length)return
     tables=selected();level=Number(difficulty.value)
     save()
-    reset(true)
+    reset()
   }
 
-  function reset(active:boolean){
+  function reset(){
     setup.close();card.close()
-    enabled=active
     travelled=0
     metres.textContent='0 m'
-    document.body.dataset.ride=enabled?'ready':'watch'
+    document.body.dataset.ride='ready'
+    challenge.classList.remove('low')
+    power.classList.remove('low')
+    find('powerLabel').textContent='Momentum'
+    resetTrack()
     ride=new MathsRide(tables,level)
     question()
   }
@@ -157,7 +166,7 @@ export function mathsUI(launch:()=>void){
   }
   let travelled=0
   function pause(){
-    if(!enabled||ride.state!=='riding')return
+    if(ride.state!=='riding')return
     ride.pause()
     report(travelled)
   }
@@ -165,22 +174,18 @@ export function mathsUI(launch:()=>void){
     card.close()
     ride.resume()
   }
-  function restart(){
-    reset(true)
-    launch()
-  }
   find('hold').onclick=pause
-  find('continue').onclick=()=>ride.state==='over'?restart():resume()
-  find('restart').onclick=restart
-  find('leave').onclick=()=>reset(true)
+  find('continue').onclick=()=>ride.state==='over'?reset():resume()
+  find('restart').onclick=reset
+  find('leave').onclick=reset
   card.oncancel=e=>{
     e.preventDefault()
     if(ride.state==='paused')resume()
-    else reset(true)
+    else reset()
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
   window.addEventListener('keydown',e=>{
-    if(!enabled||e.metaKey||e.altKey||e.ctrlKey||e.repeat||setup.open)return
+    if(e.metaKey||e.altKey||e.ctrlKey||e.repeat||setup.open)return
     if((e.key==='Enter'||e.key===' ')&&e.target instanceof HTMLButtonElement)return
     if(e.key.toLowerCase()==='p'||e.key===' '){
       e.preventDefault()
@@ -210,10 +215,11 @@ export function mathsUI(launch:()=>void){
     const low=ride.remaining<3
     if(power.classList.contains('low')!==low){
       power.classList.toggle('low',low)
+      challenge.classList.toggle('low',low)
       find('powerLabel').textContent=low?'Boost now!':'Momentum'
     }
     if(ride.state==='over'&&!card.open)report(travelled)
   }
-  return {reset,advance,update,get enabled(){return enabled},get boost(){return ride.boost},
+  return {reset,advance,update,get boost(){return ride.boost},
     get waiting(){return setup.open||card.open}}
 }
