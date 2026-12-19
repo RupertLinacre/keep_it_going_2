@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Journey,section,slot,width} from '../src/journey.ts'
+import {districts} from '../src/tour.ts'
 import {Quality} from '../src/quality.ts'
 import {stream} from '../src/stream.ts'
 import {clusterUniforms} from '../src/clusters.ts'
@@ -196,10 +197,16 @@ test('each coach takes the local bank of its own stretch of rail',()=>{
 
 test('support columns and braces clear riders on both passes of a crossing',()=>{
   const midway=[0,1,2,3,4,5,6,8,10,11,13,14,19].map(id=>section('night',id,true))
-  const tour=[section('tour',0,true,true),section('tour',2,true,true),section('tour',0,false,true)]
-  for(const part of [...midway,section('night',0),...tour]){
+  const routes=[...midway,section('night',0)].map(part=>[part])
+  for(const snow of [false,true])routes.push(districts(snow).map((_,id)=>section('tour',id,!snow,true)))
+  for(const parts of routes){
     const scene=new T.Group()
-    landscape('night',part,!!part.tree||part.district==='village').k.finish(scene,new T.ShaderMaterial())
+    const snow=!!parts[0].tree||parts[0].district==='village'
+    const offsets=new Map()
+    for(const part of parts){
+      offsets.set(part.joint,part.origin)
+      landscape('night',part,snow,undefined,parts).k.finish(scene,new T.ShaderMaterial())
+    }
     const supports=[]
     for(const mesh of scene.children){
       const m=new T.Matrix4(),scale=new T.Vector3()
@@ -208,18 +215,21 @@ test('support columns and braces clear riders on both passes of a crossing',()=>
         mesh.getMatrixAt(i,m)
         scale.setFromMatrixScale(m)
         if(scale.y<.45||![.073,.064,.046].some(r=>Math.abs(r-scale.x)<1e-5))continue
-        supports.push(new T.Line3(...[-.5,.5].map(y=>new T.Vector3(0,y,0).applyMatrix4(m))))
+        const origin=offsets.get(mesh.geometry.attributes.info.getX(i))
+        supports.push(new T.Line3(...[-.5,.5].map(y=>new T.Vector3(0,y,0).applyMatrix4(m).add(origin))))
       }
     }
     assert.ok(supports.length>20)
     const nearest=new T.Vector3()
-    for(let d=.05;d<part.length;d+=.14){
+    for(const part of parts)for(let d=.05;d<part.length;d+=.14){
       const {p,up}=part.frame(d)
+      p.add(part.origin)
       for(const h of [.36,.63,.98,1.27,1.66]){
         const rider=p.clone().addScaledVector(up,h)
         for(const post of supports){
+          if(Math.abs(post.start.x-rider.x)>6||Math.abs(post.start.z-rider.z)>6)continue
           post.closestPointToPoint(rider,true,nearest)
-          assert.ok(nearest.distanceTo(rider)>.58,part.kind+' at '+d)
+          if(nearest.distanceTo(rider)<=.58)assert.fail(JSON.stringify({district:part.district,d,rider,post}))
         }
       }
     }

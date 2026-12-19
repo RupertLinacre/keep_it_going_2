@@ -45,7 +45,7 @@ export function starburst(uniforms:Record<string,T.IUniform>){
       attribute vec4 spark;
       attribute vec3 colour;
       uniform vec2 treeCue,size;
-      uniform float scroll;
+      uniform vec2 scroll;
       varying vec3 tint;
       varying vec4 glint;
       void main(){
@@ -56,7 +56,7 @@ export function starburst(uniforms:Record<string,T.IUniform>){
           gl_Position=vec4(2.,2.,2.,1.);
           return;
         }
-        vec3 p=vec3(-scroll,${fir.starY.toFixed(2)},${fir.z.toFixed(2)});
+        vec3 p=vec3(-scroll.x,${fir.starY.toFixed(2)},${fir.z.toFixed(2)}-scroll.y);
         // Linear drag on the spray and a quadratic fall under gravity.
         p+=position*((1.-exp(-.45*age))/.45);
         p.y-=4.65*age*age;

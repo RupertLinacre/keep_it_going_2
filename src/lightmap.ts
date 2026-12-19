@@ -12,9 +12,10 @@ export class Lightmap {
   private W:number
   private H:number
   private ppm:number
-  constructor(width=80,density=16){
+  offset=new T.Vector3()
+  constructor(width=80,density=16,height=56){
     this.ppm=density
-    const W=this.W=width*density,H=this.H=56*density
+    const W=this.W=width*density,H=this.H=height*density
     this.data=new Uint8Array(W*H*4)
     this.direct=new Uint8Array(W*H*3)
     for(let i=3;i<this.data.length;i+=4)this.data[i]=255
@@ -53,7 +54,7 @@ export class Lightmap {
   }
   private patch(x:number,z:number,r:number,sample:(dx:number,dz:number,i:number)=>void){
     const {W,H,ppm}=this
-    const u=x*ppm+W*.5,v=(z+36)*ppm,w=r*ppm
+    const u=(x+this.offset.x)*ppm+W*.5,v=(z+this.offset.z+8)*ppm+H*.5,w=r*ppm
     for(let j=Math.max(0,Math.floor(v-w));j<Math.min(H,v+w);j++)
       for(let k=Math.max(0,Math.floor(u-w));k<Math.min(W,u+w);k++)
         sample((k+.5-u)/ppm,(j+.5-v)/ppm,(j*W+k)*4)

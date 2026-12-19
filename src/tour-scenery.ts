@@ -11,9 +11,8 @@ const roof=new T.CylinderGeometry(1,1,1,24,1,true,0,Math.PI).rotateZ(Math.PI/2)
 
 // At both ends the whole train fits inside a covered gallery. The world
 // changes halfway through it, with the same gauge and speed on either side.
-function gallery(k:Kit,map:Lightmap,side:number,snow:boolean){
+function gallery(k:Kit,map:Lightmap,side:number,snow:boolean,x=28*side){
   const paint=snow?0x9e2840:0x5734ae
-  const x=28*side
   map.occlude(x,6,7,.88)
   for(const s of [-1,1]){
     k.part('soft',navy,[x,1.39,6+s*2.2],[9,2.8,.61])
@@ -74,17 +73,74 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
       .applyAxisAngle(new T.Vector3(0,1,0),angle).add(new T.Vector3(x,0,z)))
   }
   k.zone=snow?4:0
-  if(district==='tunnel'){
-    const side=id<0?1:-1
-    for(let i=0;i<6;i++)for(const z of [-22,-15,-8,-2,12,17])
-      tree(side*(26-i*4.5),z+Math.sin(i+z),4.9+Math.sin(i*8+z)*2.5)
+  if(id===0)gallery(k,map,-1,snow)
+  if(district==='swing')gallery(k,map,1,false)
+  if(district==='landing')gallery(k,map,1,true,20)
+  if(district==='tree'){
+    // Chalets nestle inside the sweeping approach behind the clock tower.
+    for(const side of [-1,1]){
+      hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347)
+      hut(side*11,-16,-side*.42,.8,0x985949)
+      tree(side*17,-5,6,true)
+      tree(side*14,-14,4.7,true)
+      lamp(side*14,-1)
+      village.snowman(k,map,side*12,1)
+      for(let j=0;j<8;j++)tree(side*(30+j%3*4),-22+j*3.7,4+2*Math.cos(j*4))
+    }
+    hut(0,-20.5,-.15,.69,0xbd3837)
+    hut(-31,5,.5,1.13,0x398b81)
+    hut(22,10,-.2,.92,0x985146)
+    for(let i=-9;i<=9;i++)tree(i*3.8,-29+1.7*Math.cos(i),5.4+2*Math.sin(i*4))
+    for(const x of [-10,-6,4,9,14])tree(x,-20,4+Math.cos(x),true)
+    for(const [x,z] of [[-29,-3],[-26,1],[-27,9],[21,-6],[25,4],[24,14]])tree(x,z,6,true)
     return stacks
   }
-  if(id===0)gallery(k,map,-1,snow)
-  if(district==='swing'||district==='landing')gallery(k,map,1,snow)
-  if(district==='landing'||district==='takeoff'||district==='tree')return stacks
-  for(let i=-8;i<=8;i++)tree(3.26*i,(district==='swing'&&i<0?-35:-31)+1.2*Math.sin(i*1.5),5.6+1.85*Math.cos(4*i))
-  for(const x of [-24,-19,-10,-6,5,13,21,26])tree(x,16+Math.cos(x),3.55+Math.sin(x*3))
+  if(district==='takeoff'){
+    // The sleigh leaves from the valley west of the station, then
+    // swoops along the snowy foreground of the original square.
+    hut(-17,-23,.36,1.1,0xc93836)
+    hut(-21,-11,.66,.89,0x288288)
+    hut(-16,-3,.12,.86,0xa04232)
+    hut(-5,1,-.08,.94,0x259692)
+    hut(11,0,.18,.8,0xc33538)
+    hut(38,0,-.28,.84,0x985049)
+    hut(47,-4,-.32,1,0xb73137)
+    hut(48,-27,-.52,.95,0x378a83)
+    lamp(51,-22)
+    tree(45,-23,5.6,true)
+    village.snowman(k,map,49,-21)
+    for(const x of [-17,-12,-6])tree(x,-42,5.7+Math.cos(x))
+    for(const [x,z] of [[-21,-20],[-12,-19],[-15,-9],[-22,-3],[0,2],[6,1],[32,2],[43,1],[54,-4]])
+      tree(x,z,5.6,true)
+    for(const [x,z] of [[-23,-16],[-12,2],[-1,6],[8,5],[28,5],[44,5],[55,2]])lamp(x,z)
+    for(const x of [-17,-4,12,32,48])village.snowman(k,map,x,4)
+    for(let j=0;j<15;j++)tree(64+Math.sin(j*6)*3,-45+j*3.6,5+Math.sin(j)*2)
+    for(let j=0;j<18;j++)tree(-34+Math.sin(j*6)*3,-45+j*3.6,5.6+Math.sin(j)*2)
+    for(let j=0;j<21;j++)tree(-23+j*4.4,21+Math.sin(j*4)*2,3.5+Math.sin(j*1.2))
+    return stacks
+  }
+  if(district==='landing'||district==='tunnel')return stacks
+  if(district==='wheel'){
+    for(let i=-9;i<=9;i++)tree(4.4*i,-30+1.2*Math.sin(i*1.5),5.6+1.85*Math.cos(4*i))
+    for(let i=0;i<12;i++){
+      tree(-35-3*Math.sin(i*4),-24+3.6*i,5+Math.sin(i*2))
+      tree(49+3*Math.cos(i*4),-24+3.6*i,6+Math.sin(i*2))
+    }
+    fair.pavilion(k,-21,7,pink)
+    lamp(-13,6)
+    fair.balloons(k,-17,8)
+    fair.pavilion(k,35,0,pink)
+    fair.balloons(k,32,4)
+    fair.pavilion(k,36,-13,aqua)
+    fair.booth(k,32,-6,.41,pink)
+    fair.booth(k,37,-6,-.34,plum)
+    for(let j=0;j<6;j++)fair.figure(k,[31+j*1.31,0,-3+.6*Math.sin(j*4)],j*1.7,j%5)
+    for(const x of [32,37])map.pool(x,-4,3.4,0xff883b,40)
+    lamp(31,6);lamp(36,-8);lamp(39,-15)
+  }
+  if(district==='swing'||district==='midway'){
+    for(const x of [-24,-19,-10,-6,5,13,21,26])tree(x,16+Math.cos(x),3.55+Math.sin(x*3))
+  }
   if(district==='village'){
     // The raised return curls around the clock square and crosses
     // the low line on the far side of the frozen pond.
@@ -101,7 +157,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     hut(19,-23,-.39,1.05,0xc73542)
     hut(7,-24,.12,.9,0x267472)
     for(const [x,z,h] of [[-20,-8,6],[1,-11,6.8],[17,-8,5.7],[7,-10,5.9],[12,-3.4,4.5],
-      [-9,-12,7.8],[22,1,5],[-17,-26,5],[0,-27,6.1],[-26,-17,6.6]])
+      [-9,-12,7.8],[22,1,5],[-17,-26,5],[3,-25,4.8],[-26,-17,6.6]])
       tree(x,z,h,true)
     k.part('disc',0xc4edff,[-9,.05,-5],[5.21,.14,4.45])
     k.part('disc',0x488ead,[-9,.14,-5],[4.83,.1,4.12],origin,.19)
@@ -148,9 +204,9 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
         stall(14,-20,.4,plum)
         stall(22,-6,-.51,pink)
       }
-      stall(x,district==='wheel'&&side>0?-4:-2,-side*.2,side>0?pink:aqua)
+      stall(x,district==='wheel'?-4:-2,-side*.2,side>0?pink:aqua)
       fair.balloons(k,x+side*2,-3.5)
-      lamp(x,11.8);lamp(side*25,-5)
+      lamp(x,district==='wheel'?8.2:11.8);lamp(side*25,-5)
       fair.bench(k,x-1,10,Math.PI)
       for(let j=0;j<4;j++)fair.figure(k,[x+Math.sin(7*j)*2.6,0,.32+j*.37],j*.87,j%5)
       for(const z of [-26,-8,12])tree(26*side,z,4.51)

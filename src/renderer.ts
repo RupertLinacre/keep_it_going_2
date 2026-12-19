@@ -49,11 +49,11 @@ export function createRenderer(canvas:HTMLCanvasElement){
   let running:ReturnType<typeof stream>|undefined
   const u={
     passage:{value:1},flightX:{value:-56},
-    endless:{value:false},scroll:{value:0},surfaceOrigin:{value:0},railOffset:{value:0},quality:{value:2},
+    endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:new T.Vector3()},riders:{value:new T.Vector4()},
     treeCue:{value:new T.Vector2(-1,-10)},
-    stacks:{value:Array.from({length:21},()=>new T.Vector3())},
+    stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
     beamShadow:{value:beamShadow.depthTexture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
@@ -182,12 +182,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const gate=pass&&tour?Math.min(pass.id===0?pass.d:Infinity,
       pass.id===districts(snow).length-1?pass.piece.length-pass.d:Infinity):Infinity
     u.passage.value=T.MathUtils.smoothstep(gate,.8,6.9)
-    u.scroll.value=pass?.x??0
+    u.tour.value=tour
+    u.scroll.value.set(pass?.x??0,pass?.z??0)
     if(pass?.lights)u.treeCue.value.set(pass.lights.turn,pass.lights.age)
-    else if(pass&&snow&&running!.journey.get(pass.id-1).tree)u.treeCue.value.set(4,10)
+    else if(pass&&snow&&(tour?pass.id>1:running!.journey.get(pass.id-1).tree))u.treeCue.value.set(4,10)
     else u.treeCue.value.set(-1,-10)
-    u.surfaceOrigin.value=pass?(pass.id*width+pass.x)%4096:0
-    u.railOffset.value=pass?((pass.id*width+pass.x)%76):0
+    if(pass)u.surfaceOrigin.value.set((pass.piece.origin.x+pass.x)%4096,pass.piece.origin.z+pass.z)
+    else u.surfaceOrigin.value.set(0,0)
     u.rideCenter.value.set(8,-9)
     u.swingCenter.value.set(-31.9,-7.7)
     u.joints.value=kit.joints
@@ -249,7 +250,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const fade=high?(x>0?(x-64)/14:(-23-x)/16):(x>0?(64-x)/11:(23+x)/11)
     let energy=snow?0:pass?u.power.value:Math.min(1,Math.max(0,fade))*(high?.87:1)
     if(driven&&pass){
-      const {z,zone,radius}=driven.current
+      const {zone,radius}=driven.current
+      const z=driven.current.z-pass.z
       const cx=driven.current.x-pass.x
       pink.set(cx-6,.7,z-6)
       blue.set(cx+6,.7,z-6)
@@ -295,28 +297,19 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const airX=pass?.flightX
     u.flightX.value=airX??-56
     const flight=airX==null?0:1-T.MathUtils.smoothstep(Math.abs(airX),39,56)
-    // Hold the whole square in view as the train returns behind the
-    // buildings. Ease back to travelling speed along the exit flyover.
-    const square=pass?.piece.kind==='circuit'?T.MathUtils.smoothstep(pass.piece.length-pass.d,0,39):0
-    const bend=pass?.piece.district==='swing'&&pass.piece.feature?
-      T.MathUtils.smoothstep(Math.min(pass.d,pass.piece.feature.entry-pass.d),0,23):0
-    const chaseX=pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
-    const squareX=T.MathUtils.lerp(chaseX,1.2-.73*(pass?.x??0),square)
-    const lookX=T.MathUtils.lerp(squareX,-14-(pass?.x??0),bend)
-    const zoom=1+.101*square+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight
+    const lookX=pass?.view?0:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
+    const zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
     u.focusDepth.value=97*zoom
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
     const rideZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
-    const trackZ=T.MathUtils.lerp(T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree),focusPoint.z,flight)-square*1.45
-    const lookZ=T.MathUtils.lerp(trackZ,-13,bend)
+    const lookZ=pass?.view?-8:T.MathUtils.lerp(T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree),focusPoint.z,flight)
     const followY=T.MathUtils.lerp(2.28+.24*focusPoint.y,5.3+.16*focusPoint.y,spiral)
     const centre=element==='topHat'?10:element==='heartline'?4:7.4
     const rideY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
     const teamY=flight?(focusPoint.y+point(x+9).y)*.5+1.6:0
-    const trackY=T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)+square*1.23
-    const aimY=T.MathUtils.lerp(trackY,5.8,bend)
-    const tilt=48-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const aimY=pass?.view?.y??T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)
+    const tilt=48+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
     const eyeX=lookX-12*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9360-tilt*tilt)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)

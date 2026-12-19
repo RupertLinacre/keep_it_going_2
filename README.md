@@ -16,24 +16,26 @@ remote assets are needed.
 Start at `#fairground` or `#lapland`. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
-At 1× a complete trip through both worlds takes about 2 minutes 9 seconds.
+At 1× a complete trip through both worlds takes about 2 minutes 45 seconds.
 
-- **Midnight Midway** takes about 69 seconds. The train circles the Sizzler,
-  spirals down around the helter-skelter, slows by Miami Surf, loops over
-  the tumbling Ferris wheel and passes the pendulum. A banked horseshoe
-  round the Waltzer leads into a double climb round the Waveswinger.
-- **Twilight Lapland** takes about 60 seconds. The sleigh winds through
-  the chalets, climbs around the clock tower and crosses its earlier path
-  beside the frozen pond. The tree spiral, summit fireworks and reindeer
-  flight follow before the sleigh returns to the rails.
+- **Midnight Midway** takes about 86 seconds. The track circles the Sizzler
+  and helter-skelter, then runs up the centre of the park to Miami Surf
+  and the Ferris wheel. Beyond the pendulum the train turns back towards
+  the viewer, circles the Waltzer twice and climbs around the Waveswinger.
+- **Twilight Lapland** takes about 79 seconds. The sleigh rounds the clock
+  tower and frozen pond before travelling behind the Christmas tree.
+  After the spiral and summit fireworks, it sails back over the village
+  and meets the reindeer for a flight across the foreground.
 
 The timeline and **R** replay the current world. Selecting the other world
 starts a new tour there. Speed, background light and quality carry over
 between worlds. **Space** pauses and **F** toggles full screen.
 
 `tour.ts` defines the route, ride positions and activation distances.
-`tour-scenery.ts` places the buildings and scenery. The tour uses the
-same rolling window of track, models and lights as the seeded railway.
+`tour-scenery.ts` places the buildings and scenery. Each world shares one ground
+lightmap across its districts. The camera and local lighting follow the
+train in both horizontal axes, keeping the whole layout available for
+return passes. The next world replaces it inside the covered station.
 Each station matches the next one in gauge, direction and speed. A short
 iris transition covers the change between the coaster and sleigh.
 

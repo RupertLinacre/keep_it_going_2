@@ -89,8 +89,12 @@ export function poseReindeer(k:Kit,p:Passage){
     for(let i=12;i<=55;i++)if(i<=17||i>=26)k.joints[i].makeTranslation(0,-100,0)
     return
   }
-  const arrive=1-smooth(x,-56,-41),depart=smooth(x,35,55)
-  const hitch=smooth(x,-42,-38)*(1-smooth(x,32,36))
+  const arrive=1-smooth(x,-56,-41)
+  // Over the foreground curve the team needs to climb clear of
+  // the station roof before accelerating away.
+  const valley=p.piece.district==='landing'
+  const depart=valley?smooth(x,27,46):smooth(x,35,55)
+  const hitch=smooth(x,-42,-38)*(1-(valley?smooth(x,32,33.5):smooth(x,32,36)))
   const lead=p.frame(p.d+leadOffset)
   const sockets=sides.map(s=>lead.p.clone().addScaledVector(lead.t,.53)
     .addScaledVector(lead.up,.51).addScaledVector(lead.right,s*.28))
@@ -101,14 +105,14 @@ export function poseReindeer(k:Kit,p:Passage){
     // Once clear of the landing, break away on a new tangent, regardless
     // of which inversion or curve happens to follow the straight.
     const f=p.frame(p.d+offset)
-    if(x>35){
+    if(x>35&&!valley){
       f.t.set(1,0,0);f.up.set(0,1,0);f.right.set(0,0,1)
       f.p.set(x+offset-28-p.x,railBase,6)
     }
     const lift=(23-i*2)*arrive+(24+i*1.5)*depart
     const wobble=.126*Math.sin(phase)+.042*Math.sin(phase*2)
     f.p.addScaledVector(f.up,1.24+wobble+.119*i)
-    f.p.x+=-17*arrive+14*depart
+    f.p.x+=-17*arrive+14*(valley?depart**3:depart)
     f.p.y+=lift
     f.p.z+=-4*arrive+depart*(i-1)*3.2
     const pitch=.095*Math.cos(phase)-2.76*arrive*(1-arrive)+2.9*depart*(1-depart)

@@ -25,11 +25,13 @@ float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);ret
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
 uniform bool lighting,winter,endless;
-uniform float scroll,surfaceOrigin;
+uniform vec2 scroll,surfaceOrigin;
+uniform bool tour;
 uniform vec2 rideCenter,swingCenter;
 uniform int quality;
 vec2 surfaceUV(vec2 p){
-  return endless?vec2((p.x+scroll)/168.+.5,(p.y+36.)/56.):(p+vec2(40.,36.))/vec2(80.,56.);
+  if(tour)return (p+surfaceOrigin+vec2(72.,72.))/vec2(144.,128.);
+  return endless?vec2((p.x+scroll.x)/168.+.5,(p.y+36.)/56.):(p+vec2(40.,36.))/vec2(80.,56.);
 }
 uniform float ambient;
 ${sampleClusters}
@@ -157,7 +159,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   return c;
 }
 vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 traced){
-    vec2 a=world.xz+vec2(surfaceOrigin,0.);
+    vec2 a=world.xz+surfaceOrigin;
     vec3 received=traced.rgb*traced.rgb;
     // Small wind ripples, grain and occasional sharp glints in the snow.
     vec2 slope=.047*vec2(sin(2.3*a.x+a.y*.3)+.56*sin(a.y*3.7),cos(1.6*a.y+.54*a.x));
@@ -399,7 +401,7 @@ void main(){
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
   }else{
-    float ripple=hash(floor((a+vec2(surfaceOrigin,0.))*vec2(4.,32.)));
+    float ripple=hash(floor((a+surfaceOrigin)*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);
     vec3 reflected=vec3(0.);
     if(quality==2){

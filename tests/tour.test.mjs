@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {Journey,tourDuration,tourSeed,width} from '../src/journey.ts'
+import {Journey,tourDuration,tourSeed} from '../src/journey.ts'
 import {districts,stops} from '../src/tour.ts'
 import {clusterUniforms} from '../src/clusters.ts'
+import {poseReindeer} from '../src/reindeer.ts'
 import {stream} from '../src/stream.ts'
 
 for(const snow of [false,true]){
@@ -18,10 +19,19 @@ for(const snow of [false,true]){
       assert.equal(part.district,district)
       const other=id+1===plan.length?next.get(0):tour.get(id+1)
       const end=part.frame(part.length),start=other.frame(0)
-      assert.ok(end.p.distanceTo(start.p.clone().add(new T.Vector3(width,0,0)))<1e-6)
+      const socket=tour.get(id+1)
+      assert.ok(end.p.clone().add(part.origin).distanceTo(socket.point(0).add(socket.origin))<1e-6)
+      assert.ok(Math.abs(end.p.y-start.p.y)<1e-6)
       assert.ok(end.up.dot(start.up)>.99999&&end.t.dot(start.t)>.99999)
       assert.ok(Math.abs(part.speed(end.p)-other.speed(start.p))<1e-6)
       time+=part.duration
+      if(id+1<plan.length){
+        const before=tour.at(time-.0001),after=tour.at(time)
+        for(const offset of [-3,0,3])
+          assert.ok(before.point(before.d+offset).distanceTo(after.point(offset))<.01)
+        assert.ok(Math.abs(before.view.y-after.view.y)<.01)
+        assert.ok(Math.abs(before.view.zoom-after.view.zoom)<.01)
+      }
     }
     assert.equal(time,tourDuration(snow))
     assert.equal(tour.at(time-.001).piece.district,plan.at(-1))
@@ -32,17 +42,23 @@ for(const snow of [false,true]){
       assert.equal(tour.get(3).flight,'landing')
     }
   })
-  test(world+' doubles back and keeps the carriages clear on stacked passes',()=>{
+  test(world+' uses the full depth of the model and clears tracks in other districts',()=>{
     const route=new Journey(tourSeed,!snow,true)
+    const previous=[],bounds=new T.Box3()
+    let dx=0,dz=0,furthest=-Infinity,backtrack=0
     for(const [id,name] of districts(snow).entries()){
       const part=route.get(id)
-      if(part.kind!=='circuit'&&name!=='swing')continue
-      let furthest=-Infinity,backtrack=0
-      const previous=[]
       for(let d=0;d<part.length;d+=.25){
         const {p,up}=part.frame(d)
+        p.add(part.origin)
+        bounds.expandByPoint(p)
         furthest=Math.max(furthest,p.x)
         backtrack=Math.max(backtrack,furthest-p.x)
+        if(previous.length){
+          const last=previous.at(-1)[0]
+          dx+=Math.abs(p.x-last.x)
+          dz+=Math.abs(p.z-last.z)
+        }
         const body=[0,.85,1.7].map(h=>p.clone().addScaledVector(up,h))
         for(let j=0;j<previous.length-20;j++){
           const other=previous[j]
@@ -52,8 +68,11 @@ for(const snow of [false,true]){
         }
         previous.push(body)
       }
-      assert.ok(backtrack>(id===0?32:15))
     }
+    const size=bounds.getSize(new T.Vector3())
+    assert.ok(size.z>70&&size.z>size.x*.65)
+    assert.ok(dz>dx*.7)
+    assert.ok(backtrack>size.x*.35)
   })
 }
 
@@ -84,5 +103,36 @@ test('all seven attractions take their turn and can be revisited by seeking',()=
   assert.deepEqual(order,['sizzler','helter','surf','wheel','pendulum','waltzer','swing'])
   const first=route.journey.at(1)
   assert.equal(route.animate(first,route.update(first).kit).current.name,'sizzler')
+  route.dispose()
+})
+
+test('the Lapland train returns to the same village and the team clears the exit roof',()=>{
+  const stacks=Array.from({length:24},()=>new T.Vector3())
+  const u={...clusterUniforms(),stacks:{value:stacks}}
+  const route=stream(tourSeed,true,new T.ShaderMaterial(),u,true)
+  const {journey}=route
+  const start=journey.at(1)
+  const {kit,baked}=route.update(start)
+  const chimneys=p=>stacks.filter(v=>v.y>0).map(v=>
+    v.clone().add(p.piece.origin).add(new T.Vector3(p.x,0,p.z)))
+  const village=chimneys(start)
+  assert.equal(village.length,22)
+  const end=tourDuration(true)
+  const landing=journey.at(end-4)
+  assert.equal(route.update(landing).baked,baked)
+  chimneys(landing).forEach((p,i)=>assert.ok(p.distanceTo(village[i])<1e-6))
+  const station=landing.piece.point(landing.piece.length)
+  let overhead=false
+  for(let t=end-4;t<end;t+=.02){
+    const p=journey.at(t)
+    poseReindeer(kit,p)
+    for(const id of [26,36,46]){
+      const deer=new T.Vector3().setFromMatrixPosition(kit.joints[id])
+      if(Math.abs(deer.x+p.x-station.x)>6)continue
+      assert.ok(deer.y>7)
+      overhead=true
+    }
+  }
+  assert.ok(overhead)
   route.dispose()
 })

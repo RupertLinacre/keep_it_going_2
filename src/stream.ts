@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Kit} from './kit.ts'
-import {Journey,slot,width,type Passage} from './journey.ts'
+import {Journey,type Passage} from './journey.ts'
 import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
 import {rideX,rideZ,drive} from './motion.ts'
@@ -17,7 +17,7 @@ import {reindeer,poseReindeer} from './reindeer.ts'
 import {clusteredLights} from './clusters.ts'
 import {lightField} from './irradiance.ts'
 import {glints} from './glints.ts'
-import {stops} from './tour.ts'
+import {districts,stops} from './tour.ts'
 
 function clearModels(group:T.Group){
   for(const mesh of group.children as T.InstancedMesh[]){
@@ -27,9 +27,10 @@ function clearModels(group:T.Group){
   group.removeFromParent()
 }
 type Uniforms=Record<string,T.IUniform>
-function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
+function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap){
   const section=journey.get(id)
-  const data=landscape(journey.seed,section,snow)
+  const layout=journey.tour?districts(snow).map((_,j)=>journey.get(j)):[]
+  const data=landscape(journey.seed,section,snow,map,layout)
   const rides=snow?[]:section.district?stops(section.district):[{...attraction(section),start:0,end:1}]
   const {k}=data
   // The takeoff tile stays in the window through the landing. Batch
@@ -38,7 +39,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   // Batch each attraction with its scenery so its meshes and light sources
   // enter and leave the rolling window together.
   for(const ride of rides){
-    k.joint=slot(id)
+    k.joint=section.joint
     switch(ride.name){
       case 'surf':surf(k,ride.x,ride.z);break
       case 'wheel':wheel(k,ride.x,ride.z);break
@@ -51,7 +52,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   }
   const group=new T.Group()
   k.finish(group,material)
-  return {...data,group,rides,tall:section.boost,team:section.flight==='takeoff'}
+  return {...data,section,group,rides,tall:section.boost,team:section.flight==='takeoff'}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
@@ -61,7 +62,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   const field=lightField(kit,u,parts.some(p=>p.tall))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
-  const baked=Lightmap.join(parts.map(p=>p.map))
+  const baked=parts[0].section.district?parts[0].map.texture():Lightmap.join(parts.map(p=>p.map))
   function dispose(){
     for(const mesh of [stars,field.mesh,clusters.mesh,magic?.mesh]){
       mesh?.geometry.dispose()
@@ -89,38 +90,48 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   actors.finish(group,material)
   models.add(group)
   let active:ReturnType<typeof lightWindow>|undefined,center=NaN
+  // All parts of a tabletop can be visible on a return pass. Keep them
+  // together with a single ground map for the duration of this world.
+  const map=tour?new Lightmap(144,10,128):undefined
+  let window:ReturnType<typeof tile>[]=[]
   function ensure(id:number){
-    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material))
+    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map))
     return parts.get(id)!
   }
   function update(p:Passage){
-    if(!active||center!==p.id){
+    if(!active||(!tour&&center!==p.id)){
       center=p.id
       active?.dispose()
       for(const [id,part] of parts)if(Math.abs(id-center)>1){
         clearModels(part.group)
         parts.delete(id)
       }
-      const window=[-1,0,1].map(i=>ensure(center+i))
+      window=tour?districts(snow).map((_,j)=>ensure(j)):[-1,0,1].map(i=>ensure(center+i))
       for(const part of window)if(!part.group.parent)models.add(part.group)
       active=lightWindow(window,actors,snow,u)
     }
     // Prepare the incoming geometry while it is still beyond the camera.
-    if(p.d>p.piece.length*.55)ensure(center+2)
+    if(!tour&&p.d>p.piece.length*.55)ensure(center+2)
     const k=active.kit
-    for(let i=-1;i<=1;i++){
-      const id=center+i, offset=width*i-p.x
-      k.joints[slot(id)].makeTranslation(offset,0,0)
-      const part=parts.get(id)!
+    let chimney=0
+    for(const part of window){
+      const {origin}=part.section
+      const offset=origin.x-p.piece.origin.x-p.x
+      const depth=origin.z-p.piece.origin.z-p.z
+      k.joints[part.section.joint].makeTranslation(offset,0,depth)
       if(snow){
         if(part.team)poseReindeer(k,p)
         const stacks=u.stacks.value as T.Vector3[]
-        part.stacks.forEach((pos,j)=>{
-          const v=stacks[(slot(id)-23)*7+j]
-          v.copy(pos);v.x+=offset
-        })
-        for(let j=part.stacks.length;j<7;j++)stacks[(slot(id)-23)*7+j].set(0,-100,0)
+        for(const pos of part.stacks){
+          if(chimney>=stacks.length)break
+          const v=stacks[chimney++]
+          v.copy(pos);v.x+=offset;v.z+=depth
+        }
       }
+    }
+    if(snow){
+      const stacks=u.stacks.value as T.Vector3[]
+      while(chimney<stacks.length)stacks[chimney++].set(0,-100,0)
     }
     return {...active,models}
   }
@@ -140,10 +151,12 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
     let wheelDistance=Infinity
     u.rideCenter.value.set(-200,0)
     u.swingCenter.value.set(-200,0)
-    for(let i=-1;i<=1;i++){
-      for(const ride of parts.get(p.id+i)!.rides){
-        const {name,z}=ride
-        const x=i*width-p.x+ride.x
+    for(const part of window){
+      const i=part.section.id-p.id
+      for(const ride of part.rides){
+        const {name}=ride
+        const x=part.section.origin.x-p.piece.origin.x-p.x+ride.x
+        const z=part.section.origin.z-p.piece.origin.z-p.z+ride.z
         const progress=i===0?progressFor(ride):i<0?1:0
         switch(name){
           case 'surf':poseSurf(k,x,z,progress);break

@@ -4,7 +4,8 @@ import {tau} from './motion.ts'
 import {buildElement,elements,type Element} from './elements.ts'
 import {fir,spiral} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
-import {districtAt,districts,openingCircuit,waltzerBend} from './tour.ts'
+import {tourView} from './tour-view.ts'
+import {centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -97,6 +98,10 @@ function schedule(seed:string,id:number):{plot:number,element:Element|null}{
 
 export function section(seed:string,id:number,fairground=false,tour=false){
   const district=tour?districtAt(!fairground,id):null
+  // In Lapland all four districts are resident. The fourth uses a spare
+  // joint outside the rolling scenery slots and the reindeer team.
+  const joint=district==='landing'?10:slot(id)
+  const origin=tour?centre(!fairground,id):new Vector3(id*width,0,0)
   const circuit=district==='midway'||district==='village'
   // The flight spans one pair of regular plots. For its preview swap
   // the first two pairs, leaving the shared element slots untouched.
@@ -131,6 +136,16 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }
   const base=railBase
   const altitude=16.6,drift=-4.6
+  const span=tour&&flight?40:width
+  function runway(u:number){
+    const x=span*(u-.5)
+    // Ease into the curve outside the covered station.
+    const bend=Math.min(1,Math.max(0,(u-.15)/.7))
+    return new Vector3(x,base,6+(tour?6*Math.sin(Math.PI*bend)**2:0))
+  }
+  // Reuse the original flight cues in the shorter foreground valley.
+  const flightPhase=(x:number)=>x*width/span+(flight==='takeoff'?-28:28)
+  const flightSteps=560
   if(circuit){
     line(1800,openingCircuit(!fairground))
   }else if(district==='tunnel'){
@@ -138,19 +153,21 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }else if(flight){
     // The two halves meet level high above the village. Flatten both
     // ends of the arc so each runner rolls cleanly on and off the rail.
-    line(560,u=>{
-      const x=width*(u-.5)
-      const v=Math.max(0,1-Math.abs(x+(flight==='takeoff'?-28:28))/29)
+    line(flightSteps,u=>{
+      const p=runway(u)
+      const v=Math.max(0,1-Math.abs(flightPhase(p.x))/29)
       const h=v*v*v*(10+v*(-15+6*v))
-      return new Vector3(x,base+altitude*h,6+drift*h)
+      return p.setY(base+altitude*h).setZ(p.z+drift*h)
     })
   }else if(custom){
     points.push(...custom.points)
     stunts.push(...custom.holds)
   }else if(christmas){
-    line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
+    if(tour)line(870,treeApproach())
+    else line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
     wind(0,480*fir.turns,spiral)
-    line(300,u=>{
+    if(tour)line(920,treeDescent())
+    else line(300,u=>{
       const drop=ease(Math.max(0,(28*u-5)/23))
       return new Vector3(28*u,base+fir.rise*(1-drop),6-(fir.radius-fir.inner)*(1-ease(u)))
     })
@@ -164,13 +181,15 @@ export function section(seed:string,id:number,fairground=false,tour=false){
       const z=center-side*lane
       return new Vector3(side*28*u,base+1.95*Math.sin(Math.PI*bend)**2,z+(6-z)*bend)
     }
-    line(210,u=>approach(1-u,-1))
+    if(tour)line(680,wheelApproach())
+    else line(210,u=>approach(1-u,-1))
     wind(0,520,u=>{
       const a=tau*u
       return new Vector3(r*Math.sin(a),base+r*(1-Math.cos(a)),
         feature.depth+lane*Math.cos(a*.5)-1.45*Math.sin(a)**3)
     })
-    line(210,u=>approach(u,1))
+    if(tour)line(720,wheelReturn())
+    else line(210,u=>approach(u,1))
   }else if(feature?.name==='swing'){
     const {radius:r,turns,rise}=swingClimb
     if(district==='swing')line(780,waltzerBend())
@@ -222,12 +241,13 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     if(district==='wheel'){
       // Linger by the two side stages, then accelerate into the loop.
       const x=Math.abs(p.x)
-      return v*(1-.56*ease(Math.min(1,(28-x)/6))*ease(Math.max(0,Math.min(1,(x-9)/5))))
+      const near=ease(Math.max(0,Math.min(1,(10-Math.abs(p.z))/5)))
+      return v*(1-.56*near*ease(Math.max(0,Math.min(1,(28-x)/6)))*ease(Math.max(0,Math.min(1,(x-9)/5))))
     }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
     // both outer joints and across the centre of the flight.
-    const edge=28+(flight==='takeoff'?p.x:-p.x)
+    const edge=width-Math.abs(flightPhase(p.x))
     return v*(1-.49*ease(Math.min(1,edge/6))*ease(Math.max(0,Math.min(1,(26-edge)/10))))
   }
   const lengths=[0],times=[0]
@@ -246,17 +266,21 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     const i=locate(times,t)
     return lengths[i]+(lengths[i+1]-lengths[i])*(t-times[i])/(times[i+1]-times[i])
   }
+  const east=new Vector3(1,0,0)
+  const startDir=district==='swing'?-1:1,endDir=district==='wheel'?-1:1
   function point(s:number){
-    if(s<=0)return points[0].clone().setX(s-28)
-    if(s>=length)return points.at(-1)!.clone().setX(28+(s-length))
+    if(s<=0)return points[0].clone().addScaledVector(east,startDir*s)
+    if(s>=length)return points.at(-1)!.clone().addScaledVector(east,endDir*(s-length))
     const i=locate(lengths,s)
     return points[i].clone().lerp(points[i+1],(s-lengths[i])/(lengths[i+1]-lengths[i]))
   }
   function reference(s:number){
     const p=point(s)
-    const t=s<=0||s>=length?new Vector3(1,0,0):point(s+.12).sub(point(s-.12)).normalize()
+    const t=s<=0?new Vector3(startDir,0,0):s>=length?new Vector3(endDir,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
-    const right=custom||kind==='loop'||kind==='double'?
+    const inverted=district==='wheel'?s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
+      custom||kind==='loop'||kind==='double'
+    const right=inverted?
       new Vector3(0,0,1).addScaledVector(t,-t.z).normalize():
       new Vector3(-t.z,0,t.x).normalize()
     const up=right.clone().cross(t)
@@ -272,6 +296,17 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     up.multiplyScalar(Math.cos(bank)).addScaledVector(right,Math.sin(bank))
     right.crossVectors(t,up)
     return {p,t,right,up,bank}
+  }
+  // The visible low line and the aerial route use the same parameter
+  // at takeoff and landing. Carry the bank into the curve under the sleigh.
+  function runwayFrame(u:number){
+    const p=runway(u)
+    const t=runway(u+.0001).sub(runway(u-.0001)).normalize()
+    const index=u*flightSteps,i=Math.min(flightSteps-1,Math.floor(index))
+    const s=lengths[i]+(index-i)*(lengths[i+1]-lengths[i])
+    const right=new Vector3(-t.z,0,t.x).applyAxisAngle(t,tour?roll(s):0)
+    const up=right.clone().cross(t)
+    return {p,up,right}
   }
   // Project onto the forward route, then smooth over the entry/exit.
   // The train can reverse on screen without reversing the whole landscape.
@@ -301,7 +336,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return {entry,exit,summit,turn}
   }
   const tree=christmas?treeClimb():null
-  return {id,plot,district,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 
@@ -331,27 +366,38 @@ export class Journey {
     return this.pieces.get(id)!
   }
   at(seconds:number){
-    if(seconds<this.start){this.id=0;this.start=this.metres=0;this.pieces.clear()}
+    if(seconds<this.start){this.id=0;this.start=this.metres=0;if(!this.tour)this.pieces.clear()}
     while(seconds>=this.start+this.get(this.id).duration){
       const old=this.get(this.id++)
       this.metres+=old.length
       this.start+=old.duration
-      this.pieces.delete(this.id-2)
+      if(!this.tour)this.pieces.delete(this.id-2)
     }
     const piece=this.get(this.id)
-    const d=piece.distance(seconds-this.start),x=piece.follow(d)
-    const sample=(s:number)=>{
+    const d=piece.distance(seconds-this.start)
+    // Resolve neighbouring sections before moving into camera coordinates.
+    const locate=(s:number)=>{
       let part=piece
       while(s<0){part=this.get(part.id-1);s+=part.length}
       while(s>part.length){s-=part.length;part=this.get(part.id+1)}
+      return {part,s}
+    }
+    const view=this.tour?tourView(piece,d,distance=>{
+      const {part,s}=locate(distance)
+      return part.point(s).add(part.origin).sub(piece.origin)
+    }):null
+    const x=view?.x??piece.follow(d),z=view?.z??0
+    const sample=(distance:number)=>{
+      const {part,s}=locate(distance)
       const f=part.frame(s)
-      f.p.x+=(part.id-piece.id)*width-x
+      f.p.x+=part.origin.x-piece.origin.x-x
+      f.p.z+=part.origin.z-piece.origin.z-z
       return f
     }
     const position=piece.point(d),speed=piece.speed(position)
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
-    const flightX=piece.flight?position.x+(piece.flight==='takeoff'?-28:28):null
-    return {id:piece.id,piece,x,d,speed,lights,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    const flightX=piece.flight?piece.flightPhase(position.x):null
+    return {id:piece.id,piece,x,z,view,d,speed,lights,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>

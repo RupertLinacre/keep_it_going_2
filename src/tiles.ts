@@ -1,7 +1,7 @@
-import {railBase,rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
+import {rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
 import * as T from 'three'
 import {Kit,lemon,pink,plum,aqua,blue,gold,cream,origin,type V} from './kit.ts'
-import {randomFor,slot,width,type Section} from './journey.ts'
+import {randomFor,width,type Section} from './journey.ts'
 import {Lightmap} from './lightmap.ts'
 import * as village from './lapland.ts'
 import * as fair from './midway.ts'
@@ -29,19 +29,18 @@ function supportFits(anchor:T.Vector3,top:T.Vector3,sweep:T.Vector3[]){
 
 // Frame samples include both endpoints. A shared tangent and rail gauge at
 // the sockets keep the two running rails continuous across independent tiles.
-function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
+function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
   k.zone=1
-  const steps=Math.ceil((part.flight?width:part.length)/1.94)*6
+  const steps=Math.ceil((part.flight?part.span:part.length)/1.94)*6
   // Leave the physical track on the snow while the sleigh follows the
   // airborne path. Both paths coincide before launch and after touchdown.
-  const frames=Array.from({length:steps+1},(_,i)=>part.flight?{
-    p:new T.Vector3(width*(i/steps-.5),railBase,6),
-    up:new T.Vector3(0,1,0),right:new T.Vector3(0,0,1)
-  }:part.frame(part.length*i/steps))
+  const frames=Array.from({length:steps+1},(_,i)=>part.flight?
+    part.runwayFrame(i/steps):part.frame(part.length*i/steps))
   if(part.flight){
     const sign=part.flight==='takeoff'?-1:1
     for(const side of [-1,1])for(let j=0;j<4;j++){
-      const x=sign*(1+2.2*j),z=6+side*1.45,h=1.94-j*.23
+      const {p,right}=part.runwayFrame(.5+sign*(1+2.2*j)/part.span)
+      const {x,z}=p.addScaledVector(right,side*1.45),h=1.94-j*.23
       for(let n=0;n<8;n++)k.part('pole',n%2?cream:0xd82339,[x,h*(n+.5)/8,z],[.087,h/8,.087])
       k.part('star',gold,[x,h+.2,z],[.29,.29,.46],[0,-.18,0],1.56)
       k.dot(0xffcf4e,[x,h+.2,z+.09],.113,6)
@@ -49,6 +48,17 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   }
   const heights=[.36,.82,1.27,1.66]
   const sweep=frames.flatMap(({p,up})=>heights.map(h=>p.clone().addScaledVector(up,h)))
+  // A high return can cross a different district. Include its swept
+  // carriages when choosing where the columns reach the ground.
+  for(const other of others){
+    if(other===part)continue
+    const offset=other.origin.clone().sub(part.origin)
+    for(let d=0;d<other.length;d+=.3){
+      const {p,up}=other.frame(d)
+      p.add(offset)
+      for(const h of heights)sweep.push(p.clone().addScaledVector(up,h))
+    }
+  }
   function rail(i:number,side:number,drop:number):V{
     const {p,right,up}=frames[i]
     return p.clone().addScaledVector(right,side).addScaledVector(up,-drop).toArray()
@@ -220,17 +230,19 @@ export function attraction(part:Section){
   return {...ride,x,z}
 }
 
-export function landscape(seed:string,part:Section,snow:boolean){
-  const k=new Kit(),map=new Lightmap(width,10)
+export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap(width,10),others:Section[]=[]){
+  const k=new Kit()
+  if(part.district)map.offset.copy(part.origin)
   const random=randomFor(seed,part.id,snow?'village':'midway')
   const range=(a:number,b:number)=>a+random()*(b-a)
   const pick=(palette:number[])=>palette[Math.floor(random()*palette.length)]
   const helix=part.kind==='helix'
-  k.joint=slot(part.id)
-  railway(k,map,part,snow)
+  k.joint=part.joint
+  railway(k,map,part,snow,others)
   if(part.district){
     const stacks=tourScenery(k,map,part.district,snow,part.id)
-    if(!snow||part.kind==='circuit'||part.kind==='tunnel')return {k,map,stacks}
+    if(part.tree)evergreen(k,map)
+    return {k,map,stacks}
   }
   k.zone=snow?4:0
   function pine(x:number,z:number,h:number){
@@ -346,7 +358,7 @@ export function landscape(seed:string,part:Section,snow:boolean){
     }
   }
   for(const s of [-1,1]){
-    if(!(part.district==='landing'&&s>0))lantern(s*23,part.feature?.name==='wheel'?-.5:2)
+    lantern(s*23,part.feature?.name==='wheel'?-.5:2)
     lantern(s*17,part.element?12:10.7)
     pine(s*24,-3,range(3.4,5.9))
     pine(s*21,12,range(2.8,5.5))
