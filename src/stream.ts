@@ -13,6 +13,7 @@ import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
 import {train} from './train.ts'
 import {christmasTrain,glitter} from './sleigh.ts'
+import {reindeer,poseReindeer} from './reindeer.ts'
 import {clusteredLights} from './clusters.ts'
 import {lightField} from './irradiance.ts'
 import {glints} from './glints.ts'
@@ -30,6 +31,9 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   const data=landscape(journey.seed,section,snow)
   const ride=snow?null:attraction(section)
   const {k}=data
+  // The takeoff tile stays in the window through the landing. Batch
+  // the team once so there is no handoff of animals at the crest.
+  if(section.flight==='takeoff')reindeer(k)
   // Batch each attraction with its scenery so its meshes and light sources
   // enter and leave the rolling window together.
   switch(ride?.name){
@@ -43,7 +47,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   }
   const group=new T.Group()
   k.finish(group,material)
-  return {...data,group,ride,tall:section.boost}
+  return {...data,group,ride,tall:section.boost,team:section.flight==='takeoff'}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
@@ -105,6 +109,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       k.joints[slot(id)].makeTranslation(offset,0,0)
       const part=parts.get(id)!
       if(snow){
+        if(part.team)poseReindeer(k,p)
         const stacks=u.stacks.value as T.Vector3[]
         part.stacks.forEach((pos,j)=>{
           const v=stacks[(slot(id)-23)*7+j]

@@ -95,14 +95,20 @@ function schedule(seed:string,id:number):{plot:number,element:Element|null}{
 }
 
 export function section(seed:string,id:number,fairground=false){
-  const {plot,element}=schedule(seed,id)
+  // The flight spans one pair of regular plots. For its preview swap
+  // the first two pairs, leaving the shared element slots untouched.
+  const preview=!fairground&&seed==='flight'&&id>=0&&id<5&&id!==2
+  const {plot,element}=schedule(seed,preview?id+(id<2?3:-3):id)
   const rand=randomFor(seed,plot,'rail')
   const ride=fairground&&!element?rideFor(plot):null
   const feature=ride?.name==='wheel'||ride?.name==='swing'?ride:null
   const christmas=!fairground&&!element&&plot%7===0
-  const boost=christmas||feature?.name==='wheel'||element==='topHat'
+  const pair=plot%14
+  const flight=!fairground&&!element&&(pair===2||pair===3||pair===10||pair===11)
+    ?(plot%2===0?'takeoff':'landing'):null
+  const boost=!!flight||christmas||feature?.name==='wheel'||element==='topHat'
   const ordinary=feature?.name==='wheel'?'loop':feature||christmas?'helix':sectionKind(plot,rand)
-  const kind=element??ordinary
+  const kind=element??(flight?'flight':ordinary)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
   const hand=(element?randomFor(seed,id,'hand')():rand())<.5?1:-1
   const waves=rand()<.5?2:3
@@ -119,7 +125,17 @@ export function section(seed:string,id:number,fairground=false){
     for(let i=points.length?1:0;i<=n;i++)points.push(fn(i/n))
   }
   const base=railBase
-  if(custom){
+  const altitude=16.6,drift=-4.6
+  if(flight){
+    // The two halves meet level high above the village. Flatten both
+    // ends of the arc so each runner rolls cleanly on and off the rail.
+    line(560,u=>{
+      const x=width*(u-.5)
+      const v=Math.max(0,1-Math.abs(x+(flight==='takeoff'?-28:28))/29)
+      const h=v*v*v*(10+v*(-15+6*v))
+      return new Vector3(x,base+altitude*h,6+drift*h)
+    })
+  }else if(custom){
     points.push(...custom.points)
     stunts.push(...custom.holds)
   }else if(christmas){
@@ -191,11 +207,19 @@ export function section(seed:string,id:number,fairground=false){
     }
     line(170,u=>new Vector3(x+(28-x)*u,base+1.3*Math.sin(Math.PI*u)**2,z+(6-z)*ease(u)))
   }
+  function speed(p:Vector3){
+    const v=Math.sqrt(speedSquared(p.y,boost))
+    if(!flight)return v
+    // Slow down for the rendezvous, resuming the standard speed at
+    // both outer joints and across the centre of the flight.
+    const edge=28+(flight==='takeoff'?p.x:-p.x)
+    return v*(1-.49*ease(Math.min(1,edge/6))*ease(Math.max(0,Math.min(1,(26-edge)/10))))
+  }
   const lengths=[0],times=[0]
   for(let i=1;i<points.length;i++){
     const ds=points[i].distanceTo(points[i-1])
     lengths.push(lengths[i-1]+ds)
-    times.push(times[i-1]+ds/Math.sqrt(speedSquared(points[i].y,boost)))
+    times.push(times[i-1]+ds/speed(points[i]))
   }
   function locate(a:number[],v:number){
     let lo=0,hi=a.length-1
@@ -208,8 +232,8 @@ export function section(seed:string,id:number,fairground=false){
     return lengths[i]+(lengths[i+1]-lengths[i])*(t-times[i])/(times[i+1]-times[i])
   }
   function point(s:number){
-    if(s<=0)return new Vector3(s-28,base,6)
-    if(s>=length)return new Vector3(28+(s-length),base,6)
+    if(s<=0)return points[0].clone().setX(s-28)
+    if(s>=length)return points.at(-1)!.clone().setX(28+(s-length))
     const i=locate(lengths,s)
     return points[i].clone().lerp(points[i+1],(s-lengths[i])/(lengths[i+1]-lengths[i]))
   }
@@ -226,7 +250,7 @@ export function section(seed:string,id:number,fairground=false){
   const roll=custom?(s:number)=>{
     const i=locate(lengths,s),a=custom.rolls
     return a[i]+(a[i+1]-a[i])*(s-lengths[i])/(lengths[i+1]-lengths[i])
-  }:banking(length,ordinary,point,boost,reference)
+  }:banking(length,flight?'hills':ordinary,point,boost,reference)
   function frame(s:number){
     const {p,t,right,up}=reference(s)
     const bank=roll(s)
@@ -262,7 +286,7 @@ export function section(seed:string,id:number,fairground=false){
     return {entry,exit,summit,turn}
   }
   const tree=christmas?treeClimb():null
-  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,boost}
+  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 
@@ -296,9 +320,10 @@ export class Journey {
       f.p.x+=(part.id-piece.id)*width-x
       return f
     }
-    const speed=Math.sqrt(speedSquared(piece.point(d).y,piece.boost))
+    const position=piece.point(d),speed=piece.speed(position)
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
-    return {id:piece.id,piece,x,d,speed,lights,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    const flightX=piece.flight?position.x+(piece.flight==='takeoff'?-28:28):null
+    return {id:piece.id,piece,x,d,speed,lights,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>

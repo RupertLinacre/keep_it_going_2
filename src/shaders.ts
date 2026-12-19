@@ -259,6 +259,12 @@ void main(){
   // Scale the sky, moon, rim and studio highlights in linear space before
   // local lamps, traced light, reflections and emissive materials are added.
   col*=ambient;
+  if(winter&&zone==7.){
+    // Warm the near side of the deer with the light from the traces.
+    // A cool rim keeps their ears and antlers distinct against the sky.
+    col+=albedo*(vec3(.37,.225,.11)*(.66+.34*n.z)+vec3(.4,.38,.39)*max(0.,dot(n,key)));
+    col+=vec3(.13,.34,.48)*fres*(.6+.4*n.y);
+  }
   if(winter&&lighting&&mode==0){
     vec3 bounce=texture2D(baked,surfaceUV(world.xz)).rgb;
     col+=1.4*bounce*albedo*exp(-world.y*.57);
@@ -299,9 +305,7 @@ export const fullscreen=/* glsl */`
 varying vec2 st;
 void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
 
-export const sky = noise+/* glsl */`
-varying vec2 st;
-uniform float travel, power, aspect, fov, tilt, ambient;
+const starField=noise+/* glsl */`
 float star(vec2 p,float scale){
   vec2 grid=p*scale;
   vec2 i=floor(grid);
@@ -312,6 +316,11 @@ float star(vec2 p,float scale){
   float rays=1.-smoothstep(.01,.018,d.x*d.y*8.+.1*(d.x+d.y));
   return step(.56,seed)*(point+step(.947,seed)*rays)*(.72+.28*sin(seed*176.+travel*.4712389));
 }
+`
+export const sky = /* glsl */`
+varying vec2 st;
+uniform float travel, power, aspect, fov, tilt, ambient;
+`+starField+/* glsl */`
 void main(){
   vec2 uv=(st-.5)*vec2(aspect,1.);
   vec2 p=uv*fov+vec2(.019*sin(travel*.078539816),-tilt);
@@ -331,6 +340,39 @@ void main(){
     col+=mix(vec3(.043,.14,.39),vec3(.36,.037,.18),step(1.5,float(i)))*b*(1.-smoothstep(.04,.48,uv.y))*(.35+power);
   }
   gl_FragColor=vec4(col,1.);
+}`
+// Draw behind the village as the camera pitches up. Reconstruct where
+// each ray meets the snow to feather the horizon beyond the last pines.
+export const northernLights=/* glsl */`
+varying vec2 st;
+uniform mat4 viewToWorld;
+uniform float aspect,fov,travel,flightX,ambient;
+`+starField+/* glsl */`
+void main(){
+  vec2 uv=(st-.5)*vec2(aspect,1.);
+  vec3 ray=mat3(viewToWorld)*vec3(uv*fov,-1.);
+  float z=cameraPosition.z-ray.z*cameraPosition.y/min(-.001,ray.y);
+  float edge=smoothstep(31.,56.,-z)*(1.-smoothstep(39.,56.,abs(flightX)));
+  if(edge<=0.)discard;
+  vec2 p=vec2(uv.x+.004*flightX,ray.y*.8);
+  vec3 color=mix(vec3(.047,.059,.148),vec3(.009,.007,.058),smoothstep(-.39,-.04,p.y));
+  color*=.65+ambient;
+  for(int i=0;i<3;i++){
+    float layer=float(i);
+    float x=p.x+layer*.17+.0018*flightX;
+    float wave=.057*sin(x*5.+layer)+.019*sin(x*13.+.034*flightX)+.009*cos(24.*x);
+    float h=p.y+.19-.043*layer-wave;
+    float curtain=smoothstep(-.021,.011,h)*exp(-max(h,0.)*(17.+layer*3.));
+    float folds=.72+.21*sin(89.*x+wave*30.)+.07*cos(218.*x+wave*17.);
+    vec3 tint=mix(vec3(.009,.39,.265),vec3(.177,.025,.42),.5*layer);
+    color+=tint*folds*curtain*(.42+.32*sin(5.*x+layer*2.));
+  }
+  vec2 dome=vec2(p.x,(ray.y+.19)/fov);
+  color+=vec3(.95,.88,1.)*star(dome,10.)+vec3(.52,.78,1.)*star(dome+13.,16.)*.68;
+  vec2 q=dome-vec2(.506,.237);
+  float moon=(1.-smoothstep(.084,.086,length(q)))*smoothstep(.074,.077,length(q-vec2(.033,.026)));
+  color+=vec3(1.,.76,.39)*(moon*3.6+.24*exp(-length(q)*13.));
+  gl_FragColor=vec4(color,edge);
 }`
 export const floorV=/* glsl */`
 uniform mat4 lightVP;

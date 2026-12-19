@@ -24,13 +24,13 @@ test('seeded sections join with a common tangent and progress through inversions
       const s=a.distance(j*a.duration/180),f=a.frame(s)
       assert.ok(a.follow(s)>=prev-1e-8,'camera reversed')
       prev=a.follow(s)
-      assert.ok(f.p.y>=1.44&&f.p.y<(a.kind==='topHat'?20:a.tree?17.1:15.1))
+      assert.ok(f.p.y>=1.44&&f.p.y<(a.kind==='topHat'||a.flight?20:a.tree?17.1:15.1))
       assert.ok(f.t.clone().cross(f.up).dot(f.right)>.99999)
       if(f.up.y<-.95)upsideDown=true
     }
     assert.equal(upsideDown,['loop','double','heartline','stall','batwing'].includes(a.kind))
   }
-  assert.deepEqual([...seen].sort(),['batwing','climb','double','heartline','helix','hills','loop','nonInverting','slalom','stall','topHat'])
+  assert.deepEqual([...seen].sort(),['batwing','climb','double','flight','heartline','helix','hills','loop','nonInverting','slalom','stall','topHat'])
   assert.notEqual(section('night',1).length,section('day',1).length)
 })
 

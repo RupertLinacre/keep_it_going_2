@@ -59,6 +59,14 @@ corresponding angle and stays lit. At 1× the star ignites about 18 seconds
 in, sending a gold burst and two fans of coloured sparks over the summit.
 The special `thrills` preview still plays its five elements before this climb.
 
+**Reindeer Flight** starts immediately at `?seed=flight#lapland` and first
+appears around 36 seconds into the regular `night` route. The reindeer
+descend and attach their reins, pull the sleigh above the village under the
+northern lights, then break away once the last sleigh has landed. At 1× the
+encounter lasts about 14 seconds, including seven seconds in the air.
+The preview moves the first flight ahead of the tree and keeps the shared
+coaster elements in their usual slots.
+
 For regular plots the generator computes bank angles once per section from
 curvature, speed and gravity. It smooths the roll over several coach lengths.
 The five shared elements in `elements.ts` specify the roll along the rail
@@ -69,7 +77,9 @@ by the cars, including the lower pass of a spiral. Playback speed changes
 the simulation clock and leaves the track geometry unchanged.
 
 - `journey.ts` gives each section a deterministic rail and separate scenery
-  random stream. The 56-unit sockets join at a fixed height and tangent.
+  random stream. Regular 56-unit plots meet at a common height and tangent.
+  The flight pairs two plots with a raised join for the sleigh and a
+  separate continuous track beneath it.
   Distance, elapsed time and camera movement are separate. Speed varies with
   height, and each coach uses the full orientation of the rail.
 - `tiles.ts` places the same cabins, trees, stalls and other models used in the

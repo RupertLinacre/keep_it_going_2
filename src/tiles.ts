@@ -1,4 +1,4 @@
-import {rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
+import {railBase,rideFor,swingClimb,wheelHeight} from './midway-layout.ts'
 import * as T from 'three'
 import {Kit,lemon,pink,plum,aqua,blue,gold,cream,origin,type V} from './kit.ts'
 import {randomFor,slot,width,type Section} from './journey.ts'
@@ -30,8 +30,22 @@ function supportFits(anchor:T.Vector3,top:T.Vector3,sweep:T.Vector3[]){
 // the sockets keep the two running rails continuous across independent tiles.
 function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   k.zone=1
-  const steps=Math.ceil(part.length/1.94)*6
-  const frames=Array.from({length:steps+1},(_,i)=>part.frame(part.length*i/steps))
+  const steps=Math.ceil((part.flight?width:part.length)/1.94)*6
+  // Leave the physical track on the snow while the sleigh follows the
+  // airborne path. Both paths coincide before launch and after touchdown.
+  const frames=Array.from({length:steps+1},(_,i)=>part.flight?{
+    p:new T.Vector3(width*(i/steps-.5),railBase,6),
+    up:new T.Vector3(0,1,0),right:new T.Vector3(0,0,1)
+  }:part.frame(part.length*i/steps))
+  if(part.flight){
+    const sign=part.flight==='takeoff'?-1:1
+    for(const side of [-1,1])for(let j=0;j<4;j++){
+      const x=sign*(1+2.2*j),z=6+side*1.45,h=1.94-j*.23
+      for(let n=0;n<8;n++)k.part('pole',n%2?cream:0xd82339,[x,h*(n+.5)/8,z],[.087,h/8,.087])
+      k.part('star',gold,[x,h+.2,z],[.29,.29,.46],[0,-.18,0],1.56)
+      k.dot(0xffcf4e,[x,h+.2,z+.09],.113,6)
+    }
+  }
   const heights=snow?[.36,.82,1.27,1.66]:[.36,.82,1.27]
   const sweep=frames.flatMap(({p,up})=>heights.map(h=>p.clone().addScaledVector(up,h)))
   function rail(i:number,side:number,drop:number):V{

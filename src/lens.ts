@@ -49,6 +49,7 @@ vec3 shafts(vec3 ray,float d){
 // Approximate contact occlusion using neighbouring visible surfaces. Depth
 // differences larger than the toy-scale search radius do not cast a shadow.
 float contact(float d){
+  if(d>175.)return 1.;
   vec3 center=rayAt(st)*d;
   vec3 normal=normalize(cross(dFdx(center),dFdy(center)));
   vec2 disk=vec2(.71,.71);

@@ -15,6 +15,7 @@ import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
 import {flurries} from './flurries'
 import {starburst} from './starburst'
+import {flightSparkles} from './reindeer'
 import {fir} from './tree-climb'
 import * as shader from './shaders'
 
@@ -46,6 +47,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   neutral.needsUpdate=true
   let running:ReturnType<typeof stream>|undefined
   const u={
+    flightX:{value:-56},
     endless:{value:false},scroll:{value:0},surfaceOrigin:{value:0},railOffset:{value:0},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:new T.Vector3()},riders:{value:new T.Vector4()},
@@ -91,6 +93,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const worlds:ReturnType<typeof build>[]=[]
   const weather=flurries(u)
   const fireworks=starburst(u)
+  const hoofprints=flightSparkles(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
   // Shade the broad ground lighting once per 2x2 block. Rasterise the same
   // plane at output resolution to retain exact depth at feet and railings.
@@ -109,6 +112,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }))
   base.rotation.x=floor.rotation.x=-Math.PI/2
   const sky=quad(shader.sky,u)
+  const aurora=quad(shader.northernLights,u)
+  aurora.transparent=true
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),sky)
   screen.frustumCulled=false
   const blit=(material:T.ShaderMaterial,dest:T.WebGLRenderTarget|null)=>{
@@ -127,6 +132,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gpu.clear()
     if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
     gpu.render(base,camera)
+    if(Math.abs(u.flightX.value)<56&&!u.bulbOnly.value)blit(aurora,hdr)
   }
   const downs=bloom.map((_,i)=>quad(shader.down,{
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
@@ -219,6 +225,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.spotDir.value[0].y-=.148
     u.spotDir.value[0].normalize()
     u.spotColor.value[0].set(snow?1.18:.62,snow?.516:.36,snow?.096:.113)
+    if(pass?.flightX!=null)u.spotColor.value[0].multiplyScalar(.22+.78*T.MathUtils.smoothstep(Math.abs(pass.flightX),26,46))
     lamp.position.copy(u.spotPos.value[0])
     lamp.lookAt(lamp.position.clone().add(u.spotDir.value[0]))
     lamp.updateMatrixWorld()
@@ -280,21 +287,26 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const tree=pass?.lights?1-T.MathUtils.smoothstep(pass.id===0?pass.x:Math.abs(pass.x),6,28):0
     const climb=pass?.lights?T.MathUtils.smoothstep(pass.lights.turn,1.1,fir.turns):0
     const framing=wheelView+spiral+stunt+tree
-    const lookX=pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening:T.MathUtils.lerp(trackX,-10.1,overview)
-    const zoom=1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening
+    const airX=pass?.flightX
+    u.flightX.value=airX??-56
+    const flight=airX==null?0:1-T.MathUtils.smoothstep(Math.abs(airX),39,56)
+    const lookX=pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
+    const zoom=1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight
     u.focusDepth.value=97*zoom
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
     const rideZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
-    const lookZ=T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree)
+    const lookZ=T.MathUtils.lerp(T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree),focusPoint.z,flight)
     const followY=T.MathUtils.lerp(2.28+.24*focusPoint.y,5.3+.16*focusPoint.y,spiral)
     const centre=element==='topHat'?10:element==='heartline'?4:7.4
     const rideY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
-    const aimY=T.MathUtils.lerp(rideY,8.7+2.74*climb,tree)
-    const eyeX=lookX-12*zoom,eyeY=aimY+48*zoom,eyeZ=lookZ+84*zoom
+    const teamY=flight?(focusPoint.y+point(x+9).y)*.5+1.6:0
+    const aimY=T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)
+    const tilt=48-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const eyeX=lookX-12*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9360-tilt*tilt)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
-    u.tilt.value=48/84
+    u.tilt.value=tilt/Math.sqrt(9360-tilt*tilt)
     reflection.copy(camera)
     reflection.position.y=-eyeY
     reflection.up.y=-1
@@ -343,6 +355,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     }
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
+    if(airX!=null)gpu.render(hoofprints,camera)
     if(pass?.lights&&pass.lights.age>=0&&pass.lights.age<2.8)gpu.render(fireworks,camera)
     if(snow)gpu.render(weather,camera)
     bloom.forEach((rt,i)=>blit(downs[i],rt))
