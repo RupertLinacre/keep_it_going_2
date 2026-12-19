@@ -33,6 +33,13 @@ At 1× a complete trip through both worlds takes about 2 minutes 53 seconds.
   fireworks, the sleigh sweeps through the lantern festival (76–94 seconds)
   before meeting the reindeer for a flight over the village.
 
+The Lapland station walk leads past the skating pond to the clock square.
+Narrower lanes join the market stalls and all 24 village doorsteps.
+`snow-lanes.ts` draws the paths into a shared distance map so the cobbles
+and snowbanks receive the same window and sleigh light as the snow.
+`fells.ts` draws the surrounding hills, pines and distant hamlets in one
+batch, with their window light baked into the hillside vertices.
+
 At the festival, 256 paper lanterns light in waves as the sleigh approaches.
 Watch the pools of light on the snow at 1:23 and the skyline at 1:28.
 All quality levels draw the lanterns in one instanced batch and feed their

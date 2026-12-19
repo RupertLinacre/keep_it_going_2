@@ -363,7 +363,7 @@ void main(){
     vec3 night=mix(vec3(.087,.069,.173),vec3(.009,.006,.056),smoothstep(-.29,.04,p.y));
     night*=.61+ambient;
     night+=vec3(.68,.74,1.)*(star(p,15.)+.48*star(p+6.,22.));
-    vec2 q=uv-vec2(.334*aspect,.326);
+    vec2 q=uv-vec2(.311*aspect,.361);
     float moon=(1.-smoothstep(.058,.06,length(q)))*smoothstep(.044,.046,length(q-vec2(.026,.021)));
     night+=vec3(1.,.72,.34)*(moon*2.7+.135*exp(-length(q)*11.));
     gl_FragColor=vec4(night,edge);
@@ -405,6 +405,27 @@ uniform vec2 size;
 uniform sampler2D mirror,pavement;
 ${enchantedIce}
 varying vec3 world,lightCoord;
+// Snow gets packed down on the stone setts. The pale lip left by
+// shovelling catches exactly the same window projections as the lane.
+vec3 snowLane(vec3 snow,vec2 p,vec2 uv){
+  float edge=texture2D(pavement,uv).r;
+  if(edge<.08)return snow;
+  float drift=.041*sin(3.1*p.x+2.4*p.y)+.02*sin(8.*p.y-4.7*p.x);
+  edge+=drift;
+  vec2 tile=p*vec2(1.28,2.23);
+  tile.x+=.5*mod(floor(tile.y),2.);
+  float variance=hash(floor(tile));
+  vec2 seam=abs(fract(tile)-.5);
+  float mortar=smoothstep(.37,.5,max(seam.x,seam.y));
+  vec3 slates=vec3(.77,.65,.59)*(.8+.32*variance-.23*mortar);
+  // Radial brass and pale granite bands around the clock.
+  float r=length(p-vec2(12.,-1.));
+  float band=1.-smoothstep(.055,.14,min(abs(r-5.22),abs(r-5.64)));
+  slates=mix(slates,vec3(1.67,1.23,.79),band);
+  float bank=1.-smoothstep(.045,.22,abs(edge-.33));
+  float cut=1.-smoothstep(.01,.09,abs(edge-.503));
+  return snow*mix(vec3(1.+.63*bank-.29*cut),slates,smoothstep(.49,.65,edge-.055*variance));
+}
 void main(){
   vec2 uv=gl_FragCoord.xy/size;
   vec2 a=world.xz;
@@ -417,7 +438,7 @@ void main(){
   vec3 received=traced.rgb*traced.rgb;
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
-    if(tour)col=caveFloor(col,a+surfaceOrigin,uv,v);
+    if(tour)col=caveFloor(snowLane(col,a+surfaceOrigin,lightUV),a+surfaceOrigin,uv,v);
   }else{
     float ripple=hash(floor((a+surfaceOrigin)*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);

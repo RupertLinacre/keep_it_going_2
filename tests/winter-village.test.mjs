@@ -9,6 +9,44 @@ import {clusterUniforms} from '../src/clusters.ts'
 import {midnight} from '../src/clock-tower.ts'
 import {iceCave} from '../src/ice-cave.ts'
 
+test('all 24 doorsteps connect to clock square, with the skating pond left clear',t=>{
+  const stacks=Array.from({length:24},()=>new T.Vector3())
+  const route=stream(tourSeed,true,new T.ShaderMaterial(),{...clusterUniforms(),stacks:{value:stacks}},true)
+  t.after(()=>route.dispose())
+  const {pavement}=route.update(route.journey.at(1))
+  const {data,width,height}=pavement.image
+  const index=(x,z)=>Math.floor((z+72)*height/128)*width+Math.floor((x+72)*width/144)
+  const square=index(12,-1)
+  const reached=new Set([square])
+  // Flood the actual snow-line contour, including joins between districts.
+  for(const i of reached){
+    for(const j of [i+1,i-1,i+width,i-width])if(data[j]>=128)reached.add(j)
+  }
+  assert.equal(reached.size,data.filter(x=>x>=128).length)
+  assert.ok(data[index(-9,3.6)]<128)
+  for(const [x,z] of [
+    [-14.9,-1.1],[-3.8,-4.4],[-9.6,-6.6],[-15.5,6.9],[-4.1,6.9],[17.8,-12.1],[5.9,-13.1],
+    [-15.3,-33.2],[13.8,-33.6],[-10,-39.8],[10,-39.8],[-35.6,-38.9],[-31,-17.1],[27.5,-14.3],
+    [57.5,-19.7],[49.6,-37.5],[-37.5,6.7],[-39.4,17.1],[-35.7,25.6],[-25.2,29.8],
+    [-8.6,28.4],[16,28],[26.1,24.8],[26.6,1.5]
+  ])assert.ok(reached.has(index(x,z)),`door at ${x}, ${z}`)
+
+  function skaters(seconds){
+    const p=route.journey.at(seconds)
+    const {kit}=route.update(p)
+    return kit.joints.slice(57,59).map(m=>new T.Vector3().setFromMatrixPosition(m)
+      .add(p.piece.origin).add(new T.Vector3(p.x,0,p.z)))
+  }
+  const start=skaters(1)
+  for(const sec of [2,12,39,84,98,104]){
+    const [a,b]=skaters(sec)
+    assert.ok(a.distanceTo(b)>3)
+    assert.ok(a.distanceTo(start[0])>.01)
+    for(const {x,z} of [a,b])assert.ok(((x+9)/3.92)**2+((z-3.6)/3.19)**2<1)
+  }
+  assert.deepEqual(skaters(1),start)
+})
+
 test('lanterns lift in waves, carry their lights across the snow and reset on rewind',t=>{
   const stacks=Array.from({length:24},()=>new T.Vector3())
   const route=stream(tourSeed,true,new T.ShaderMaterial(),{...clusterUniforms(),stacks:{value:stacks}},true)

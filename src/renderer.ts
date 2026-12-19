@@ -1,3 +1,4 @@
+import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
 import {stream} from './stream'
 import {glitter} from './sleigh'
@@ -121,6 +122,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }))
   base.rotation.x=floor.rotation.x=-Math.PI/2
   const sky=quad(shader.sky,u)
+  let hills:ReturnType<typeof fells>|undefined
   const aurora=quad(shader.northernLights,u)
   aurora.transparent=true
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),sky)
@@ -141,7 +143,12 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gpu.clear()
     if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
     gpu.render(base,camera)
-    if((Math.abs(u.flightX.value)<56||u.lanternSky.value>0)&&!u.bulbOnly.value)blit(aurora,hdr)
+    if(u.bulbOnly.value)return
+    // The moon sets behind the hills. The aurora washes over them
+    // as the sleigh climbs away from the village.
+    if(u.lanternSky.value>0)blit(aurora,hdr)
+    if(u.tour.value&&u.winter.value)gpu.render(hills??=fells(u),camera)
+    if(Math.abs(u.flightX.value)<56)blit(aurora,hdr)
   }
   const downs=bloom.map((_,i)=>quad(shader.down,{
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
