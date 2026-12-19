@@ -261,7 +261,7 @@ export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap
   k.joint=part.joint
   railway(k,map,part,snow,others)
   if(part.district){
-    const stacks=tourScenery(k,map,part.district,snow,part.id)
+    const stacks=tourScenery(k,map,part.district,snow,part.id,others)
     if(part.tree)evergreen(k,map)
     return {k,map,stacks}
   }

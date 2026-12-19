@@ -42,7 +42,8 @@ function smokeRig(){
   return {mesh,u,view,update:(distance,quality)=>update(distance,quality,view)}
 }
 
-test('all seven shows follow the ride power, move with the park and replay exactly',()=>{
+const smokeRides=new Set(['sizzler','surf','wheel','pendulum'])
+test('only the four smoke shows follow the ride power, move with the park and replay exactly',()=>{
   const {mesh,u,view,update}=smokeRig()
   const {source,count,clock}=mesh.material.uniforms
   assert.equal(update(0,2),false)
@@ -58,6 +59,11 @@ test('all seven shows follow the ride power, move with the park and replay exact
       }
       set(1)
       u.surfaceOrigin.value.set(origin.x+ride.x,origin.z+ride.z)
+      if(!smokeRides.has(ride.name)){
+        assert.equal(update(70,2),false,ride.name)
+        set(0)
+        continue
+      }
       assert.equal(update(70,2),true)
       assert.equal(mesh.geometry.instanceCount,6*count.value)
       const first=snapshot()
@@ -73,16 +79,19 @@ test('all seven shows follow the ride power, move with the park and replay exact
       rides++
     }
   }
-  assert.equal(rides,7)
+  assert.equal(rides,4)
   u.power.value=1
   view.setFromProjectionMatrix(new Matrix4().makeOrthographic(500,600,100,-100,-100,100))
   assert.equal(update(14,2),false)
   assert.equal(mesh.geometry.instanceCount,0)
 })
 
-test('one smoke draw scales with quality and the Waltzer keeps venting after the flyby',()=>{
+test('the Waltzer and swing stay clear while active smoke rigs scale with quality',()=>{
   const {mesh,u,update}=smokeRig()
   u.shows.value[1].set(1.5,1)
+  u.swingPower.value=1
+  assert.equal(update(450,2),false)
+  u.power.value=1
   const counts=[]
   for(const quality of [0,1,2]){
     update(450,quality)
@@ -93,7 +102,7 @@ test('one smoke draw scales with quality and the Waltzer keeps venting after the
   u.power.value=u.swingPower.value=1
   for(const show of u.shows.value)show.y=1
   update(450,2)
-  assert.equal(mesh.geometry.instanceCount,7*counts[2])
+  assert.equal(mesh.geometry.instanceCount,4*counts[2])
 })
 
 test('each new smoke rig has paired platform lights with the correct activation zone',()=>{
@@ -102,7 +111,7 @@ test('each new smoke rig has paired platform lights with the correct activation 
     const start=kit.kinds.length
     smokeLights(kit,ride)
     assert.equal(kit.zone,0)
-    assert.equal(kit.kinds.length-start,ride.name==='waltzer'?0:2)
+    assert.equal(kit.kinds.length-start,smokeRides.has(ride.name)?2:0)
     for(let i=start;i<kit.kinds.length;i++){
       assert.equal(kit.kinds[i],'area')
       assert.equal(kit.sources.properties[4*i+3],ride.zone)

@@ -73,6 +73,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   const field=lightField(kit,u,parts.some(p=>p.tall))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
+  const windows=parts[0].map.windowTexture()
   const pavement=parts[0].map.pavementTexture()
   const baked=parts[0].section.district?parts[0].map.texture():Lightmap.join(parts.map(p=>p.map))
   function dispose(){
@@ -88,10 +89,11 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
     clusters.gather.dispose()
     clusters.grid.table.dispose()
     clusters.grid.list.dispose()
+    windows?.dispose()
     pavement?.dispose()
     baked.dispose()
   }
-  return {kit,field,stars,clusters,magic,lanterns,baked,pavement,direct:null,dispose}
+  return {kit,field,stars,clusters,magic,lanterns,baked,pavement,windows,direct:null,dispose}
 }
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false){

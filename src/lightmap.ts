@@ -1,15 +1,17 @@
 import * as T from 'three'
 
 // The tabletop is stationary. Bake window projections and broad contact
-// shadows in world space once, keeping the frame cost to one texture lookup.
+// shadows in world space once. Lapland also stores timed window projections.
 
 const clamp=(x:number)=>Math.min(1,Math.max(0,x))
 const fade=(x:number)=>{const t=clamp(x);return t*t*(3-2*t)}
 
 export class Lightmap {
   private data:Uint8Array
+  windowAt=0
+  private windows?:Uint8Array
   private pavement?:Uint8Array
-  private direct:Uint8Array
+  private direct?:Uint8Array
   private W:number
   private H:number
   private ppm:number
@@ -18,7 +20,6 @@ export class Lightmap {
     this.ppm=density
     const W=this.W=width*density,H=this.H=height*density
     this.data=new Uint8Array(W*H*4)
-    this.direct=new Uint8Array(W*H*3)
     for(let i=3;i<this.data.length;i+=4)this.data[i]=255
   }
   // Sections have local coordinates. Assemble a sliding atlas only when the
@@ -44,6 +45,14 @@ export class Lightmap {
       data[i/4]=Math.max(data[i/4],Math.min(255,128+distance*120))
     })
   }
+  windowTexture(){
+    if(!this.windows)return null
+    const texture=new T.DataTexture(this.windows,this.W,this.H)
+    // Each pair holds brightness and switch-on distance for one house.
+    // Nearest sampling keeps the activation times at the edges discrete.
+    texture.needsUpdate=true
+    return texture
+  }
   pavementTexture(){
     if(!this.pavement)return null
     const texture=new T.DataTexture(this.pavement,this.W,this.H,T.RedFormat)
@@ -62,7 +71,8 @@ export class Lightmap {
     const {W,H}=this
     const data=this.data.slice()
     if(directOnly){
-      for(let i=0;i<W*H;i++)for(let j=0;j<3;j++)data[i*4+j]=this.direct[i*3+j]
+      const direct=this.direct??new Uint8Array(W*H*3)
+      for(let i=0;i<W*H;i++)for(let j=0;j<3;j++)data[i*4+j]=direct[i*3+j]
     }
     const tex=new T.DataTexture(data,W,H)
     tex.minFilter=tex.magFilter=T.LinearFilter
@@ -97,6 +107,23 @@ export class Lightmap {
       const sash=fade((u-.024+pen)/(2*pen))*fade((Math.abs(v)-.041+pen)/(2*pen))
       const direct=border*(.18+.82*sash)*1.7/(1+.31*d*d)
       const bounce=.32*Math.exp(-.33*l*l-.21*d*d)
+      if(this.windowAt){
+        const amount=Math.floor((direct+bounce)*118)
+        if(!amount)return
+        const data=this.windows??=new Uint8Array(this.data.length)
+        const time=this.windowAt/4
+        let slot=data[i]&&data[i+1]!==time?i+2:i
+        if(data[slot]&&data[slot+1]!==time){
+          // At a third overlapping house, keep the two strongest pools.
+          slot=data[i]<data[i+2]?i:i+2
+          if(amount<=data[slot])return
+          data[slot]=0
+        }
+        data[slot]=Math.min(255,data[slot]+amount)
+        data[slot+1]=time
+        return
+      }
+      this.direct??=new Uint8Array(this.W*this.H*3)
       const k=i/4*3
       for(const [j,gain] of [118,48,10].entries()){
         this.direct[k+j]=Math.min(255,this.direct[k+j]+direct*gain)

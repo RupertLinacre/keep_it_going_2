@@ -109,6 +109,7 @@ export class Kit {
   private batches=new Map<T.BufferGeometry,Batch>()
   joint=0
   zone=0
+  lightCue=-1
   readonly sources:{point:number[],properties:number[],flux:number[],bulb:number[]}={point:[],properties:[],flux:[],bulb:[]}
   base=new T.Matrix4()
   local(p:V,r:V,build:()=>void) {
@@ -123,10 +124,11 @@ export class Kit {
     this.kinds.push(kind)
     this.sources.point.push(...new T.Vector3(...p).applyMatrix4(this.base).toArray())
     this.sources.bulb.push(0,0)
-    this.sources.properties.push(this.joint,1,-1,this.zone)
+    this.sources.properties.push(this.joint,1,this.lightCue,this.zone)
     this.sources.flux.push(...new T.Color(color).multiplyScalar(strength).toArray())
   }
   part(shape:Shape, color:number, p:V,s:V,r:V=origin,glow=0,phase=-1,kind?:LightKind){
+    if(glow>0&&phase===-1)phase=this.lightCue
     const g=typeof shape==='string'?shapes[shape]:shape
     if(!this.batches.has(g)) this.batches.set(g,{matrices:[],data:[],paint:[],bulb:[]})
     const b=this.batches.get(g)!

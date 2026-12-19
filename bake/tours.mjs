@@ -7,6 +7,7 @@ import {advance} from '../src/train.ts'
 import {poseCount} from '../src/tour-format.ts'
 import {triangles} from './triangles.mjs'
 import {gzipSync} from 'node:zlib'
+import {buildingPhase} from '../src/festive.ts'
 import {kernels} from './kernels.mjs'
 import {pack} from './pack-tour.mjs'
 
@@ -38,7 +39,7 @@ for(const snow of [true,false]){
     mat.premultiply(kit.joints[joint]).premultiply(origin)
     // Bake the steady part only. No ghost illumination from the staged
     // tree, cave, clock, ride chases or strings that wake up on approach.
-    const gain=zone===0?.72:zone===1?.28:zone===4&&phase>=-1?.74:0
+    const gain=zone===0?.72:zone===1?.28:zone===4&&phase>=-1&&phase<buildingPhase?.74:0
     return {joint:0,emission:glow>=.5?glow*gain:0}
   })
   // Parameterise by distance so a paused, boosted or restarted train

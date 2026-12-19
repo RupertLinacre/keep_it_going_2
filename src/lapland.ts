@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Kit,origin,type V,navy,cream,gold} from './kit.ts'
+import {firStyles} from './festive.ts'
 import {tau} from './motion.ts'
 import type {Lightmap} from './lightmap.ts'
 
@@ -23,11 +24,17 @@ export function cabin(k:Kit,map:Lightmap|null,x:number,z:number,yaw:number,size:
     k.part(gable,color,[0,3.64,0],[2.84,1.19,4.02])
     for(const side of [-1,1]){
       const roll=-side*.636
+      if(k.lightCue>0){
+        for(let j=0;j<10;j++){
+          const z=-2.2+j*.49
+          k.dot(j%2?0x11f58a:0xff3041,[side*2.84,2.54,z],.089,5.6)
+        }
+      }
       k.part('box',wood,[side*1.43,3.81,0],[3.6,.29,4.97],[0,0,roll])
       k.part('soft',snow,[side*1.49,4.031,0],[3.81,.36,5.11],[0,0,roll])
       for(let j=0;j<8;j++){
         const u=(j+.43)/8
-        k.dot(j%4===0?red:honey,[side*u*2.84,4.626-2.11*u,2.5],.068,4.8)
+        k.dot([0xff3446,honey,0x19ff86,cream][j%4],[side*u*2.84,4.75-2.11*u,2.54],.095,5.8)
       }
     }
     k.part('round',snow,[0,5.061,0],[.46,.336,5.067])
@@ -67,30 +74,53 @@ export function gift(k:Kit,x:number,z:number,w:number,color:number){
   k.part('box',gold,[x,w*.5,z],[w*.146,w*1.009,w*1.009])
   for(const side of [-1,1])k.part('bead',honey,[x+side*w*.127,w*1.056,z],[w*.164,w*.082,.062],[0,0,side*.42])
 }
-export function tree(k:Kit,map:Lightmap|null,x:number,z:number,h:number,festive=false){
+export function tree(k:Kit,map:Lightmap|null,x:number,z:number,h:number,festive=false,variant?:number){
+  const style=variant===undefined?undefined:firStyles[variant]
+  const tiers=style?.tiers??3,width=style?.width??.29
+  const palette=style?.lights??[red,honey,0x54ffdc,honey,cream]
   map?.occlude(x,z,h*.387,.66)
   k.part('pole',wood,[x,h*.184,z],[h*.047,h*.362,h*.047])
-  for(let j=0;j<3;j++){
-    const r=h*(.29-.059*j), y=h*(.342+j*.218), ht=h*(.471-.059*j)
-    k.part(firCone,fir,[x,y,z],[r,ht,r])
+  for(let j=0;j<tiers;j++){
+    const t=j/(tiers-1)
+    const r=h*width*(1-.41*t),ht=h*((tiers===4?.382:.471)-.118*t)
+    const y=h*(.11+t*(tiers===4?.605:.494))+ht*.5
+    k.part(firCone,style?.needles??fir,[x,y,z],[r,ht,r])
     k.part(firCone,snow,[x,y+ht*.13,z],[r*.884,ht*.819,r*.884])
-    if(festive){
-      const n=Math.round(r*15)
-      for(let i=0;i<n;i++){
-        const a=tau*i/n, f=.085+.052*Math.sin(5*a)
-        const p:V=[x+Math.cos(a)*r*(1.04-f),y+ht*(f-.5),z+Math.sin(a)*r*(1.04-f)]
-        k.dot([red,honey,0x54ffdc,honey,cream][i%5],p,.114,8.5,a*3+j*2.,h<8?'smallTree':'tree')
+    if(!festive)continue
+    const n=Math.round(r*(variant===3?17:tiers===4?12:15))
+    for(let i=0;i<n;i++){
+      const a=tau*i/n
+      // Scallops, falling icicles, red and gold baubles, a spiral and
+      // strings of candlelight. Follow the actual taper of each bough.
+      const f=variant===1?.06:variant===2?.12+.09*Math.sin(4*a):
+        variant===3?.036+.43*i/n:variant===4?.092+.049*Math.cos(3*a):.085+.052*Math.sin(5*a)
+      // Keep the spiralling strand above the second, snow-covered cone.
+      const radius=r*(variant===3&&f>.22?.92-1.08*(f-.22):1.04-f)
+      const p:V=[x+Math.cos(a)*radius,y+ht*(f-.5),z+Math.sin(a)*radius]
+      const phase=variant===undefined?a*3+j*2:100*(variant+1)+a*2+j*2
+      const colour=palette[(i+j)%palette.length]
+      if(variant===1&&i%3===0){
+        const tip:V=[p[0],p[1]-.16-.13*Math.sin(a*3),p[2]]
+        k.bar(0x99edff,p,tip,.035,1.8,phase)
+        p[1]=tip[1]
       }
+      if(variant===4&&i%3===0)k.part('pole',cream,[p[0],p[1]-.12,p[2]],[.048,.23,.048])
+      k.dot(colour,p,variant===2&&i%3===0?.146:variant===undefined?.114:.109,8.5,phase,h<8?'smallTree':'tree')
     }
   }
   if(festive){
-    k.part('star',gold,[x,h*1.043,z],[h*.094,h*.094,.94],[0,-.13,0],3.4)
-    k.part('star',cream,[x,h*1.043,z+.16],[h*.059,h*.059,.75],[0,-.13,0],3)
-    // Mark the legacy tree fill so individual bulbs can take it over.
-    k.spill([x,h*.267,z],honey,3,'treeFill')
+    const topper:V=[x,h*1.043,z]
+    if(variant===1||variant===3){
+      k.part('spark',palette[1],topper,[h*.112,h*.14,.92],[0,-.13,0],4)
+      k.part('spark',cream,[x,topper[1],z+.11],[h*.053,h*.062,.56],[0,0,Math.PI/4],3)
+    }else{
+      k.part('star',gold,topper,[h*.094,h*.094,.94],[0,-.13,0],3.4)
+      k.part('star',cream,[x,h*1.043,z+.16],[h*.059,h*.059,.75],[0,-.13,0],3)
+    }
+    k.spill([x,h*.267,z],palette[1],3,'treeFill')
     for(let j=0;j<8;j++){
       const a=tau*j/8
-      k.spill([x+h*.235*Math.cos(a),h*.141,z+h*.235*Math.sin(a)],j%2?honey:0xff5630,.82,'treeFill')
+      k.spill([x+h*.235*Math.cos(a),h*.141,z+h*.235*Math.sin(a)],palette[j%palette.length],.82,'treeFill')
     }
   }
 }

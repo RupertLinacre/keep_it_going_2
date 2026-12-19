@@ -48,6 +48,12 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
     k.part('drum',honey,[door,1.96,2.22],[.281,.1,.281],front,2.65)
     k.part('soft',snow,[door,.15,2.37],[1.46,.29,.7])
     k.spill([door,1.79,2.66],0xff9037,1.42)
+    // Strings along both side eaves stay visible from the elevated camera.
+    const edge=inn?[0xff2045,lemon]:shop?[stripe,cream]:[0x409bff,0x9dfaff]
+    for(const s of [-1,1])for(let i=0;i<=9;i++){
+      const y=eave-(style==='bakery'?.64:inn?.21:.08)-.18*Math.sin(i*Math.PI/9)
+      k.dot(edge[i%2],[s*(style==='bakery'?2.75:2.53),y,-1.98+.44*i],.092,5.7)
+    }
     if(shop){
       // Striped awnings with a scalloped fringe. The toys and loaves
       // sit in front of warm glass so their silhouettes stay visible.
@@ -66,7 +72,8 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
         const cloth=j%2?stripe:cream
         k.part('box',cloth,[j*.48,2.93,2.57],[.481,.17,1.43],[.45,0,0])
         k.part('round',cloth,[j*.48,2.51,3.18],[.485,.45,.16])
-        k.dot(lemon,[j*.48,2.29,3.14],.068,4.7)
+        const bulbs=style==='toys'?[0xff368a,0x37e7ff,lemon,0x47ff90]:[red,cream]
+        k.dot(bulbs[(j+5)%bulbs.length],[j*.48,2.29,3.22],.095,6)
       }
       if(style==='bakery'){
         k.part(gable,color,[0,eave+.64,0],[2.81,1.29,4.05])
@@ -75,11 +82,17 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
           k.part('soft',snow,[i*1.48,eave+.82,0],[3.72,.38,5.17],[0,0,-i*.66])
           k.part(loop,gold,[i*.34,4.2,2.21],[1.45,1.23,1],[0,0,i*.46],.85)
           k.bar(gold,[i*.56,3.81,2.19],[-i*.49,4.75,2.19],.115,.8)
-          for(let j=1;j<=7;j++)k.dot(cream,[i*.35*j,5.14-j*.261,2.54],.089,3.9)
+          for(let j=1;j<=7;j++)k.dot(j%2?cream:0xff243b,[i*.35*j,5.14-j*.261,2.57],.104,6.2)
         }
       }else{
         k.part(mansard,pine,[0,4.47,0],[4,1.92,3.6])
         k.part(mansard,snow,[0,4.79,0],[3.79,1.82,3.39])
+        // Jewel-coloured bunting between the turret and the toy shop eaves.
+        for(let j=0;j<=12;j++){
+          const p:V=[-1.32+.31*j,4.03-.37*Math.sin(Math.PI*j/12),2.39]
+          k.dot([0xff2385,0xffa728,0x4bffcc,0x428bff][j%4],p,.105,6)
+          if(j%4===2)k.part('star',lemon,[p[0],p[1]-.26,2.39],[.16,.16,.26],origin,3.5)
+        }
         // A striped corner turret and a wrapped parcel on the roof.
         k.part('drum',stripe,[-1.68,4.52,1.43],[.92,2.18,.92])
         k.part('cone',red,[-1.68,6.56,1.43],[1.27,2.31,1.27])
@@ -112,6 +125,13 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
           windowAt(i*1.29,5.84,2.1,0,.74,.73)
           for(const j of [-1,1])k.part('soft',snow,[i*1.29+j*.39,6.76,1.61],[1.13,.23,1.93],[0,0,-j*.53])
         }
+        // Double evergreen swags and hanging gold stars on the upper floor.
+        for(let j=-9;j<=9;j++){
+          const y=5.16-.39*Math.abs(Math.sin(j*Math.PI/9))
+          k.dot(pine,[j*.28,y,2.23],.17)
+          k.dot(j%3?lemon:0xff3844,[j*.28,y,2.42],.099,6.3)
+          if(j%4===0)k.part('star',gold,[j*.28,y-.28,2.38],[.172,.172,.27],origin,3)
+        }
         stack.y=7.79
       }else{
         // Stepped Dutch gable with a glowing attic roundel.
@@ -123,7 +143,14 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
         k.part('drum',trim,[0,6.04,2.14],[.77,.26,.77],front)
         k.part('drum',honey,[0,6.04,2.33],[.573,.18,.573],front,3)
         k.part('star',red,[0,6.04,2.45],[.38,.38,.29])
-        for(let j=-5;j<=5;j++)k.dot(lemon,[j*.43,5+.018*j*j,2.16],.082,5)
+        // A frosty fringe follows the stepped outline of the facade.
+        for(let j=-8;j<=8;j++){
+          const x=.294*j,y=7.92-.58*Math.floor((Math.abs(j)+.5)/2)
+          const end:V=[x,y-.16-(j%2?0:.25),2.19]
+          k.bar(0x66aaff,[x,y,2.19],end,.036,1.62)
+          k.dot(j%2?0xb3feff:0x368cff,end,.091,6)
+        }
+        for(let j=-5;j<=5;j++)k.dot(j%2?0x6fffff:cream,[j*.43,5+.018*j*j,2.16],.082,5)
         stack.y=7.7
       }
     }

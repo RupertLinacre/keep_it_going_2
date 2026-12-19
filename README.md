@@ -63,6 +63,11 @@ Distance and streak continue through the station. Your answers set the pace.
 
 The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
+Windows, eaves and market stalls light up on the sleigh's first pass
+and stay lit until the next visit. The same distance cues turn on the
+window light on the snow. Five styles of decorated fir surround the
+village. Blue lamps shine up through the ice, the skaters leave fading
+trails and two fires flicker by the rink.
 `snow-lanes.ts` draws the paths into a shared distance map so the cobbles
 and snowbanks receive the same window and sleigh light as the snow.
 `fells.ts` draws the surrounding hills, pines and distant hamlets in one
@@ -72,7 +77,8 @@ At the festival, 256 paper lanterns light in waves as the sleigh approaches.
 All quality levels draw the lanterns in one instanced batch and feed their
 moving flames into the shared lighting volume.
 
-All seven rides release coloured smoke as they start up. Paired jets,
+The Sizzler, Miami Surf, pendulum and wheel release coloured smoke as
+they start up. The swings, Helter Skelter and Waltzer stay clear. Paired jets,
 low fog and backlit plumes follow the same distance clock as each ride.
 The Waltzer also takes over the two sweeping spotlights as the train
 approaches. Visible smoke across the whole park shares one instanced draw.

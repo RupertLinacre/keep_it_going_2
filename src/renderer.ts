@@ -72,6 +72,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     beamShadow:{value:beamShadow.depthTexture as T.Texture},beamVP:{value:new T.Matrix4()},
     swingPower:{value:0},swingAngle:{value:0},chairs:{value:Array.from({length:seats},()=>new T.Vector3())},
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
+    villageDistance:{value:0},windowMap:{value:neutral},
     pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
     fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
     trainPos:{value:new T.Vector3()},answerBoost:{value:0},
@@ -110,7 +111,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     kit.finish(models,surface)
     const field=lightField(kit,u)
     const clusters=clusteredLights(kit,field.mesh.geometry,u)
-    return {kit,models,magic,lanterns:null,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,magic,lanterns:null,stars:glints(kit,u),field,clusters,windows:null,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
   const glacialDust=caveGlitter(u)
@@ -226,7 +227,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour)
     const pass=running?.journey.at(time)
     const fixed=snow?winter:fair
-    const {kit,models,magic,lanterns,stars,field,clusters,pavement,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const {kit,models,magic,lanterns,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
     const course=pass??fixed
     const {point}=course
     u.endless.value=!!pass
@@ -250,6 +251,8 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     u.mode.value=pass?1:transport?(mode===3?2:mode):0
     u.clustered.value=u.mode.value!==0&&mode!==3&&(quality>0||mode===4)
     u.bulbOnly.value=mode===4&&u.clustered.value
+    u.villageDistance.value=pass?.metres??0
+    u.windowMap.value=windows??neutral
     u.pavement.value=pavement??neutral
     u.baked.value=u.mode.value!==0&&direct?direct:baked
     u.fieldRows.value=field.rows

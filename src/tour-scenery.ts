@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {Kit,cream,lemon,pink,aqua,plum,navy,gold,origin,type V} from './kit.ts'
 import {house,type House} from './village-houses.ts'
+import {wiring,villageCues,firStyles} from './festive.ts'
+import type {Section} from './journey.ts'
 import {clockTower} from './clock-tower.ts'
 import {iceCave} from './ice-cave.ts'
 import {snowGlobe} from './winter-landmarks.ts'
@@ -41,10 +43,12 @@ function gallery(k:Kit,map:Lightmap,side:number,snow:boolean,x=28*side){
   map.pool(mouth,6,4,0xffb33d,45)
 }
 
-export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number){
+export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number,layout:Section[]){
+  const wire=wiring(k,map,villageCues(snow?layout:[]))
   const stacks:T.Vector3[]=[]
+  let variant=id
   function tree(x:number,z:number,h:number,lit=false){
-    village.tree(k,map,x,z,h,lit)
+    village.tree(k,map,x,z,h,lit,lit?variant++%firStyles.length:undefined)
   }
   function lamp(x:number,z:number){
     village.lamp(k,map,x,z)
@@ -52,7 +56,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   }
   function hut(x:number,z:number,angle:number,size:number,color:number,style:House,to:Corner){
     doorstep(map,x,z,angle,size,style,to)
-    stacks.push(house(k,map,x,z,angle,size,color,style))
+    wire(x,z,()=>stacks.push(house(k,map,x,z,angle,size,color,style)))
   }
   k.zone=snow?4:0
   if(id===0)gallery(k,map,-1,snow)
@@ -137,7 +141,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='village'){
     // The raised return curls around the clock square and crosses
     // the low line on the far side of the frozen pond.
-    clockTower(k,map)
+    wire(12,-9,()=>clockTower(k,map))
     for(let i=2;i<14;i++){
       const a=tau*i/14
       village.gift(k,12+3.48*Math.sin(a),-9+3.48*Math.cos(a),.69+.19*Math.sin(i*4),[pink,plum,aqua,0xe43132][i%4])
@@ -154,7 +158,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
       tree(x,z,h,true)
     const offset=map.offset.clone()
     map.offset.set(0,0,0)
-    k.local([-offset.x,0,-offset.z],origin,()=>town(k,map))
+    k.local([-offset.x,0,-offset.z],origin,()=>town(k,map,wire))
     map.offset.copy(offset)
     for(const [x,z] of [[-12,1],[-6,.7],[9,-5],[15,-5],[-18,10],[8,6],[19,4],[-24,2]])lamp(x,z)
     for(const [x,z] of [[-8,2.45],[-4,3],[10,6],[18,1],[16,-12],[-19,.65]])village.snowman(k,map,x,z)

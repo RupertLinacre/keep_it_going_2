@@ -2,7 +2,6 @@ import * as T from 'three'
 import {sampleField} from './irradiance.ts'
 import {centre,districts,stops} from './tour.ts'
 import type {Kit} from './kit.ts'
-import {nozzle} from './waltzer-show.ts'
 
 const {smoothstep}=T.MathUtils
 
@@ -40,12 +39,9 @@ const minOpacity=.002
 type Pair=[x:number,y:number,z:number,dx:number,dy:number,dz:number,spread:number,strength:number]
 type Rig={colours:[number,number],jets:[Pair,Pair,Pair]}
 type Ride=ReturnType<typeof stops>[number]
-const rigs:Record<Ride['name'],Rig>={
+const rigs:Partial<Record<Ride['name'],Rig>>={
   sizzler:{colours:[0xff3885,0x29ddff],jets:[
     [9,.6,-1,1.6,5.9,-2,3.8,1.25],[7,.65,6,-6,.9,1.6,3.6,.94],[3,.5,-8,3.2,4,-1,3.8,1],
-  ]},
-  helter:{colours:[0xff8845,0xff428a],jets:[
-    [4.6,.6,0,1.1,6.5,-2,3.3,1],[4,.6,3,-3,.65,2.6,3,.78],[2.8,9.4,-1,1.8,3.1,-2,2.9,.75],
   ]},
   surf:{colours:[0x18ecff,0xff279d],jets:[
     [9,.9,2,1.7,10,-1,4.1,1.4],[7,1,3,-6,.8,2.3,3.7,1],[6,8,-2,3.4,4.8,-1,3.2,1],
@@ -56,19 +52,13 @@ const rigs:Record<Ride['name'],Rig>={
   pendulum:{colours:[0xff3d67,0x568aff],jets:[
     [5.5,1,4.2,3.7,8.4,-1,4.1,1.45],[8,.65,3,-6,1,2,3.7,.95],[5.5,1,-4.2,-2,7.5,1,4,1.15],
   ]},
-  waltzer:{colours:[0xff248c,0x25bfff],jets:[
-    [nozzle.x,nozzle.y,nozzle.z,-1.3,6,-4,4.6,1.65],[nozzle.x,nozzle.y,nozzle.z,-3,-1.2,7,4.2,1.1],[8,1,2,1.7,7,-2,4,1.35],
-  ]},
-  swing:{colours:[0x33ffdc,0xff4db7],jets:[
-    [6.9,.5,-2,1.1,8.3,-2,3.8,1.3],[6,.65,4,-4.4,.7,2,3.4,.95],[3,.5,-6,-2,5,-1,4,1.1],
-  ]},
 }
 
-// The Waltzer already has physical spotlights. Give the other six pairs
-// of main jets matching uplights that spill onto the pad and passing cars.
+// Only fit uplights to the platforms that still have jets.
 export function smokeLights(k:Kit,ride:Ride){
-  if(ride.name==='waltzer')return
-  const {colours,jets}=rigs[ride.name]
+  const rig=rigs[ride.name]
+  if(!rig)return
+  const {colours,jets}=rig
   const [x,y,z]=jets[0]
   const previous=k.zone
   k.zone=ride.zone
@@ -83,7 +73,9 @@ export function smokeLights(k:Kit,ride:Ride){
 const outlets=districts(false).flatMap((district,i)=>{
   const origin=centre(false,i)
   return stops(district).flatMap(({x,z,zone,name})=>{
-    const {colours,jets}=rigs[name]
+    const rig=rigs[name]
+    if(!rig)return []
+    const {colours,jets}=rig
     return jets.flatMap(([px,py,pz,dx,dy,dz,spread,strength],bank)=>[-1,1].map(side=>{
       const start=new T.Vector3(origin.x+x+side*px,py,origin.z+z+pz)
       const drift=new T.Vector3(side*dx,dy,dz)
@@ -198,7 +190,7 @@ export function rideSmoke(u:Record<string,T.IUniform>,surfaces:T.Texture,compact
   const active:typeof outlets=[]
   const eye=new T.Vector3()
   function power(zone:number):number{
-    return zone===3?u.power.value:zone===9?u.swingPower.value:u.shows.value[zone-10].y
+    return zone===3?u.power.value:u.shows.value[zone-10].y
   }
   function update(metres:number,quality:number,view:T.Frustum){
     const origin=u.surfaceOrigin.value as T.Vector2

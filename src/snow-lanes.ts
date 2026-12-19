@@ -1,6 +1,7 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 import {Kit,origin,cream,lemon,gold,navy,type V} from './kit.ts'
 import type {Lightmap} from './lightmap.ts'
+import {firePhase,icePhase,skating,type WireBuilding} from './festive.ts'
 import type {House} from './village-houses.ts'
 import {lamp} from './lapland.ts'
 import {bench} from './midway.ts'
@@ -90,20 +91,51 @@ function person(k:Kit,coat:number,hat:number,skating=false){
   }
 }
 
-const pond=[-9,3.6],skater=57
+const skater=57
 export function poseSkaters(k:Kit,x:number,z:number,metres:number){
+  const {rx,rz,rate,offset}=skating
   for(let i=0;i<2;i++){
-    const t=metres*.061+i*3.21
-    const dx=2.74*Math.sin(t),dz=1.94*Math.cos(t)
-    k.joints[skater+i].makeRotationY(Math.atan2(2.74*Math.cos(t),-1.94*Math.sin(t)))
-      .setPosition(x+pond[0]+dx,.194,z+pond[1]+dz)
+    const t=metres*rate+i*offset
+    const dx=rx*Math.sin(t),dz=rz*Math.cos(t)
+    k.joints[skater+i].makeRotationY(Math.atan2(rx*Math.cos(t),-rz*Math.sin(t)))
+      .setPosition(x+skating.x+dx,.194,z+skating.z+dz)
   }
 }
 
+function brazier(k:Kit,map:Lightmap,x:number,z:number,seed:number){
+  map.occlude(x,z,1.15,.81)
+  k.local([x,0,z],origin,()=>{
+    k.part('drum',navy,[0,.18,0],[.56,.36,.56])
+    k.part('taper',0x6a3542,[0,.44,0],[.78,.49,.78],[0,0,Math.PI])
+    k.part('drum',gold,[0,.7,0],[.8,.09,.8])
+    k.part('drum',0xff3612,[0,.76,0],[.73,.07,.73],origin,2.2,firePhase+seed)
+    for(const side of [-1,1]){
+      k.bar(wood,[-.6,.84,side*.32],[.6,.85,-side*.32],.103)
+    }
+    for(let i=0;i<7;i++){
+      const a=i*tau/7,r=i?.4:0
+      const h=i?.77+.25*Math.cos(i*3):1.43
+      k.part('cone',i%2?0xff5216:0xff9d22,[r*Math.sin(a),.78+h*.5,r*Math.cos(a)],
+        [.247,h,.247],[0,0,Math.cos(a)*.24],4.6,firePhase+seed+i)
+      k.part('bulb',lemon,[.32*Math.sin(a),1.32,.32*Math.cos(a)],[.047,.068,.047],origin,6,firePhase+100+seed+i)
+    }
+    k.lightCue=firePhase+seed
+    k.spill([0,1.29,0],0xff681a,5.6)
+    k.lightCue=-1
+  })
+}
+
 function rink(k:Kit,map:Lightmap){
-  const [x,z]=pond
+  const {x,z}=skating
   k.part('disc',snow,[x,.05,z],[4.11,.14,3.42])
-  k.part('disc',0x4c97be,[x,.14,z],[3.92,.1,3.19],origin,.23)
+  k.part('disc',0x188bff,[x,.14,z],[3.92,.1,3.19],origin,1,icePhase)
+  // A ring of submerged lamps casts blue light onto the skaters and snow.
+  for(let i=0;i<14;i++){
+    const a=tau*i/14
+    k.spill([x+3.76*Math.sin(a),.28,z+3.1*Math.cos(a)],i%2?0x197aff:0x20ccff,1.78)
+  }
+  k.spill([x,.31,z],0x198eff,3.2)
+  for(const side of [-1,1])brazier(k,map,x+side*2.95,z+3.28,side<0?0:17)
   for(let i=0;i<28;i++){
     const a=tau*i/28
     k.part('bead',snow,[x+4*Math.sin(a),.109,z+3.29*Math.cos(a)],[.54,.23+.051*Math.cos(7*a),.46])
@@ -112,7 +144,7 @@ function rink(k:Kit,map:Lightmap){
   for(let i=0;i<3;i++){
     const a=1.87*i
     const at=(j:number):V=>[x+(2.78-.24*i)*Math.sin(a+j*.18),.191,z+(1.95+.19*i)*Math.cos(a+j*.18)]
-    for(let j=0;j<15;j++)k.bar(0x96d7fc,at(j),at(j+1),.017,.31)
+    for(let j=0;j<15;j++)k.bar(0x99edff,at(j),at(j+1),.019,1.22)
   }
   for(const s of [-1,1]){
     const a=x+s*3.58
@@ -154,7 +186,6 @@ function postbox(k:Kit,map:Lightmap,x:number,z:number,yaw:number){
 // Timber market cabins in the open spaces between the larger shops.
 function stall(k:Kit,map:Lightmap,x:number,z:number,yaw:number,paint:number){
   map.occlude(x,z,2.7,.8)
-  map.pool(x+1.45*Math.sin(yaw),z+1.45*Math.cos(yaw),3.3,0xff9b3a,53)
   k.local([x,0,z],[0,yaw,0],()=>{
     k.part('soft',wood,[0,.53,0],[3.34,1.06,1.91])
     k.part('box',paint,[0,1.47,-.87],[3.22,2.63,.19])
@@ -175,7 +206,7 @@ function stall(k:Kit,map:Lightmap,x:number,z:number,yaw:number,paint:number){
   })
 }
 
-export function town(k:Kit,map:Lightmap){
+export function town(k:Kit,map:Lightmap,wire:WireBuilding){
   streets(map)
   rink(k,map)
   postbox(k,map,1.7,4.54,-.36)
@@ -192,11 +223,10 @@ export function town(k:Kit,map:Lightmap){
     bench(k,x,z,a)
     map.occlude(x,z,1.58)
   }
-  stall(k,map,23.5,1,.16,red)
-  stall(k,map,32,7.9,-.26,pine)
-  stall(k,map,-25,17.65,.12,red)
-  stall(k,map,9,24,-.3,red)
-  stall(k,map,-30,-46,.28,pine)
+  for(const [x,z,yaw,paint] of [[23.5,1,.16,red],[32,7.9,-.26,pine],[-25,17.65,.12,red],
+    [9,24,-.3,red],[-30,-46,.28,pine]]){
+    wire(x,z,()=>stall(k,map,x,z,yaw,paint))
+  }
   for(const [x,z] of [[-19,8],[-2,10.4],[6,6.74],[20,7],[28,3],[38,14],[14,16.9],[0,21],[-12,16.6],
     [-29,9],[-39,19],[-24,-11],[-30,-25],[27,-13],[32,-4],[53,-8],[-19,-42],[3,-40],[24,-27]]){
     lamp(k,map,x,z)

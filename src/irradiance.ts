@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {buildingPhase,firePhase,icePhase} from './festive.ts'
 import {profile} from './light-profile.ts'
 import {jointCount,type Kit} from './kit.ts'
 
@@ -17,7 +18,16 @@ uniform float midway;
 uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
 uniform vec2 treeCue,winterCue;
-uniform float clockCue;
+uniform float clockCue,villageDistance;
+const float buildingPhase=${buildingPhase}.,firePhase=${firePhase}.,icePhase=${icePhase}.;
+float switchOn(float metres){
+  float d=villageDistance-metres;
+  return smoothstep(0.,3.2,d)*(1.+.36*(1.-smoothstep(3.2,7.,d)));
+}
+float emberAge(float phase){return fract(cycle*18.+phase*.618);}
+float flicker(float seed){
+  return 1.+.24*sin(cycle*257.6106+seed*5.)+.14*sin(cycle*446.1062+seed*13.);
+}
 uniform vec4 riders;
 float rideGain(float zone){return shows[int(zone)-10].y;}
 uniform vec3 trainPos;
@@ -28,6 +38,14 @@ float intensity(vec3 p,vec3 data){
   if((zone==14.||zone==9.)&&phase>=0.&&zone==midway){
     float passing=1.-smoothstep(1.4,5.8,d);
     g*=1.+1.15*passing*passing;
+  }
+  if(zone==4.&&phase>=firePhase){
+    if(phase>=firePhase+100.)return g*(1.-smoothstep(.42,1.,emberAge(phase)));
+    return g*flicker(phase-firePhase);
+  }
+  if(zone==4.&&phase>=buildingPhase){
+    float delay=.27*max(0.,p.y-2.);
+    return g*switchOn(phase-buildingPhase+delay);
   }
   if(zone==6.){
     float age=treeCue.y;
@@ -134,6 +152,17 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     vec3 wash=mat3(vec3(1.,.01,.24),vec3(.01,.78,1.),vec3(1.,.33,.016))*weight;
     flash*=.64*power;
     return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.27+1.94*ripple*ripple+flash)*sparkle);
+  }else if(zone==4.&&phase>=buildingPhase){
+    // Keep the glass and the spill in the colours of the actual decorations.
+    float chase=.5+.5*cos(seed*18.85+phase*.87-t*5.);
+    gain=.55+.38*slow+.28*shimmer+.55*chase*chase+3.4*flash;
+  }else if(zone==4.&&phase>=100.){
+    float style=floor(phase/100.);
+    float wave=.5+.5*cos(phase-(style==4.?8.:4.)*t);
+    if(style==2.)wave=pow(wave,4.);
+    if(style==3.)wave=slow;
+    if(style==5.)wave=shimmer*.5+.27;
+    gain=.32+.37*slow+.79*wave*wave+3.45*flash;
   }else if(zone==4.&&phase< -1.){
     gain=.63+.41*shimmer+flash*2.4;
   }else if(zone==4.){

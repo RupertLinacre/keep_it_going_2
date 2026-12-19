@@ -1,4 +1,5 @@
 import {enchantedIce} from './winter-effects'
+import {skating} from './festive.ts'
 import {jointCount} from './kit.ts'
 import {sampleClusters} from './clusters'
 import {transportShader} from './transport'
@@ -13,11 +14,25 @@ varying vec3 emission;
 void main(){
   mat4 m=joints[int(info.x)]*instanceMatrix;
   vec4 p=m*vec4(position,1.);
+  if(info.w==4.&&info.z>=firePhase){
+    float seed=info.z-firePhase;
+    if(seed>=100.){
+      float age=emberAge(info.z);
+      p.xyz+=age*vec3(.39*sin(seed*7.+age*4.),1.45+.53*cos(seed),.26*cos(seed*3.));
+    }else{
+      float tip=max(0.,position.y+.5);
+      p.y+=tip*(flicker(seed)-1.);
+      p.x+=tip*.16*sin(cycle*182.2124+seed*6.);
+    }
+  }
   world=p.xyz;
   mat3 b=mat3(m);
   N=normalize(b*(normal/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
   float flash;
   albedo=bulbLight(paint,info,bulb,flash);
+  if(info.w==4.&&info.z>=buildingPhase&&info.z<firePhase){
+    albedo=mix(vec3(.036,.075,.17),albedo,smoothstep(0.,2.8,villageDistance-(info.z-buildingPhase)));
+  }
   emission=info.yzw;
   gl_Position=projectionMatrix*viewMatrix*p;
 }`
@@ -49,7 +64,7 @@ ${sampleClusters}
 ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
-uniform sampler2D baked;
+uniform sampler2D baked,windowMap;
 uniform vec3 lamps[4],coach[4];
 vec3 windowLight(vec3 p,vec3 n){
   vec3 color=vec3(0.);
@@ -210,6 +225,12 @@ vec3 snowSurface(vec3 world,vec3 v,vec3 normal,float sun,vec4 lightmap,vec4 trac
     vec3 n=normalize(normal+vec3(slope.x+.034*(flake-.5),0.,slope.y));
     vec3 moon=vec3(.038,.066,.153)+sun*vec3(.065,.106,.218);
     vec3 spill=illuminate(world,n,v,vec3(.53,.401,.279));
+    #if defined(TOUR) && TOUR==1
+    // Two overlapping sash projections can switch on at different times.
+    vec4 panes=texture2D(windowMap,surfaceUV(world.xz));
+    float warm=dot(panes.rb,vec2(switchOn(panes.g*1020.),switchOn(panes.a*1020.)));
+    lightmap.rgb+=warm*vec3(1.,.407,.085);
+    #endif
     if(bulbOnly)return spill*.83*mix(.28,1.,lightmap.a)*mix(.3,1.,traced.a);
     if(mode==0){
       if(lighting)spill+=lightmap.rgb*vec3(2.24,1.89,1.38);
@@ -235,6 +256,27 @@ vec3 fogged(vec3 rgb,vec3 p){
 // Store the nearest visible surface before running the long light loops.
 export const geometry=driveLight+/* glsl */`
 in vec3 world,N,albedo,emission;
+uniform vec2 surfaceOrigin;
+vec3 underIce(){
+  vec2 local=world.xz+surfaceOrigin-vec2(${skating.x},${skating.z});
+  vec2 q=local/vec2(3.92,3.19);
+  float a=cycle*6.2831853;
+  // Drifting bands beneath the frost, deepest blue at the centre.
+  float r=length(q);
+  float bend=sin(q.x*5.+2.*a)+.4*sin(q.y*7.-q.x*4.+a);
+  float ray=sin(q.y*9.+q.x*3.+bend+a);
+  float rim=smoothstep(.68,1.,r);
+  vec3 c=mix(vec3(.008,.079,.49),vec3(.014,.48,1.35),.18+.13*ray+.57*r);
+  c+=vec3(.046,.62,.91)*(rim+.19*pow(.5+.5*ray,5.));
+  // Fade a pair of luminous skate tracks in angular distance behind the blades.
+  vec2 path=local/vec2(${skating.rx},${skating.rz});
+  float d=abs(length(path)-1.);
+  float angle=villageDistance*${skating.rate}-atan(path.x,path.y);
+  float age=min(mod(angle,6.2831853),mod(angle+${skating.offset},6.2831853));
+  float trail=(1.-smoothstep(.0,1.94,age))*(1.-smoothstep(.0,.046,d));
+  float glint=sin(dot(floor(local*11.),vec2(2.87,7.91))+a*11.);
+  return c+vec3(.34,.97,1.28)*(.86*trail+.21*smoothstep(.986,1.,glint));
+}
 #ifdef COMPACT
 layout(location=0) out vec4 surface;
 #else
@@ -247,6 +289,8 @@ void main(){
   if(n.z<0.)n.xy=(1.-abs(n.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),n.xy));
   // Two 10-bit octahedral coordinates and a 4-bit zone fit exactly in
   // one float. Reserve zero for background and keep full depth precision.
+  vec3 pigment=albedo;
+  if(emission.z==4.&&emission.y==icePhase)pigment=underIce();
   uvec2 oct=uvec2(round((n.xy*.5+.5)*1023.));
   uint packedNormal=oct.x|(oct.y<<10u)|((uint(round(emission.z))+1u)<<20u);
   #ifdef COMPACT
@@ -254,10 +298,10 @@ void main(){
   // dark starts of bulb chases and the high peaks of the star in range.
   uvec3 bytes=uvec3(packedNormal,packedNormal>>8u,packedNormal>>16u)&255u;
   surface=vec4(vec3(bytes)/255.,log2(1.+intensity(world,emission))/8.);
-  colour=vec4(albedo,1.);
+  colour=vec4(pigment,1.);
   #else
   surface=vec2(float(packedNormal),gl_FragCoord.z);
-  colour=vec4(albedo,intensity(world,emission));
+  colour=vec4(pigment,intensity(world,emission));
   #endif
 }`
 export const paint = shading + /* glsl */`
