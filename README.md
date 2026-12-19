@@ -23,7 +23,24 @@ resulting URL. Try `?seed=night#fairground` and `?seed=night#lapland`.
 zero. The speed controls, **Space**, **F**, **L**, **P** and **D** also work
 here. Turn Endless off to restore the original timeline and GI comparisons.
 
-In the endless fairground, the first two rides share the track. At 1×
+Ordinary seeds insert one shared coaster element after each pair of regular
+plots. Each group of five elements includes all five shapes in a seeded
+order, with the same geometry and timing in either world. Ride plots keep
+their own numbering so the sequence of attractions stays intact.
+
+Use `?seed=thrills#fairground` or `?seed=thrills#lapland` to ride the five
+elements back to back, then continue onto the regular route. At 1× the
+opening sequence takes about 45 seconds.
+
+| Time | Element | What to watch for |
+| --- | --- | --- |
+| 0–5 s | Heartline roll | The rails wrap around the riders as they roll through 360°. |
+| 5–13 s | Zero-G stall | The train hangs upside down between the two overhead supports. |
+| 13–20 s | Top hat | A powered climb, rounded summit and twisting vertical dive. |
+| 20–30 s | Non-inverting loop | Two half rolls keep the riders upright at the crown. |
+| 30–45 s | Batwing | Two inversions, a low return pass and a crossover. |
+
+In the regular endless fairground, the first two rides share the track. At 1×
 with seed `night`, the train inverts over the Ferris wheel around 6 seconds.
 It passes between the wheel supports twice on separate lanes. The loop's
 eight waves of light follow the pods. From about 14 to 28 seconds, the
@@ -33,11 +50,13 @@ make four revolutions in the section and light up the outside of the track.
 The spinning pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler
 follow. Every wheel and Waveswinger has a matching track section.
 The other plots use the seeded route, including double loops and spirals.
-Lapland keeps its original sequence of hills, climb, loop, spiral and slalom.
+Lapland keeps its hills, climbs, loops, spirals and slaloms between elements.
 
-The generator computes bank angles once per section from curvature, speed
-and gravity. It smooths the roll over several coach lengths, returning to
-level at every join. The same local frame orients the rails, central spine,
+For regular plots the generator computes bank angles once per section from
+curvature, speed and gravity. It smooths the roll over several coach lengths.
+The five shared elements in `elements.ts` specify the roll along the rail
+explicitly. All sections return to level at every join.
+The same local frame orients the rails, central spine,
 lamps and individual coaches. Supports are checked against the space swept
 by the cars, including the lower pass of a spiral. Playback speed changes
 the simulation clock and leaves the track geometry unchanged.

@@ -39,6 +39,21 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   const wheel=feature?.name==='wheel'
   const first=feature?Math.round(steps*feature.entry/part.length):0
   const last=feature?Math.round(steps*feature.exit/part.length):0
+  const stripe=snow?[0xff3953,0xffd26d]:[0xff439d,0x2bebfc]
+  if(part.element){
+    // A deeper lattice under the free spans and two differently coloured
+    // edges make the roll visible even when looking along the sleepers.
+    const chord=(i:number)=>rail(i,0,.34+.5*T.MathUtils.smoothstep(frames[i].p.y,2,6))
+    for(let i=0;i<steps;i+=3){
+      if(frames[i].p.y>2||frames[i+3].p.y>2){
+        k.bar(snow?0xb54351:0x6651b9,chord(i),chord(i+3),.069,.24)
+        k.bar(gold,chord(i),rail(i+1,0,.34),.031,.22)
+        k.bar(gold,rail(i+1,0,.34),chord(i+3),.031,.22)
+      }
+      const side=i%6?1:-1
+      k.dot(stripe[side>0?1:0],rail(i,.451*side,.14),.105,6)
+    }
+  }
   if(feature){
     // A triangulated outer ring carries the wheel loop. On the spiral,
     // festoons hang from the outside rail, clear of the banked train.
@@ -79,21 +94,47 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
     k.part('pole',0xddcec9,[top.x,.06,top.z],[.194,.12,.194])
     map.occlude(top.x,top.z,.55,.54)
   }
+  // Hang the inverted spans from portals. Probe both uprights against
+  // the full route as the batwing also threads a lower track through here.
+  if(part.element==='stall'||part.element==='batwing'){
+    const offset=part.element==='stall'?7:9
+    for(const side of [-1,1]){
+      const i=frames.findIndex(({p,up})=>Math.abs(p.x-side*offset)<.2&&up.y<-.96)
+      if(i<0)continue
+      const anchor=new T.Vector3(...rail(i,0,.84))
+      for(const dir of [-1,1]){
+        const top=anchor.clone()
+        for(const reach of [2.35,3.25,4.7]){
+          top.z=anchor.z+dir*reach
+          if(!supportFits(anchor,top,sweep))continue
+          post(top)
+          k.bar(gold,anchor.toArray(),top.toArray(),.064,.16)
+          k.part('pole',snow?0xb53945:0x5346a5,top.toArray(),[.17,.32,.17])
+          k.dot(snow?lemon:stripe[dir>0?1:0],[top.x,top.y+.24,top.z],.15,6)
+          break
+        }
+      }
+    }
+  }
   for(let i=0;i<steps;i++){
     const special=i>=first&&i<last
     const enamel=special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
-    for(const side of [-.338,.338])k.bar(enamel,rail(i,side,.05),rail(i+1,side,.05),.056,snow?.13:.49)
+    for(const side of [-.338,.338]){
+      const colour=part.element?stripe[side>0?1:0]:enamel
+      k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,snow&&!part.element?.13:.49)
+    }
     k.bar(snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
     k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
     if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
     if(i%6)continue
     const {p,up}=frames[i]
-    if(!special&&(i%12===0||p.y>4)){
+    if(!special&&!part.element&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }
     if(up.y<0)continue
+    if(part.element&&p.y>5&&i%18)continue
     const anchor=p.clone().addScaledVector(up,-.34)
     const top=anchor.clone()
     let column=-1
@@ -137,7 +178,8 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
 }
 
 export function attraction(part:Section){
-  const ride=rideFor(part.id)
+  if(part.element)return {name:'track',zone:1,radius:6,colour:0xff9252,x:0,z:-15} as const
+  const ride=rideFor(part.plot)
   // Front-facing rides have shallow rectangular stages.
   const extent=ride.name==='pendulum'?6.1:ride.name==='surf'?5:ride.radius
   const z=!part.feature&&part.kind==='helix'?-8.5-extent:ride.depth
@@ -171,7 +213,8 @@ export function landscape(seed:string,part:Section,snow:boolean){
   }
   const stacks:T.Vector3[]=[]
   if(snow){
-    const h=helix?10.4:range(9,12.8),z=helix?0:range(-9,-6)
+    const h=helix?10.4:part.element?(part.element==='stall'?5.8:7.2):range(9,12.8)
+    const z=helix?0:part.element?-7:range(-9,-6)
     const clearing=part.id!==0&&random()<.44
     village.tree(k,map,0,z,h,true)
     map.pool(0,z,7.6,0xff613e,24)
@@ -195,12 +238,12 @@ export function landscape(seed:string,part:Section,snow:boolean){
       const tz=helix?-6:range(-3,.5)
       village.tree(k,map,range(9.8,11.7)*s,tz,range(4.2,6.1),random()<.8)
       village.snowman(k,map,range(17,20)*s,1.7)
-      lantern(14*s,1.4)
+      lantern(14*s,part.element?-.6:1.4)
       for(let i=0;i<4;i++)pine(s*range(22.5,26.2),-23+4*i,range(3.2,6.5))
       pine(8*s,-12,range(3.2,5.3))
       pine(13*s,-10.7,range(3.1,5.1))
       lantern(s*range(4,7),helix?-10:-3.5)
-      if(random()<.78)pine(6*s,range(11,13),range(2.9,4.6))
+      if(random()<.78)pine(6*s,range(part.element?12:11,13),range(2.9,4.6))
     }
     k.zone=5
     for(let j=0;j<24;j++)k.part('bead',0xe5edff,[range(-26,26),-.19,range(-25,16)],[1.72,.388,1.06])
@@ -210,6 +253,21 @@ export function landscape(seed:string,part:Section,snow:boolean){
     const {x:cx,z,radius,colour}=attraction(part)
     map.occlude(cx,z,radius,.8)
     map.pool(cx,z,radius+2,colour,24)
+    if(part.element){
+      fair.pavilion(k,0,z,pick(colors))
+      for(const s of [-1,1]){
+        const lens=s<0?pink:blue
+        k.part('drum',0x242050,[s*9,.15,13],[.52,.3,.52])
+        k.part('drum',gold,[s*9,.32,13],[.4,.08,.4])
+        k.dot(lens,[s*9,.42,13],.28,3)
+        map.pool(s*9,13,1.7,lens,12)
+        fair.booth(k,7*s,z+3,-s*.32,pick(colors))
+        fair.balloons(k,9*s,z+2)
+        lantern(4*s,z+6)
+        fair.figure(k,[s*6,0,z+5],s*.6,Math.floor(random()*5))
+        pine(8*s,z-5,range(4.5,7))
+      }
+    }
     if(cx<0){
       fair.pavilion(k,7,-12,pick(colors))
       fair.balloons(k,9,-9)
@@ -248,7 +306,7 @@ export function landscape(seed:string,part:Section,snow:boolean){
   }
   for(const s of [-1,1]){
     lantern(s*23,part.feature?.name==='wheel'?-.5:2)
-    lantern(s*17,10.7)
+    lantern(s*17,part.element?12:10.7)
     pine(s*24,-3,range(3.4,5.9))
     pine(s*21,12,range(2.8,5.5))
     pine(s*18,15,range(2.6,4.4))

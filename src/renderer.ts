@@ -234,7 +234,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
       const cx=driven.current.x-pass.x
       pink.set(cx-6,.7,z-6)
       blue.set(cx+6,.7,z-6)
-      if(zone>=10){
+      if(driven.current.name==='track'){
+        pink.set(cx-9,.42,13)
+        blue.set(cx+9,.42,13)
+        u.spotDir.value[1].subVectors(point(x+2),pink).normalize()
+        u.spotDir.value[2].subVectors(point(x-2),blue).normalize()
+        energy=driven.gain*.78
+      }else if(zone>=10){
         // Cross two beams from the front corners of the platform. Sweep
         // across the moving cars, but tilt up onto the taller structures.
         const reach=radius*.62
@@ -256,18 +262,21 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const overview=snow||pass?0:1-T.MathUtils.smoothstep(Math.abs(fixed.wrap(x+21)),1,24)
     const trackX=focusPoint.x*.258-(swing?.follow??0)*15.7
     // Keep the full inversion and the platform in frame together.
-    const reveal=driven&&pass?.id===0?T.MathUtils.smoothstep(-pass.x,0,width*.5):0
+    const reveal=driven?.current.name==='wheel'&&pass?.id===0?T.MathUtils.smoothstep(-pass.x,0,width*.5):0
     const wheelView=driven?1-T.MathUtils.smoothstep(driven.wheelDistance,13,42)*(1-reveal):0
     const spiral=pass?.piece.feature?.name==='swing'?1-T.MathUtils.smoothstep(Math.abs(pass.x),4,28):0
-    const framing=wheelView+spiral
+    const element=pass?.piece.element
+    const stunt=pass&&element?1-T.MathUtils.smoothstep(Math.abs(pass.x),8,25):0
+    const framing=wheelView+spiral+stunt
     const lookX=pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal:T.MathUtils.lerp(trackX,-10.1,overview)
-    const zoom=1+.17*overview+.038*wheelView-.113*spiral+.055*reveal
+    const zoom=1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt
     u.focusDepth.value=97*zoom
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
-    const lookZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
+    const lookZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)+9*stunt
     const followY=T.MathUtils.lerp(2.28+.24*focusPoint.y,5.3+.16*focusPoint.y,spiral)
-    const aimY=T.MathUtils.lerp(followY,wheelHeight,wheelView)
+    const centre=element==='topHat'?10:element==='heartline'?4:7.4
+    const aimY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
     const eyeX=lookX-12*zoom,eyeY=aimY+48*zoom,eyeZ=lookZ+84*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
@@ -316,7 +325,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     blit(resolve,hdr)
     if(u.bulbOnly.value){
       blit(final,null)
-      return pass?.metres
+      return pass
     }
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
@@ -324,7 +333,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)
     blit(final,null)
-    return pass?.metres
+    return pass
   }
   return {render,resize,ambient:u.ambient,lighting:u.lighting,defocus:u.defocus}
 }

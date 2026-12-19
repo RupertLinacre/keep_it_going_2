@@ -3,6 +3,7 @@ import './style.css'
 import {Quality} from './quality'
 import {fair,winter} from './motion'
 import {createRenderer} from './renderer'
+import {elementNames} from './elements'
 
 const find=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T
 const status=find('status')
@@ -19,6 +20,8 @@ const route=find<HTMLFormElement>('route')
 const seedBox=find<HTMLInputElement>('seed')
 const spillHint=find('spillHint')
 const distance=find<HTMLOutputElement>('distance')
+const subtitle=document.querySelector('small')!
+const worldName=()=>snow?'Twilight Lapland':'Midnight Midway'
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase()}
@@ -99,8 +102,8 @@ function selectWorld(){
   else changeMode(Number(preference))
   duration=snow?winter.duration:fair.duration
   worlds.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.world==='lapland')===snow)))
-  const name=snow?'Twilight Lapland':'Midnight Midway'
-  document.querySelector('small')!.textContent=name
+  const name=worldName()
+  subtitle.textContent=name
   document.title='Keep it going! · '+name
   const rides=seed?'a tumbling Ferris wheel, Waveswinger, pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler':'the Sizzler and Waveswinger'
   document.querySelector('canvas')!.setAttribute('aria-label',snow?
@@ -200,9 +203,11 @@ try{
     last=now
     if(dirty){
       const mode=seed?(spill?4:2):Number(lighting.value)
-      const metres=scene.render(time,snow,mode,transport,seed,adaptive.level)
-      if(metres!==undefined){
-        const value=Math.floor(metres)+' m'
+      const pass=scene.render(time,snow,mode,transport,seed,adaptive.level)
+      if(pass){
+        const name=pass.piece.element?elementNames[pass.piece.element]:worldName()
+        if(subtitle.textContent!==name)subtitle.textContent=name
+        const value=Math.floor(pass.metres)+' m'
         if(distance.value!==value)distance.value=value
       }else{
         if(!seeking)slider.value=String(1000*time/duration)

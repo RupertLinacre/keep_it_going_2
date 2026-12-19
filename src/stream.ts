@@ -43,14 +43,14 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial){
   }
   const group=new T.Group()
   k.finish(group,material)
-  return {...data,group,ride}
+  return {...data,group,ride,tall:section.boost}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
   kit.appendLights(actors)
   for(const part of parts)kit.appendLights(part.k)
   const magic=snow?glitter(kit,u):null
-  const field=lightField(kit,u,parts.some(p=>p.ride?.name==='wheel'))
+  const field=lightField(kit,u,parts.some(p=>p.tall))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
   const baked=Lightmap.join(parts.map(p=>p.map))

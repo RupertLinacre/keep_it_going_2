@@ -1,6 +1,7 @@
 import {rideFor,railBase,wheelLoop,swingClimb} from './midway-layout.ts'
 import {Vector3} from 'three'
 import {tau} from './motion.ts'
+import {buildElement,elements,type Element} from './elements.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -74,16 +75,36 @@ function sectionKind(id:number,rand:()=>number):Kind{
   return rand()<.5?'loop':'helix'
 }
 
+// Insert a shared element after each pair of regular plots. Numbering the
+// plots separately preserves the original ride order and the easy stretches.
+function schedule(seed:string,id:number):{plot:number,element:Element|null}{
+  if(id<0)return {plot:id,element:null}
+  const preview=seed==='thrills'?elements.length:0
+  if(id<preview)return {plot:0,element:elements[id]}
+  const n=id-preview,index=Math.floor(n/3),plot=n-index
+  if(n%3!==2)return {plot,element:null}
+  const deck=[...elements]
+  const rand=randomFor(seed,Math.floor(index/deck.length),'elements')
+  for(let i=deck.length-1;i>0;i--){
+    const j=Math.floor(rand()*(i+1))
+    ;[deck[i],deck[j]]=[deck[j],deck[i]]
+  }
+  return {plot,element:deck[index%deck.length]}
+}
+
 export function section(seed:string,id:number,fairground=false){
-  const rand=randomFor(seed,id,'rail')
-  const ride=fairground?rideFor(id):null
+  const {plot,element}=schedule(seed,id)
+  const rand=randomFor(seed,plot,'rail')
+  const ride=fairground&&!element?rideFor(plot):null
   const feature=ride?.name==='wheel'||ride?.name==='swing'?ride:null
-  const boost=feature?.name==='wheel'
-  const kind=boost?'loop':feature?'helix':sectionKind(id,rand)
-  const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,id-2)*.13)
-  const hand=rand()<.5?1:-1
+  const boost=feature?.name==='wheel'||element==='topHat'
+  const ordinary=feature?.name==='wheel'?'loop':feature?'helix':sectionKind(plot,rand)
+  const kind=element??ordinary
+  const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
+  const hand=(element?randomFor(seed,id,'hand')():rand())<.5?1:-1
   const waves=rand()<.5?2:3
   const height=kind==='climb'?5+rand()*2.6:1.9+rand()*1.25
+  const custom=element?buildElement(element,hand):null
   const points:Vector3[]=[]
   const stunts:{first:number,last:number,x:number}[]=[]
   function wind(x:number,n:number,fn:(u:number)=>Vector3){
@@ -95,7 +116,10 @@ export function section(seed:string,id:number,fairground=false){
     for(let i=points.length?1:0;i<=n;i++)points.push(fn(i/n))
   }
   const base=railBase
-  if(feature?.name==='wheel'){
+  if(custom){
+    points.push(...custom.points)
+    stunts.push(...custom.holds)
+  }else if(feature?.name==='wheel'){
     const {radius:r,lane}=wheelLoop
     const center=feature.depth
     // Both tracks run straight through the lower A-frame. Keep their
@@ -135,7 +159,7 @@ export function section(seed:string,id:number,fairground=false){
     line(420,u=>new Vector3(width*(u-.5),base+height*Math.sin(Math.PI*u*waves)**2*
       (.73+.27*Math.sin(Math.PI*u)),6+hand*4.35*Math.sin(Math.PI*u)**2*Math.sin(tau*u)))
   }else if(kind==='helix'){
-    const turns=id>=9?2:1, rise=turns*4.6
+    const turns=plot>=9?2:1, rise=turns*4.6
     line(200,u=>new Vector3(28*(u-1),base+1.6*Math.sin(Math.PI*u)**2,6))
     wind(0,300*turns,u=>new Vector3(6*Math.sin(tau*turns*u),base+rise*(u-Math.sin(tau*u)/tau),6*Math.cos(tau*turns*u)))
     line(200,u=>new Vector3(28*u,base+rise*(1-ease(u)),6))
@@ -183,13 +207,16 @@ export function section(seed:string,id:number,fairground=false){
     const p=point(s)
     const t=s<=0||s>=length?new Vector3(1,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
-    const right=kind==='loop'||kind==='double'?
+    const right=custom||kind==='loop'||kind==='double'?
       new Vector3(0,0,1).addScaledVector(t,-t.z).normalize():
       new Vector3(-t.z,0,t.x).normalize()
     const up=right.clone().cross(t)
     return {p,t,right,up}
   }
-  const roll=banking(length,kind,point,boost,reference)
+  const roll=custom?(s:number)=>{
+    const i=locate(lengths,s),a=custom.rolls
+    return a[i]+(a[i+1]-a[i])*(s-lengths[i])/(lengths[i+1]-lengths[i])
+  }:banking(length,ordinary,point,boost,reference)
   function frame(s:number){
     const {p,t,right,up}=reference(s)
     const bank=roll(s)
@@ -210,7 +237,7 @@ export function section(seed:string,id:number,fairground=false){
     return sum/9
   }
   const orbit=feature?{...feature,entry:lengths[stunts[0].first],exit:lengths[stunts[0].last]}:null
-  return {id,kind,length,duration,point,frame,distance,follow,feature:orbit,boost}
+  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,boost}
 }
 export type Section=ReturnType<typeof section>
 

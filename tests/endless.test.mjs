@@ -23,13 +23,13 @@ test('seeded sections join with a common tangent and progress through inversions
       const s=a.distance(j*a.duration/180),f=a.frame(s)
       assert.ok(a.follow(s)>=prev-1e-8,'camera reversed')
       prev=a.follow(s)
-      assert.ok(f.p.y>=1.44&&f.p.y<15)
+      assert.ok(f.p.y>=1.44&&f.p.y<(a.kind==='topHat'?20:15.1))
       assert.ok(f.t.clone().cross(f.up).dot(f.right)>.99999)
       if(f.up.y<-.95)upsideDown=true
     }
-    assert.equal(upsideDown,['loop','double'].includes(a.kind))
+    assert.equal(upsideDown,['loop','double','heartline','stall','batwing'].includes(a.kind))
   }
-  assert.deepEqual([...seen].sort(),['climb','double','helix','hills','loop','slalom'])
+  assert.deepEqual([...seen].sort(),['batwing','climb','double','heartline','helix','hills','loop','nonInverting','slalom','stall','topHat'])
   assert.notEqual(section('night',0).length,section('day',0).length)
 })
 
@@ -71,7 +71,7 @@ test('quality steps down after sustained pressure, recovers gradually and ignore
   assert.equal(quality.level,2)
 })
 
-test('the fairground streams three distinct attractions and replays their moving lights',()=>{
+test('the fairground interleaves attractions and shared elements and replays their moving lights',()=>{
   const u={...clusterUniforms(),rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()}}
   const route=stream('night',false,new T.ShaderMaterial(),u)
   const order=['wheel','swing','pendulum','waltzer','helter','surf','sizzler']
@@ -80,7 +80,7 @@ test('the fairground streams three distinct attractions and replays their moving
     const p=route.journey.at(time)
     const {kit}=route.update(p)
     const {current,gain,riders}=route.animate(p,kit)
-    assert.equal(current.name,order[p.id%order.length])
+    assert.equal(current.name,p.piece.element?'track':order[p.piece.plot%order.length])
     assert.equal(gain,1)
     const visible=new Set()
     const position=new T.Vector3()
@@ -93,17 +93,25 @@ test('the fairground streams three distinct attractions and replays their moving
       position.fromArray(kit.sources.point,3*i).applyMatrix4(kit.joints[joint])
       const tile=Math.round((position.x+p.x)/width)
       assert.ok(Math.abs(tile)<=1)
-      assert.equal(zone,zones[(p.id+tile+zones.length)%zones.length])
+      const neighbor=route.journey.get(p.id+tile)
+      assert.equal(neighbor.element,null)
+      assert.equal(zone,zones[(neighbor.plot+zones.length)%zones.length])
       if(!tile)points.push(...position.toArray())
     })
-    assert.equal(visible.size,3)
-    assert.ok(points.length>300)
+    assert.equal(visible.size,p.id===0?3:2)
+    if(p.piece.element)assert.equal(points.length,0)
+    else assert.ok(points.length>300)
     if(current.name==='helter')assert.ok(riders.toArray().every(v=>v>0&&v<1))
     return points
   }
-  const first=[6,21,35.6].map(sample)
-  for(const t of [44,51,58,65.7,75])sample(t)
-  assert.deepEqual([6,21,35.6].map(sample),first)
+  let start=0
+  const times=Array.from({length:12},(_,id)=>{
+    const duration=section('night',id,true).duration
+    start+=duration
+    return start-duration/2
+  })
+  const first=times.map(sample)
+  assert.deepEqual(times.slice(0,4).map(sample),first.slice(0,4))
   route.dispose()
 })
 
@@ -147,7 +155,7 @@ for(const snow of [false,true])test((snow?'Christmas':'Fairground')+' reuses sce
 
 test('banking rolls into the bends, reverses through the slalom and levels at both joins',()=>{
   for(const seed of ['night','orchard','dawn']){
-    for(const id of [0,1,2,3,4,9,13]){
+    for(const id of [0,1,3,4,6,13,19]){
       const part=section(seed,id)
       let prev=part.frame(0),min=0,max=0
       assert.equal(prev.bank,0)
@@ -173,7 +181,7 @@ test('banking rolls into the bends, reverses through the slalom and levels at bo
 })
 
 test('each coach takes the local bank of its own stretch of rail',()=>{
-  const part=section('night',4),kit=new Kit()
+  const part=section('night',6),kit=new Kit()
   advance(kit,part.length*.5,part)
   const angles=[]
   for(let i=0;i<5;i++){
@@ -186,7 +194,7 @@ test('each coach takes the local bank of its own stretch of rail',()=>{
 })
 
 test('support columns and braces clear riders on both passes of a crossing',()=>{
-  for(const id of [0,1,2,3,4,7,9,13]){
+  for(const id of [0,1,2,3,4,5,6,8,10,11,13,14,19]){
     const part=section('night',id,true),scene=new T.Group()
     landscape('night',part,false).k.finish(scene,new T.ShaderMaterial())
     const supports=[]

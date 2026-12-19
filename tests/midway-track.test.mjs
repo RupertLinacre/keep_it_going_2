@@ -9,9 +9,9 @@ import {spiralDrive} from '../src/waveswinger.ts'
 import {tau} from '../src/motion.ts'
 
 test('ride sections repeat in the fairground and preserve both track sockets',()=>{
-  for(const id of [0,1,7,8,70,71]){
+  for(const id of [0,1,10,12,105,106]){
     const part=section('night',id,true)
-    assert.equal(part.feature.name,id%7===0?'wheel':'swing')
+    assert.equal(part.feature.name,part.plot%7===0?'wheel':'swing')
     assert.equal(section('night',id,false).feature,null)
     for(const d of [0,part.length]){
       const {p,t,bank}=part.frame(d)
