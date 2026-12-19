@@ -16,7 +16,7 @@ remote assets are needed.
 Start at `#fairground` or `#lapland`. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
-At 1× a complete trip through both worlds takes about 2 minutes 38 seconds.
+At 1× a complete trip through both worlds takes about 2 minutes 53 seconds.
 
 - **Midnight Midway** takes about 66 seconds. The train passes the Sizzler
   and helter-skelter on its way to Miami Surf and the Ferris wheel loop.
@@ -24,13 +24,20 @@ At 1× a complete trip through both worlds takes about 2 minutes 38 seconds.
   banks around the Waveswinger. Each ride keeps running once the train
   activates it. Seeking along the track restores the whole park to that
   point in the trip. A fresh visit starts with the rides at rest.
-- **Twilight Lapland** takes about 92 seconds. The sleigh circles a clock
+- **Twilight Lapland** takes about 107 seconds. The sleigh circles a clock
   tower above the shops and inns. As the hands reach midnight the bell
   swings and the star lights up. In the ice cave (27–33 seconds) a wave
   of blue light travels through the crystals and icicles. The track passes
   through a giant snow globe (38–44 seconds), stirring a snowstorm above
   a miniature bell tower. After the Christmas tree spiral and summit
-  fireworks, the sleigh meets the reindeer for a flight over the village.
+  fireworks, the sleigh sweeps through the lantern festival (76–94 seconds)
+  before meeting the reindeer for a flight over the village.
+
+At the festival, 256 paper lanterns light in waves as the sleigh approaches.
+Watch the pools of light on the snow at 1:23 and the skyline at 1:28.
+All quality levels draw the lanterns in one instanced batch and feed their
+moving flames into the shared lighting volume. The release follows the
+tour clock so you can pause, slow down or rewind it.
 
 The ice floor reflects the cave on High. The globe refracts the image on
 Balanced and High, reusing the same half-resolution buffer. All levels

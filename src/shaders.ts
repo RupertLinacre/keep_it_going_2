@@ -323,6 +323,7 @@ float star(vec2 p,float scale){
 export const sky = /* glsl */`
 varying vec2 st;
 uniform float travel, power, aspect, fov, tilt, ambient;
+uniform bool winter;
 `+starField+/* glsl */`
 void main(){
   vec2 uv=(st-.5)*vec2(aspect,1.);
@@ -335,7 +336,7 @@ void main(){
   float moon=1.-smoothstep(.056,.057,length(q));
   moon*=smoothstep(.05,.051,length(q-vec2(.021,.019)));
   col+=vec3(1.,.68,.29)*(moon*3.+.18*exp(-length(q)*14.));
-  for(int i=0;i<4;i++){
+  if(!winter)for(int i=0;i<4;i++){
     float side=mod(float(i),2.)*2.-1.;
     float a=side*(.39+.12*sin(travel*.15708+float(i)*2.4));
     float beam=abs(uv.x-side*(.37+floor(float(i)/2.)*.105)+a*(uv.y+.22));
@@ -349,11 +350,25 @@ void main(){
 export const northernLights=/* glsl */`
 varying vec2 st;
 uniform mat4 viewToWorld;
-uniform float aspect,fov,travel,flightX,ambient;
+uniform float aspect,fov,travel,flightX,ambient,lanternSky;
 `+starField+/* glsl */`
 void main(){
   vec2 uv=(st-.5)*vec2(aspect,1.);
   vec3 ray=mat3(viewToWorld)*vec3(uv*fov,-1.);
+  if(lanternSky>0.){
+    float depth=cameraPosition.y/max(.001,-ray.y);
+    float edge=smoothstep(121.,181.,depth)*smoothstep(.0,.38,lanternSky);
+    if(edge<=0.)discard;
+    vec2 p=vec2(uv.x,ray.y);
+    vec3 night=mix(vec3(.087,.069,.173),vec3(.009,.006,.056),smoothstep(-.29,.04,p.y));
+    night*=.61+ambient;
+    night+=vec3(.68,.74,1.)*(star(p,15.)+.48*star(p+6.,22.));
+    vec2 q=uv-vec2(.334*aspect,.326);
+    float moon=(1.-smoothstep(.058,.06,length(q)))*smoothstep(.044,.046,length(q-vec2(.026,.021)));
+    night+=vec3(1.,.72,.34)*(moon*2.7+.135*exp(-length(q)*11.));
+    gl_FragColor=vec4(night,edge);
+    return;
+  }
   float z=cameraPosition.z-ray.z*cameraPosition.y/min(-.001,ray.y);
   float edge=smoothstep(31.,56.,-z)*(1.-smoothstep(39.,56.,abs(flightX)));
   if(edge<=0.)discard;

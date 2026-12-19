@@ -9,6 +9,52 @@ import {clusterUniforms} from '../src/clusters.ts'
 import {midnight} from '../src/clock-tower.ts'
 import {iceCave} from '../src/ice-cave.ts'
 
+test('lanterns lift in waves, carry their lights across the snow and reset on rewind',t=>{
+  const stacks=Array.from({length:24},()=>new T.Vector3())
+  const route=stream(tourSeed,true,new T.ShaderMaterial(),{...clusterUniforms(),stacks:{value:stacks}},true)
+  t.after(()=>route.dispose())
+  function sample(seconds){
+    const p=route.journey.at(seconds)
+    const {lanterns,field}=route.update(p)
+    lanterns.update(p,field.mesh.geometry)
+    const {pose}=lanterns.mesh.geometry.attributes
+    const {point,flux}=field.mesh.geometry.attributes
+    const first=flux.count-pose.count
+    if(!lanterns.mesh.visible){
+      assert.ok(flux.array.subarray(first*3).every(x=>x===0))
+      return []
+    }
+    return Array.from({length:pose.count},(_,i)=>{
+      const j=first+i
+      const r=flux.getX(j)
+      if(r>0){
+        assert.ok(r>flux.getY(j)&&flux.getY(j)>flux.getZ(j))
+        assert.equal(point.getX(j),pose.getX(i))
+        assert.equal(point.getZ(j),pose.getZ(i))
+        assert.ok(Math.abs(point.getY(j)-pose.getY(i)+.24*pose.getW(i))<1e-5)
+      }
+      const x=point.getX(j)+p.piece.origin.x+p.x,z=point.getZ(j)+p.piece.origin.z+p.z
+      return {x,y:point.getY(j),z,r}
+    })
+  }
+  const wave=sample(85),later=sample(85.5)
+  assert.equal(wave.length,256)
+  assert.ok(wave.some(l=>l.r===0))
+  assert.ok(wave.filter(l=>l.y>3).length>40)
+  assert.ok(wave.filter(({x,y,z,r},i)=>r>.5&&y<3&&later[i].y>y&&
+    Math.hypot(x-later[i].x,z-later[i].z)>.1).length>20)
+  const seam=route.journey.get(0).duration+route.journey.get(1).duration
+  const before=sample(seam-.001),after=sample(seam+.001)
+  assert.equal(after.length,256)
+  for(const [i,l] of after.entries()){
+    assert.ok(l.r>0&&l.y>2)
+    assert.ok(l.y>before[i].y&&l.y-before[i].y<.01)
+    assert.ok(Math.hypot(l.x-before[i].x,l.z-before[i].z)<.01)
+  }
+  assert.deepEqual(sample(5),[])
+  assert.deepEqual(sample(85),wave)
+})
+
 test('both dials reach midnight together and the bell swings independently of the pendulum',()=>{
   const stacks=Array.from({length:24},()=>new T.Vector3())
   const route=stream(tourSeed,true,new T.ShaderMaterial(),{...clusterUniforms(),stacks:{value:stacks}},true)

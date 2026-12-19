@@ -15,7 +15,7 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const q=point(d+1.6*i)
     x+=q.x/17;z+=q.z/17;y+=q.y/17
   }
-  let zoom=1.065
+  let zoom=1.065,festival=0,sky=0
   y=3+.42*y
   z-=4
   function hold(cx:number,cy:number,cz:number,size:number,mix:number){
@@ -60,6 +60,12 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
         lerp(lerp(c,e,between),p.z-1.5,.33),.86+.16*between,w)
     }
     hold(0,6,fir.z,1.2,smoothstep(d,tree.entry-48,tree.entry-19)*smoothstep(tree.entry-d,0,23)*.83)
+    // Pan along the western snowfield. As the lanterns rise, follow
+    // the crest up to the skyline, then ease back into the runway view.
+    const left=length-d
+    festival=smoothstep(-left,-120,-73)*smoothstep(left,0,32)
+    sky=festival*smoothstep(-left,-66,-29)
+    hold(-60+.55*(p.x+60),4.3+sky*8.3,32+.6*(p.z-32),.92+.26*sky,festival)
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)
     hold(0,8.7+2.74*climb,fir.z,1.04,smoothstep(Math.min(d-tree.entry,tree.exit+9-d),-24,0))
   }
@@ -68,5 +74,5 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const air=1-smoothstep(edge,36,56)
     hold(p.x+4,p.y+2.1,p.z,.69,air)
   }
-  return {x,z:z+8,y,zoom}
+  return {x,z:z+8,y,zoom,festival,sky}
 }

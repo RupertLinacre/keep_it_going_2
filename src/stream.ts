@@ -16,6 +16,7 @@ import {train} from './train.ts'
 import {christmasTrain,glitter} from './sleigh.ts'
 import {reindeer,poseReindeer} from './reindeer.ts'
 import {clusteredLights} from './clusters.ts'
+import {lanternFestival} from './lanterns.ts'
 import {lightField} from './irradiance.ts'
 import {glints} from './glints.ts'
 import {districts,stops} from './tour.ts'
@@ -60,13 +61,15 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   kit.appendLights(actors)
   for(const part of parts)kit.appendLights(part.k)
   const magic=snow?glitter(kit,u):null
+  const tree=parts.find(p=>p.section.district==='tree')
+  const lanterns=tree?lanternFestival(kit,tree.section):null
   const field=lightField(kit,u,parts.some(p=>p.tall))
   const clusters=clusteredLights(kit,field.mesh.geometry,u)
   const stars=glints(kit,u)
   const pavement=parts[0].map.pavementTexture()
   const baked=parts[0].section.district?parts[0].map.texture():Lightmap.join(parts.map(p=>p.map))
   function dispose(){
-    for(const mesh of [stars,field.mesh,clusters.mesh,magic?.mesh]){
+    for(const mesh of [stars,field.mesh,clusters.mesh,magic?.mesh,lanterns?.mesh]){
       mesh?.geometry.dispose()
       mesh?.material.dispose()
     }
@@ -79,7 +82,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
     pavement?.dispose()
     baked.dispose()
   }
-  return {kit,field,stars,clusters,magic,baked,pavement,direct:null,dispose}
+  return {kit,field,stars,clusters,magic,lanterns,baked,pavement,direct:null,dispose}
 }
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false){

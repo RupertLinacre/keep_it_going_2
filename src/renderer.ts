@@ -50,7 +50,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   neutral.needsUpdate=true
   let running:ReturnType<typeof stream>|undefined
   const u={
-    passage:{value:1},flightX:{value:-56},
+    lanternSky:{value:0},passage:{value:1},flightX:{value:-56},
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
@@ -92,7 +92,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     kit.finish(models,surface)
     const field=lightField(kit,u)
     const clusters=clusteredLights(kit,field.mesh.geometry,u)
-    return {kit,models,magic,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
+    return {kit,models,magic,lanterns:null,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
   const glacialDust=caveGlitter(u)
@@ -134,14 +134,14 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gpu.setRenderTarget(ground)
     // The plane fills the whole frame along both paths at normal landscape
     // aspect ratios. Tall and very wide windows can see past its edges.
-    const beyond=camera.aspect<1.2||camera.aspect>3
+    const beyond=camera.aspect<1.2||camera.aspect>3||u.tilt.value<.36
     if(beyond)gpu.clear()
     gpu.render(floor,camera)
     gpu.setRenderTarget(hdr)
     gpu.clear()
     if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
     gpu.render(base,camera)
-    if(Math.abs(u.flightX.value)<56&&!u.bulbOnly.value)blit(aurora,hdr)
+    if((Math.abs(u.flightX.value)<56||u.lanternSky.value>0)&&!u.bulbOnly.value)blit(aurora,hdr)
   }
   const downs=bloom.map((_,i)=>quad(shader.down,{
     src:{value:i?bloom[i-1].texture:hdr.texture},first:{value:i===1},stepUV:{value:new T.Vector2()}
@@ -183,7 +183,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour)
     const pass=running?.journey.at(time)
     const fixed=snow?winter:fair
-    const {kit,models,magic,stars,field,clusters,pavement,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const {kit,models,magic,lanterns,stars,field,clusters,pavement,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
     const course=pass??fixed
     const {point}=course
     u.endless.value=!!pass
@@ -216,6 +216,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.cycle.value=pass?(time%20)/20:time/fixed.duration
     if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0,pass)
     else kit.joints[11].makeTranslation(0,u.mode.value?0:-500,0)
+    if(lanterns&&pass)lanterns.update(pass,field.mesh.geometry)
     gpu.info.reset()
     const x=pass?.d??fixed.position(time)
     if(pass)u.skyAccess.value=neutral
@@ -326,8 +327,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
     // Swing round towards the cutaway during the approach, then settle
     // back to the usual tabletop angle before the snow globe.
     const grotto=pass?.winter?1-T.MathUtils.smoothstep(Math.abs(pass.winter.cave),9,39):0
-    const tilt=48-20*grotto+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+36*grotto
+    const festival=pass?.view?.festival??0,skyward=pass?.view?.sky??0
+    u.lanternSky.value=skyward
+    const tilt=48-20*grotto-6*festival-38*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+36*grotto+54*festival
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
@@ -391,6 +394,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
       blit(final,null)
       return pass
     }
+    if(lanterns)gpu.render(lanterns.mesh,camera)
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(airX!=null)gpu.render(hoofprints,camera)

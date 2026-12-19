@@ -248,6 +248,12 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     }
     if(district==='tree'){
       const x=p.x+origin.x,z=p.z+origin.z
+      // Slow on the descent through the festival, then match the
+      // reindeer runway at the joint. The globe is well north of it.
+      if(x< -40&&z> -26){
+        const valley=ease(Math.min(1,(-40-x)/13))*ease(Math.min(1,(z+26)/8))
+        return v*(1-.59*valley)
+      }
       // Coast through the ice and through the glass. Leave both sockets
       // and the tree spiral on their original speed profile.
       const ice=Math.hypot(x-cave.x,z-cave.z)
@@ -422,8 +428,13 @@ export class Journey {
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
     const crossing=piece.crossings
     const winter=crossing?{cave:d+leadOffset-crossing.cave,globe:d+leadOffset-crossing.globe}:null
+    // Count from the runway joint so the lanterns keep climbing during
+    // the rendezvous and rewind cleanly when the timeline is scrubbed.
+    const festival=piece.district==='tree'?seconds-this.start-piece.duration:
+      piece.district==='takeoff'?seconds-this.start:
+      piece.district==='landing'?seconds-this.start+this.get(piece.id-1).duration:null
     const flightX=piece.flight?piece.flightPhase(position.x):null
-    return {id:piece.id,piece,x,z,view,d,speed,lights,winter,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    return {id:piece.id,piece,x,z,view,d,speed,lights,winter,festival,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>

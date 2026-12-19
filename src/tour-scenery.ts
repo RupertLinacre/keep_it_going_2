@@ -80,7 +80,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
 
     hut(-31,5,.5,1.13,0x398b81,'toys')
     hut(22,10,-.2,.92,0x985146,'inn')
-    for(let j=0;j<10;j++)tree(-51+1.8*Math.sin(j*3),-35+j*3.8,5+2*Math.sin(j*4))
+    for(let j=0;j<8;j++)tree(-51+1.8*Math.sin(j*3),-35+j*3.8,5+2*Math.sin(j*4))
     for(let i=-14;i<=11;i++)tree(i*3.8,-41+1.7*Math.cos(i),5.4+2*Math.sin(i*4))
     for(const [x,z] of [[-39,-34],[-8,-35],[13,-29],[23,-38],[29,-26],[39,-15],[52,-11],[59,9],[39,17],[30,5]]){
       tree(x,z,5.4,true)
@@ -116,7 +116,10 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     for(const [x,z] of [[-23,-16],[-12,2],[-1,6],[8,5],[28,5],[44,5],[55,2]])lamp(x,z)
     for(const x of [-17,-4,12,32,48])village.snowman(k,map,x,4)
     for(let j=0;j<9;j++)tree(79+Math.sin(j*6)*3,-23+j*3.6,5+Math.sin(j)*2)
-    for(let j=0;j<18;j++)tree(-34+Math.sin(j*6)*3,-45+j*3.6,5.6+Math.sin(j)*2)
+    // Snowfield west of the toy shop, with the last pines framing the lanterns.
+    for(let j=0;j<18;j++)tree(-61+Math.sin(j*4)*2,-45+j*3.6,5.6+Math.sin(j)*2)
+    for(let j=0;j<8;j++)tree(-57+j*3.5,-52+Math.sin(j)*2,5+Math.sin(5*j))
+    for(let j=0;j<8;j++)tree(-58+j*4.1,20+1.5*Math.cos(j*5),4.3+Math.sin(7*j))
     for(let j=0;j<21;j++)tree(-23+j*4.4,21+Math.sin(j*4)*2,3.5+Math.sin(j*1.2))
     return stacks
   }
