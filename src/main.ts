@@ -7,24 +7,20 @@ import {createRenderer} from './renderer'
 const find=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=document.querySelector('canvas')!
 const status=find('status')
-const worlds=document.querySelectorAll<HTMLButtonElement>('[data-world]')
-const subtitle=document.querySelector('small')!
 const ambient=find<HTMLInputElement>('ambient')
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 
-let snow=location.hash==='#lapland'
+let snow=true
 let time=stationTime,previousMetres=0,last=0,dirty=true
 function syncWorld(){
   const name=snow?'Twilight Lapland':'Midnight Midway'
-  worlds.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.world==='lapland')===snow)))
-  subtitle.textContent=name
   document.title='Keep it going! · '+name
   canvas.setAttribute('aria-label',snow?
     'A Christmas sleigh coaster in a snowy village':'A toy rollercoaster at a night fairground')
 }
 function resetTrack(){
-  snow=location.hash==='#lapland'
+  snow=true
   time=stationTime
   previousMetres=-tourStats(snow).start
   last=0
@@ -33,8 +29,6 @@ function resetTrack(){
 }
 const maths=mathsUI(resetTrack)
 resetTrack()
-worlds.forEach(b=>b.onclick=()=>{location.hash=b.dataset.world!})
-window.addEventListener('hashchange',maths.reset)
 
 const full=find<HTMLButtonElement>('full')
 async function fullscreen(){
@@ -45,7 +39,9 @@ async function fullscreen(){
 }
 full.onclick=fullscreen
 full.hidden=!document.fullscreenEnabled
-document.onfullscreenchange=()=>full.setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
+document.onfullscreenchange=()=>{
+  find('fullLabel').textContent=document.fullscreenElement?'Exit full screen':'Full screen'
+}
 window.addEventListener('keydown',e=>{
   if(!maths.waiting&&e.code==='KeyF'&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.repeat)void fullscreen()
 })
@@ -88,7 +84,6 @@ try{
           previousMetres+=world.length
           time-=world.duration
           snow=!snow
-          history.replaceState(null,'',snow?'#lapland':'#fairground')
           syncWorld()
         }
         dirty=true
@@ -99,9 +94,6 @@ try{
       scene.boost.value=maths.boost
       const pass=scene.render(time,snow,2,undefined,undefined,adaptive.level,true)!
       maths.update(previousMetres+pass.metres)
-      const name=pass.piece.flight?'Reindeer flight':pass.piece.tree?'Starlight spiral':
-        snow?'Twilight Lapland':'Midnight Midway'
-      if(subtitle.textContent!==name)subtitle.textContent=name
       const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
       if(quality.options[0].text!==label)quality.options[0].text=label
       status.hidden=true

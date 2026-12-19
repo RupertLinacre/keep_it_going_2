@@ -1,12 +1,12 @@
-body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:none}
+body[data-ride=ready] :is(#dashboard,#hold){display:none}
 .card .primary{border-radius:40px;background:#ffce52;color:#241740;box-shadow:inset 0 2px 1px #fff6b3,0 4px 0 #bd6c2a;font-weight:900}
 .card .primary:hover{background:#ffe28a}
-#gameButtons button,#dashboard,#keypad,#prompt{
+#tools button,#dashboard,#keypad,#prompt{
   background:#100d32eb;border:1px solid #fff3;box-shadow:inset 0 1px 1px #fff1,0 4px 18px #08041b57
 }
-#gameButtons button{width:44px;height:44px}
-#gameButtons button:hover,body:not(.touch) #keypad button:hover,.card button:not(.primary):hover{background:#51437d}
-#gameButtons #hold{background:#ffce52;color:#231439}
+#tools button{background:#100d32bf}
+#tools button:hover,body:not(.touch) #keypad button:hover,.card button:not(.primary):hover{background:#51437d}
+#tools #hold{background:#ffce52;color:#231439}
 #sound[aria-pressed=true] #muted,#sound[aria-pressed=false] #waves{display:none}
 #challenge{
   position:fixed;z-index:2;top:clamp(14px,3vh,32px);left:50%;transform:translateX(-50%);
@@ -56,14 +56,18 @@ body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:n
 .card h1{font-size:32px;letter-spacing:-.7px;line-height:1.08;margin:0}
 .card p{color:#dbd5ef;font-size:15px;margin:12px 0 20px}
 .card button{height:44px}
-.card #dismiss{position:absolute;top:10px;right:10px;width:32px;height:32px;background:transparent;color:#d7d2ee}
+.card #dismiss{position:absolute;top:8px;right:8px;width:40px;height:40px;background:transparent;color:#d7d2ee}
 .card #dismiss:hover{background:#ffffff26}
 .card .primary{height:48px;font-size:19px;margin-bottom:8px;border-radius:30px;background:#ffce52}
 .card button:disabled{opacity:.46;cursor:default}
 #tables,#presets,#report{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
 #tables button{font-size:18px;border:1px solid #ffffff2a}
 #tables button[aria-pressed=true]{background:#a2edff;color:#171536}
-#presets{grid-template-columns:repeat(3,1fr);margin:5px 0 12px}
+#presets{grid-template-columns:1fr 1fr 1.45fr 1fr;margin:5px 0 12px}
+#options{display:flex;gap:8px;margin-bottom:14px}
+#options button{display:flex;justify-content:center;align-items:center;gap:7px;font-size:14px}
+#options svg{width:18px;height:18px}
+#options [aria-pressed=true]{color:#a2edff}
 #presets button,#leave{background:transparent;color:#ffc951;font-size:14px}
 .difficulty{display:flex;align-items:center;justify-content:space-between}
 .difficulty select{font:inherit;color:white;background:#393258;color-scheme:dark;padding:8px;border-radius:10px;border:1px solid #ffffff42}
@@ -71,14 +75,31 @@ body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:n
 #report{grid-template-columns:repeat(3,1fr);background:#120e32;border-radius:17px;padding:15px 8px}
 #record{color:#ffe08b}
 #leave{margin-top:4px}
+@media(max-height:660px),(max-width:360px){
+  .card{padding:18px}
+  .card h1{font-size:26px}
+  .card p{margin:9px 0;font-size:13px}
+  #presets{margin:0 0 4px}
+  #options{margin-bottom:10px}
+}
 @media(max-height:520px){
   .card{padding:13px 18px;border-radius:18px;width:min(500px,94vw);max-height:96vh}
+  .card #dismiss{top:2px}
   .card h1{font-size:23px}
   .card p{margin:6px 0;font-size:13px}
   #tables{grid-template-columns:repeat(6,1fr)}
   .card button,.card .primary{height:34px;font-size:15px}
   #presets{margin:2px 0}
+  #options{margin-bottom:8px}
   .difficulty select{padding:4px}
+}
+@media(max-height:370px) and (orientation:landscape){
+  #setup{padding-block:8px}
+  #setup #dismiss{height:36px}
+  #settingsTitle{margin-bottom:7px}
+  #settingsTitle+p,#setupHelp:not(.error){display:none}
+  #options{margin:6px 0}
+  #setup #display{margin-bottom:6px}
 }
 #count{display:flex;flex-direction:column-reverse}
 .card .primary:hover{background:#ffe28a}
@@ -95,17 +116,8 @@ body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:n
   display:grid;grid-template-rows:minmax(0,1fr) auto;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
 }
-.touch #view{display:grid;grid-template-rows:auto minmax(0,1fr)}
-.touch #tools{position:static;padding:2px 9px;gap:5px}
-.touch header{font-size:17px;gap:5px;white-space:nowrap}
-.touch header img{width:33px}
-.touch small{font-size:7px;margin-top:4px;letter-spacing:1.35px}
-.touch #gameButtons{gap:5px}
-.touch #tools button{width:44px;height:44px}
-.touch #tools svg{width:19px}
-.touch #scene{overflow:hidden}
-.touch nav{bottom:7px;gap:2px;padding:4px;max-width:calc(100% - 8px)}
-.touch nav button{padding:0 clamp(6px,2.25vw,14px);font-size:clamp(12px,2vw,14px);height:42px}
+.touch #tools{top:8px;right:8px;gap:5px}
+.touch #tools svg{width:21px;height:21px}
 .touch #dashboard{
   left:auto;right:9px;bottom:9px;transform:none;padding:6px 12px;
   background:#151036dd;pointer-events:none
@@ -142,11 +154,6 @@ body[data-ride=riding] nav,body[data-ride=ready] :is(#dashboard,#hold){display:n
 }
 .touch #keypad button:active{background:#64579c;transform:translateY(1px)}
 .touch #keypad button:last-child:active{background:#aaffe2}
-@container (max-width:430px){
-  .touch nav button{padding:0 2.2cqw;font-size:clamp(10px,3.6cqw,14px)}
-  .touch nav svg{display:none}
-}
-.touch #scene{container-type:inline-size}
 @media(orientation:landscape){
   .touch #maths{grid-template-rows:100%;grid-template-columns:minmax(0,1fr) clamp(248px,36vw,360px)}
   .touch #controlPanel{padding:6px 12px 8px;border-left:1px solid #fff2;border-top:0}

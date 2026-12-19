@@ -10,14 +10,21 @@ export function tablesFor(selection:unknown){
 }
 export function questions(tables:number[],random=Math.random){
   const chosen=tablesFor(tables)
+  const multipliers=chosen.includes(1)?allTables:allTables.slice(1)
+  let firstBag=true
   let bag:Fact[]=[]
   return ():Fact=>{
     if(!bag.length){
-      bag=chosen.flatMap(a=>allTables.map(b=>[a,b] as Fact))
+      bag=chosen.flatMap(table=>multipliers.map(n=>[n,table] as Fact))
+      // Start a single table at its lowest multiplier, then practise in
+      // random order. Keep the opening question out of the first shuffle.
+      const opener=firstBag&&chosen.length===1?bag.shift():undefined
+      firstBag=false
       for(let i=bag.length-1;i>0;i--){
         const j=Math.floor(random()*(i+1))
         ;[bag[i],bag[j]]=[bag[j],bag[i]]
       }
+      if(opener)return opener
     }
     return bag.pop()!
   }

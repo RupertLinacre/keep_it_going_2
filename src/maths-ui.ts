@@ -106,27 +106,35 @@ export function mathsUI(resetTrack:()=>void){
     return b
   })
   function selected(){return allTables.filter(n=>chips[n-1].getAttribute('aria-pressed')==='true')}
+  const saveTables=find<HTMLButtonElement>('saveTables')
+  const changed=()=>selected().join()!==tables.join()||Number(difficulty.value)!==level
   function validate(){
     const empty=!selected().length
-    find<HTMLButtonElement>('saveTables').disabled=empty
-    find('setupHelp').textContent=empty?'Choose at least one table.':'The harder the ride, the faster you lose momentum.'
+    saveTables.disabled=empty
+    saveTables.textContent=ride.state==='riding'&&changed()?'Start new ride':'Done'
+    const help=find('setupHelp')
+    help.classList.toggle('error',empty)
+    help.textContent=empty?'Choose at least one table.':'Harder rides lose momentum faster.'
   }
+  difficulty.onchange=validate
   function preset(values:number[]){
     chips.forEach((b,i)=>b.setAttribute('aria-pressed',String(values.includes(i+1))))
     validate()
   }
+  const presets:Record<string,number[]>={default:allTables.slice(1),all:allTables,easy:[2,5,10],clear:[]}
   document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b=>{
-    b.onclick=()=>preset(b.dataset.preset==='all'?allTables:b.dataset.preset==='easy'?[2,5,10]:[])
+    b.onclick=()=>preset(presets[b.dataset.preset!])
   })
   find('chooseTables').onclick=()=>{
-    preset(tables)
     difficulty.value=String(level)
+    preset(tables)
     setup.showModal()
   }
   find('dismiss').onclick=()=>setup.close()
   find('mathSetup').onsubmit=e=>{
     e.preventDefault()
     if(!selected().length)return
+    if(!changed())return setup.close()
     tables=selected();level=Number(difficulty.value)
     save()
     reset()
@@ -166,7 +174,7 @@ export function mathsUI(resetTrack:()=>void){
   }
   let travelled=0
   function pause(){
-    if(ride.state!=='riding')return
+    if(ride.state!=='riding'||setup.open)return
     ride.pause()
     report(travelled)
   }
@@ -220,6 +228,6 @@ export function mathsUI(resetTrack:()=>void){
     }
     if(ride.state==='over'&&!card.open)report(travelled)
   }
-  return {reset,advance,update,get boost(){return ride.boost},
+  return {advance,update,get boost(){return ride.boost},
     get waiting(){return setup.open||card.open}}
 }

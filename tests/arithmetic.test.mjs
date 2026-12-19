@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {MathsRide,allTables,levels,questions,tablesFor} from '../src/arithmetic.ts'
 import {Journey,randomFor,stationTime,tourSeed,tourStats} from '../src/journey.ts'
 
-const twelve=()=>new MathsRide([12],2,()=>.99999)
+// A fixed shuffle starts with 12 × 12, 11 × 12, 10 × 12.
+const fixedRide=(level=2)=>new MathsRide([2,12],level,()=>.99999)
 function type(game,sequence){
   for(const key of sequence)game.input(key)
 }
@@ -11,15 +12,29 @@ function type(game,sequence){
 test('selection keeps only unique tables and the shuffle covers every selected fact once per bag',()=>{
   assert.deepEqual(tablesFor([9,9,-1,1,'2',3.3,13,5]),[1,5,9])
   assert.deepEqual(tablesFor(null),allTables.slice(1))
-  const draw=questions([2,5,10],randomFor('maths',1,'questions'))
-  for(let bag=0;bag<3;bag++){
-    const facts=new Set(Array.from({length:36},()=>draw().join('×')))
-    for(const a of [2,5,10])for(const b of allTables)assert.ok(facts.has(a+'×'+b))
+  for(const tables of [[],[2,5,10],[12],[1],[1,12],allTables]){
+    const draw=questions(tables,randomFor('maths',1,'questions'))
+    const expected=tablesFor(tables).flatMap(table=>allTables
+      .filter(n=>n!==1||tables.includes(1)).map(n=>n+'×'+table))
+    for(let bag=0;bag<3;bag++){
+      const facts=Array.from({length:expected.length},()=>draw().join('×'))
+      assert.deepEqual(facts.sort(),expected.sort())
+    }
   }
 })
 
+test('selecting a single table opens at its first allowed multiplier',()=>{
+  for(const table of allTables){
+    const g=new MathsRide([table],2)
+    assert.deepEqual(g.shown,[table===1?1:2,table])
+  }
+  const g=new MathsRide([12],2)
+  type(g,'24')
+  assert.equal(g.correct,1)
+})
+
 test('the train waits at the station through idle time, partial answers and retries',()=>{
-  const g=twelve()
+  const g=fixedRide()
   assert.equal(g.advance(60),0)
   type(g,'14')
   assert.equal(g.advance(20),0)
@@ -33,7 +48,7 @@ test('the train waits at the station through idle time, partial answers and retr
 })
 
 test('the first correct answer launches, stays visible for 350 ms and never swallows the next digit',()=>{
-  const g=twelve()
+  const g=fixedRide()
   type(g,'14')
   assert.equal(g.correct,0)
   assert.equal(g.input('4'),'correct')
@@ -47,18 +62,18 @@ test('the first correct answer launches, stays visible for 350 ms and never swal
   assert.equal(g.correct,1)
   g.input('1')
   assert.equal(g.digits,'1')
-  assert.deepEqual(g.shown,[12,11])
+  assert.deepEqual(g.shown,[11,12])
   type(g,'32')
   assert.equal(g.correct,2)
   assert.equal(g.score,210)
   assert.equal(g.momentum,1)
   g.advance(.36)
   assert.equal(g.digits,'')
-  assert.deepEqual(g.shown,[12,10])
+  assert.deepEqual(g.shown,[10,12])
 })
 
 test('typos can be edited, explicit wrong guesses reset the streak and retry the same sum',()=>{
-  const g=twelve()
+  const g=fixedRide()
   type(g,'144')
   type(g,'107')
   g.input('Backspace')
@@ -75,7 +90,7 @@ test('typos can be edited, explicit wrong guesses reset the streak and retry the
   assert.equal(g.bestStreak,2)
   assert.equal(g.momentum,charge)
   assert.equal(g.digits,'')
-  assert.deepEqual(g.shown,[12,10])
+  assert.deepEqual(g.shown,[10,12])
   type(g,'120')
   assert.equal(g.streak,1)
   assert.equal(g.score,310)
@@ -84,7 +99,7 @@ test('typos can be edited, explicit wrong guesses reset the streak and retry the
 test('difficulty changes coasting time, pausing freezes answers and momentum, and stopping ends input',()=>{
   let previous=Infinity
   for(const i of levels.keys()){
-    const g=new MathsRide([12],i,()=>.99999)
+    const g=fixedRide(i)
     type(g,'144')
     const coast=g.remaining
     assert.ok(coast<previous)
@@ -109,7 +124,7 @@ test('difficulty changes coasting time, pausing freezes answers and momentum, an
 
 test('boosting changes actual travel, with the same stopping point independent of frame rate',()=>{
   function coast(hz,boost){
-    const g=twelve()
+    const g=fixedRide()
     type(g,'144')
     let time=0
     for(let i=0;i<hz*20;i++){

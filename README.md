@@ -13,15 +13,18 @@ remote assets are needed.
 
 ## Play the times tables ride
 
-Choose **Fairground** or **Christmas**. The train waits at the station
-until you answer the first sum correctly. Keep
+Every ride starts in the Christmas village. The sleigh waits at the
+station until you answer the first sum correctly. Keep
 answering to boost the train or sleigh. The yellow momentum bar turns red
 when you have less than three seconds left to coast.
 
-- **Times tables** selects any combination of tables from 1 to 12. Each
-  selected table includes every multiplier from 1 to 12 in a shuffled bag.
-  The default selection is 2–12. Difficulty changes how quickly momentum
-  drains. Your selection, sound preference and records stay on this device.
+- The **Settings** cog opens the times tables picker. Tables 2–12 are
+  selected by default. Only selecting the 1 table allows 1 in either
+  position. A single table starts with its lowest multiplier (for
+  example, 2 × 12), then shuffles the remaining questions.
+- Difficulty changes how quickly momentum drains. Changing the tables
+  or difficulty starts a new ride. Opening Settings pauses the game.
+  Your selection, sound preference and records stay on this device.
 - Type digits or tap the equation to open the number pad. Correct answers
   boost immediately. Backspace deletes a digit and Escape clears the entry.
   Enter or the tick checks an answer. A wrong submission resets your
@@ -33,13 +36,13 @@ when you have less than three seconds left to coast.
 On a phone or tablet the keypad sits below the track in portrait and
 beside it in landscape. You can rotate mid-answer. An amber underline
 warns when momentum is low. The solved count stays beside the railway.
-Choose **Times tables → Display settings** to adjust lighting quality
+Choose **Settings → Display settings** to adjust lighting quality
 and background light. Auto starts at Balanced on touch devices and
 High on desktop, then adapts to frame time.
 
 ## World tour
 
-Start at `#fairground` or `#lapland`. Each world has a fixed open track.
+Twilight Lapland leads into Midnight Midway. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, alternating indefinitely.
 Distance and streak continue through the station. Your answers set the pace.
