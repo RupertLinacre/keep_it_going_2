@@ -11,7 +11,8 @@ const ambient=find<HTMLInputElement>('ambient')
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 
-let snow=true
+const startInLapland=new URLSearchParams(location.search).get('start')!=='fairground'
+let snow=startInLapland
 let time=stationTime,previousMetres=0,last=0,dirty=true
 function syncWorld(){
   const name=snow?'Twilight Lapland':'Midnight Midway'
@@ -20,7 +21,7 @@ function syncWorld(){
     'A Christmas sleigh coaster in a snowy village':'A toy rollercoaster at a night fairground')
 }
 function resetTrack(){
-  snow=true
+  snow=startInLapland
   time=stationTime
   previousMetres=-tourStats(snow).start
   last=0

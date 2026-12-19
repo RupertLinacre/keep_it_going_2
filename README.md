@@ -13,7 +13,7 @@ remote assets are needed.
 
 ## Play the times tables ride
 
-Every ride starts in the Christmas village. The sleigh waits at the
+By default, rides start in the Christmas village. The sleigh waits at the
 station until you answer the first sum correctly. Keep
 answering to boost the train or sleigh. The yellow momentum bar turns red
 when you have less than three seconds left to coast.
