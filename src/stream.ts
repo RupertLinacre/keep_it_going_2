@@ -11,6 +11,7 @@ import {swingBase,waveswinger,poseSwing,spiralDrive,swingDrive,swingX,swingZ} fr
 import {surf,poseSurf} from './surf.ts'
 import {wheel,poseWheel,wheelProgress,wheelTurn} from './wheel.ts'
 import {pendulum,posePendulum} from './pendulum.ts'
+import {smokeLights} from './ride-smoke.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
 import {train} from './train.ts'
@@ -52,6 +53,11 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,m
       case 'sizzler':k.joint=26;sizzler(k);marquee(k);break
       case 'swing':k.joint=27;swingBase(k);waveswinger(k);break
     }
+  }
+  // Append after the ride bulbs so their twinkle seeds stay stable.
+  if(!snow&&section.district){
+    k.joint=section.joint
+    for(const ride of stops(section.district))smokeLights(k,ride)
   }
   const group=new T.Group()
   k.finish(group,material,bounds,section.joint)

@@ -4,7 +4,8 @@ import {stream} from './stream'
 import {glitter} from './sleigh'
 import {glints} from './glints'
 import {lens} from './lens'
-import {sweepWaltzer,waltzerMist} from './waltzer-show'
+import {rideSmoke} from './ride-smoke'
+import {sweepWaltzer} from './waltzer-show'
 import {lightField} from './irradiance'
 import * as T from 'three'
 import {makeWorld} from './world'
@@ -118,7 +119,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
   const iceBounds=new T.Sphere(new T.Vector3(),cave.radius)
   const dome=new T.Sphere(shell.position,globe.radius)
   const weather=flurries(u)
-  let mist:ReturnType<typeof waltzerMist>|undefined
+  let mist:ReturnType<typeof rideSmoke>|undefined
   const fireworks=starburst(u)
   const hoofprints=flightSparkles(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
@@ -479,11 +480,10 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true){
     // Prepare the noise tile and shader during the covered station change,
     // so the first burst doesn't compile a new material in mid-ride.
     if(!mist&&tour&&!snow){
-      mist=waltzerMist(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
+      mist=rideSmoke(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
       gpu.compile(mist.mesh,camera)
     }
-    if(mist&&haze>0&&u.lighting.value){
-      mist.update(stage,haze,quality)
+    if(mist&&tour&&!snow&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
       gpu.render(mist.mesh,camera)
     }
     if(lanterns)gpu.render(lanterns.mesh,camera)

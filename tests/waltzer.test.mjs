@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Texture,Vector3} from 'three'
+import {Frustum,Matrix4,Texture,Vector2,Vector3} from 'three'
 import {Kit} from '../src/kit.ts'
 import {waltzer,poseWaltzer} from '../src/waltzer.ts'
-import {nozzle,sweepWaltzer,waltzerMist} from '../src/waltzer-show.ts'
+import {rideSmoke,smokeLights} from '../src/ride-smoke.ts'
+import {centre,districts,stops} from '../src/tour.ts'
+import {nozzle,sweepWaltzer} from '../src/waltzer-show.ts'
 
 test('the Waltzer borrows only the show lamps and replays the same beams at the same distance',()=>{
   const k=new Kit()
@@ -29,20 +31,83 @@ test('the Waltzer borrows only the show lamps and replays the same beams at the 
   for(const slot of Object.values(u))assert.deepEqual(slot.value[0].toArray(),[1,2,3])
 })
 
-test('smoke scales within one batch, with extra low mist only during the approach',()=>{
-  const {mesh,update}=waltzerMist({},new Texture())
+function smokeRig(){
+  const u={
+    viewToWorld:{value:new Matrix4().makeTranslation(0,55,90)},
+    surfaceOrigin:{value:new Vector2()},power:{value:0},swingPower:{value:0},
+    shows:{value:Array.from({length:5},()=>new Vector2())}
+  }
+  const {mesh,update}=rideSmoke(u,new Texture())
+  const view=new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-100,100,100,-100,-100,100))
+  return {mesh,u,view,update:(distance,quality)=>update(distance,quality,view)}
+}
+
+test('all seven shows follow the ride power, move with the park and replay exactly',()=>{
+  const {mesh,u,view,update}=smokeRig()
+  const {source,count,clock}=mesh.material.uniforms
+  assert.equal(update(0,2),false)
+  const snapshot=()=>[clock.value,...source.value.slice(0,mesh.geometry.instanceCount/count.value).flatMap(p=>p.toArray())]
+  let rides=0
+  for(const [i,district] of districts(false).entries()){
+    const origin=centre(false,i)
+    for(const ride of stops(district)){
+      const set=v=>{
+        if(ride.zone===3)u.power.value=v
+        else if(ride.zone===9)u.swingPower.value=v
+        else u.shows.value[ride.zone-10].y=v
+      }
+      set(1)
+      u.surfaceOrigin.value.set(origin.x+ride.x,origin.z+ride.z)
+      assert.equal(update(70,2),true)
+      assert.equal(mesh.geometry.instanceCount,6*count.value)
+      const first=snapshot()
+      for(const p of source.value.slice(0,6))assert.ok(Math.hypot(p.x,p.z)<12&&p.w>0)
+      u.surfaceOrigin.value.x+=9
+      update(99,2)
+      assert.notDeepEqual(snapshot(),first)
+      u.surfaceOrigin.value.x-=9
+      update(70,2)
+      assert.deepEqual(snapshot(),first)
+      set(0)
+      assert.equal(update(0,2),false)
+      rides++
+    }
+  }
+  assert.equal(rides,7)
+  u.power.value=1
+  view.setFromProjectionMatrix(new Matrix4().makeOrthographic(500,600,100,-100,-100,100))
+  assert.equal(update(14,2),false)
+  assert.equal(mesh.geometry.instanceCount,0)
+})
+
+test('one smoke draw scales with quality and the Waltzer keeps venting after the flyby',()=>{
+  const {mesh,u,update}=smokeRig()
+  u.shows.value[1].set(1.5,1)
   const counts=[]
   for(const quality of [0,1,2]){
-    update(.31,1,quality)
-    const peak=mesh.geometry.instanceCount
-    counts.push(peak)
-    update(.85,1,quality)
-    assert.ok(mesh.geometry.instanceCount<peak)
-    update(.31,1,quality)
-    assert.equal(mesh.geometry.instanceCount,peak)
+    update(450,quality)
+    counts.push(mesh.geometry.instanceCount)
   }
-  assert.ok(counts[0]<counts[1]&&counts[1]<counts[2]&&counts[2]<=66)
+  assert.deepEqual(counts,[24,54,78])
   assert.equal(mesh.material.depthWrite,false)
+  u.power.value=u.swingPower.value=1
+  for(const show of u.shows.value)show.y=1
+  update(450,2)
+  assert.equal(mesh.geometry.instanceCount,7*counts[2])
+})
+
+test('each new smoke rig has paired platform lights with the correct activation zone',()=>{
+  const kit=new Kit()
+  for(const district of districts(false))for(const ride of stops(district)){
+    const start=kit.kinds.length
+    smokeLights(kit,ride)
+    assert.equal(kit.zone,0)
+    assert.equal(kit.kinds.length-start,ride.name==='waltzer'?0:2)
+    for(let i=start;i<kit.kinds.length;i++){
+      assert.equal(kit.kinds[i],'area')
+      assert.equal(kit.sources.properties[4*i+3],ride.zone)
+    }
+  }
 })
 
 test('Waltzer lights chase around the track, hub and all ten cars',()=>{
@@ -88,7 +153,7 @@ test('Waltzer car axles stay normal to the hills and return to their docks',()=>
 })
 
 test('the smoke mesh covers the entire puff with less transparent overdraw',()=>{
-  const {mesh}=waltzerMist({},new Texture())
+  const {mesh}=rideSmoke({},new Texture())
   const {index,attributes:{position:p}}=mesh.geometry
   let area=0
   for(let i=0;i<index.count;i+=3){
