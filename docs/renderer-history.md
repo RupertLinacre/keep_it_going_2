@@ -306,3 +306,36 @@ These figures exclude world loading, shader compilation and display pacing.
 Across 75 matched frames covering all tiers, the largest mean absolute RGB
 channel difference was 0.0086 on a 0–255 scale. Regrouping instances can
 change individual pixels at overlapping surfaces.
+
+## Four-light shading and Waltzer smoke
+
+The fragment shader fetches four adjacent pairs of light records together.
+It clamps the attenuation at the light radius and keeps the accumulation
+order, including partial groups at the end of each cell. This avoids waiting
+for a distance test between the position and radiance reads.
+
+Each puff now uses an octagon around its circular footprint. The shader
+shrinks the octagon as the puff fades. At normalised radius r the maximum
+opacity is bounded by 3 × density × (1 − r²)², so even the brightest
+turbulence sample cannot pass the original cutoff outside that footprint.
+The number of puffs, lighting, turbulence and depth softening are unchanged.
+
+The renderer also uses per-view box tests for the moving scene and shares
+vertices where position and normal agree. Single-channel colour attachments
+save 13.7 MiB across the two shadow targets without changing depth resolution.
+
+Median rendering time in milliseconds versus `50c6541`, measured in Chrome
+with the same paired method as above, seven batches of 40 poses per version.
+The Waltzer column samples seconds 42–47 of the fairground tour.
+
+| View and drawing buffer | Lapland | Fairground | Waltzer |
+| --- | ---: | ---: | ---: |
+| Desktop High, 2385 × 1341 | 7.36 → 6.52 | 6.00 → 5.41 | 6.76 → 5.97 |
+| Portrait Balanced, 780 × 970 | 2.93 → 2.23 | 2.22 → 1.82 | 2.49 → 1.95 |
+| Portrait Eco, 780 × 970 | 2.60 → 2.10 | 1.99 → 1.67 | 2.12 → 1.75 |
+
+Portrait uses the phone camera on the desktop GPU. Display pacing and
+startup are excluded. In 222 matched image comparisons across both layouts
+and the three quality levels, the largest mean absolute channel difference
+was 0.0013 on a 0–255 scale. At most two pixels per sampled frame differed by
+more than eight levels in any channel.

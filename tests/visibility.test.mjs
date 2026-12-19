@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {Kit,SceneBounds} from '../src/kit.ts'
+import {Kit,SceneBounds,shapes} from '../src/kit.ts'
 import {clusteredLights,clusterUniforms} from '../src/clusters.ts'
 import {lightField} from '../src/irradiance.ts'
 
@@ -50,19 +50,62 @@ test('scenery sectors and moving parts remain inside their bounds after changing
   assert.ok(group.children.length>=3)
   assert.equal(group.children.reduce((n,m)=>n+m.count,0),42)
   const pose=new T.Matrix4(),box=new T.Box3()
+  const camera=new T.OrthographicCamera(-5,5,15,-15,.1,20)
+  camera.position.z=10
+  camera.updateMatrixWorld()
+  const view=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   for(const shift of [-50,10,50]){
     kit.joints[0].makeTranslation(shift,0,0)
     kit.joints[1].makeRotationZ(shift).setPosition(shift,7,0)
     kit.joints[2].makeTranslation(-shift,3,2)
     bounds.update(kit.joints)
+    bounds.cull(camera)
+    assert.ok(group.children.some(m=>!m.visible))
     for(const mesh of group.children){
-      assert.ok(mesh.frustumCulled)
       for(let i=0;i<mesh.count;i++){
         mesh.getMatrixAt(i,pose)
         pose.premultiply(kit.joints[mesh.geometry.attributes.info.getX(i)])
         box.copy(mesh.geometry.boundingBox).applyMatrix4(pose)
+        if(view.intersectsBox(box))assert.ok(mesh.visible)
         for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])
           assert.ok(mesh.boundingSphere.distanceToPoint(new T.Vector3(x,y,z))<1e-5)
+      }
+    }
+  }
+})
+
+test('a long rail can miss the beam while casting a shadow into another view',()=>{
+  const kit=new Kit(),scene=new T.Scene(),bounds=new SceneBounds()
+  kit.part('box',0xffffff,[0,4,-5],[40,1,1])
+  kit.finish(scene,new T.ShaderMaterial(),bounds)
+  const [rail]=scene.children
+  const lamp=new T.PerspectiveCamera(35,1,.1,12)
+  const sun=new T.OrthographicCamera(-10,10,10,-10,.1,50)
+  bounds.update(kit.joints)
+  assert.ok(new T.Frustum().setFromProjectionMatrix(lamp.projectionMatrix).intersectsSphere(rail.boundingSphere))
+  for(const camera of [lamp,sun,lamp]){
+    bounds.cull(camera)
+    assert.equal(rail.visible,camera===sun)
+  }
+  kit.joints[0].makeTranslation(0,-4,0)
+  bounds.update(kit.joints)
+  bounds.cull(lamp)
+  assert.ok(rail.visible)
+})
+
+test('indexed stock meshes preserve each triangle and its shading normals',()=>{
+  const kit=new Kit(),scene=new T.Scene()
+  for(const key of Object.keys(shapes))kit.part(key,0xffffff,[0,0,0],[1,1,1])
+  kit.finish(scene,new T.ShaderMaterial())
+  for(const [i,source] of Object.values(shapes).entries()){
+    const g=scene.children[i].geometry
+    assert.equal(g.index.count,source.index?.count??source.attributes.position.count)
+    assert.ok(g.attributes.position.count<=source.attributes.position.count)
+    for(const name of ['position','normal']){
+      const a=source.attributes[name],b=g.attributes[name]
+      for(let vertex=0;vertex<g.index.count;vertex++){
+        const old=source.index?.getX(vertex)??vertex,now=g.index.getX(vertex)
+        for(let c=0;c<3;c++)assert.ok(Math.abs(a.getComponent(old,c)-b.getComponent(now,c))<1e-6)
       }
     }
   }

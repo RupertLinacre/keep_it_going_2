@@ -38,7 +38,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const camera=new T.PerspectiveCamera(40,1,10,230)
   const reflection=camera.clone()
   const sun=new T.OrthographicCamera(-43,43,43,-43,.5,145)
-  const shadow=new T.WebGLRenderTarget(2048,2048)
+  // These passes consume depth only. Use the smallest colour attachment
+  // supported by WebGLRenderer and keep full-resolution depth textures.
+  const shadow=new T.WebGLRenderTarget(2048,2048,{format:T.RedFormat})
   shadow.depthTexture=new T.DepthTexture(2048,2048)
   const hdr=target(true), mirror=target(true), bloom=Array.from({length:6},()=>target())
   hdr.depthTexture=new T.DepthTexture(1,1)
@@ -46,7 +48,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   bloom[0].texture.generateMipmaps=true
   bloom[0].texture.minFilter=T.LinearMipmapLinearFilter
   const lamp=new T.PerspectiveCamera(65,1,.105,12)
-  const beamShadow=new T.WebGLRenderTarget(768,768)
+  const beamShadow=new T.WebGLRenderTarget(768,768,{format:T.RedFormat})
   beamShadow.depthTexture=new T.DepthTexture(768,768)
   const neutral=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1)
   neutral.needsUpdate=true

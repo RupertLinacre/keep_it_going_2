@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {tau} from './motion.ts'
 
@@ -24,6 +25,14 @@ export const shapes = {
   disc:new T.CylinderGeometry(1,1,1,96), cone:new T.ConeGeometry(1,1,14),
   taper:new T.CylinderGeometry(.62,1,1,20),
   star:star(), spark:star(4,.34),
+}
+// The model shaders use position and normal only. Share vertices across
+// UV seams and cylinder caps while preserving every hard normal and face.
+const indexed=new Map<T.BufferGeometry,T.BufferGeometry>()
+for(const source of Object.values(shapes)){
+  const g=source.clone()
+  g.deleteAttribute('uv')
+  indexed.set(source,mergeVertices(g,1e-7))
 }
 export type Shape=keyof typeof shapes | T.BufferGeometry
 export const matrix = (p:V=origin,r:V=origin,s:V=[1,1,1]) =>
@@ -54,8 +63,10 @@ function sectors(geo:T.BufferGeometry,b:Batch,root:number){
 // bounds per joint in local space so all views can cull the same batch
 // independently, even when a ride rotates or the world origin shifts.
 export class SceneBounds {
-  private batches:{sphere:T.Sphere,parts:Map<number,T.Sphere>}[]=[]
-  private scratch=new T.Sphere()
+  private batches:{mesh:T.InstancedMesh,box:T.Box3,parts:Map<number,T.Box3>}[]=[]
+  private scratch=new T.Box3()
+  private volume=new T.Frustum()
+  private projection=new T.Matrix4()
   add(mesh:T.InstancedMesh,b:Batch){
     const boxes=new Map<number,T.Box3>(),box=new T.Box3()
     const geo=mesh.geometry
@@ -65,16 +76,25 @@ export class SceneBounds {
       if(!boxes.has(joint))boxes.set(joint,new T.Box3())
       boxes.get(joint)!.union(box.copy(geo.boundingBox!).applyMatrix4(m))
     })
-    const parts=new Map<number,T.Sphere>()
-    for(const [joint,box] of boxes)parts.set(joint,box.getBoundingSphere(new T.Sphere()))
+    // Three still sorts by bounding sphere. The visibility test uses the
+    // much tighter box, especially for long, thin sections of track.
     mesh.boundingSphere=new T.Sphere()
-    this.batches.push({sphere:mesh.boundingSphere,parts})
+    mesh.frustumCulled=false
+    // The shader moves these models through the joint palette. Their
+    // scene-graph transforms stay at identity in every pass.
+    mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false
+    this.batches.push({mesh,box:new T.Box3(),parts:boxes})
   }
   update(joints:T.Matrix4[]){
-    for(const {sphere,parts} of this.batches){
-      sphere.makeEmpty()
-      for(const [joint,part] of parts)sphere.union(this.scratch.copy(part).applyMatrix4(joints[joint]))
+    for(const {mesh,box,parts} of this.batches){
+      box.makeEmpty()
+      for(const [joint,part] of parts)box.union(this.scratch.copy(part).applyMatrix4(joints[joint]))
+      box.getBoundingSphere(mesh.boundingSphere!)
     }
+  }
+  cull(camera:T.Camera){
+    this.volume.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const {mesh,box} of this.batches)mesh.visible=this.volume.intersectsBox(box)
   }
 }
 
@@ -157,7 +177,7 @@ export class Kit {
   }
   finish(scene:T.Object3D,material:T.ShaderMaterial,bounds?:SceneBounds,root=0){
     for(const [geo,batch] of this.batches)for(const b of bounds?sectors(geo,batch,root):[batch]){
-      const g=geo.clone()
+      const g=(indexed.get(geo)??geo).clone()
       g.setAttribute('paint',new T.InstancedBufferAttribute(new Float32Array(b.paint),3))
       g.setAttribute('bulb',new T.InstancedBufferAttribute(new Float32Array(b.bulb),2))
       g.setAttribute('info',new T.InstancedBufferAttribute(new Float32Array(b.data),4))

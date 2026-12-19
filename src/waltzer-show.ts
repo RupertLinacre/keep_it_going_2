@@ -63,11 +63,14 @@ function turbulence(){
   return tex
 }
 
+const minOpacity=.002
 export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
-  const quad=new T.PlaneGeometry(2,2)
+  // Circumscribe the visible disc. A square spends its corners shading
+  // transparent pixels on every overlapping puff.
+  const disc=new T.CircleGeometry(1/Math.cos(Math.PI/8),8)
   const geo=new T.InstancedBufferGeometry()
-  geo.setAttribute('position',quad.attributes.position)
-  geo.setIndex(quad.index)
+  geo.setAttribute('position',disc.attributes.position)
+  geo.setIndex(disc.index)
   const count={value:0},cue={value:new T.Vector2()}
   const mat=new T.ShaderMaterial({
     uniforms:{...u,surfaces:{value:surfaces},billows:{value:turbulence()},count,cue},
@@ -107,11 +110,6 @@ export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
         }
         p+=vec3(sin(turn)*.8,cos(seed)*.76,sin(seed*4.1))*age;
         radius=.65+age*(3.15+.6*sin(seed*1.8));
-        float theta=seed+side*age*1.85;
-        disc=position.xy;
-        noiseUV=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*disc*.41
-                +vec2(seed*.45,.22*age);
-        world=p+mat3(viewToWorld)*vec3(disc*radius,0.);
         density=cue.y*(.18+1.05*burst)*smoothstep(0.,.16,birth)
                 *smoothstep(0.,.075,age)*(1.-smoothstep(.37,1.,age))*12./count;
         // A hot white core gives way to saturated uplight as the jet expands.
@@ -121,6 +119,18 @@ export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
           density*=.66*(1.-smoothstep(.83,1.76,t));
           tint=mix(spotColor[lamp],vec3(.28,.16,.5),age);
         }
+        // The cloud mask never exceeds one. At radius r its envelope
+        // is (1-r²)²(1+2r²) <= 3(1-r²)². Bound the footprint before
+        // rasterisation with the same minimum opacity as the fragment.
+        if(density<${minOpacity}){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        float theta=seed+side*age*1.85;
+        disc=position.xy*sqrt(1.-sqrt(${minOpacity}/(3.*density)));
+        noiseUV=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*disc*.41
+                +vec2(seed*.45,.22*age);
+        world=p+mat3(viewToWorld)*vec3(disc*radius,0.);
         // Catch moving pools of indirect light from the ride's light grid.
         if(quality==2){
           vec3 v=viewToWorld[2].xyz;
@@ -141,7 +151,7 @@ export function waltzerMist(u:Record<string,T.IUniform>,surfaces:T.Texture){
         float cloud=texture2D(billows,noiseUV).r;
         if(quality>0)cloud+=.42*(texture2D(billows,noiseUV*2.36+disc*.18).r-.5);
         float alpha=density*(1.-smoothstep(.0,1.,r2))*smoothstep(.035,.77,cloud-.24*r2);
-        if(alpha<.002)discard;
+        if(alpha<${minOpacity})discard;
         vec3 colour=tint;
         if(quality>0){
           // The opaque pass already recorded depth. Soften intersections

@@ -86,3 +86,18 @@ test('Waltzer car axles stay normal to the hills and return to their docks',()=>
   poseWaltzer(k,x,z,1)
   assert.deepEqual(cars,start)
 })
+
+test('the smoke mesh covers the entire puff with less transparent overdraw',()=>{
+  const {mesh}=waltzerMist({},new Texture())
+  const {index,attributes:{position:p}}=mesh.geometry
+  let area=0
+  for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1)
+    const cross=p.getX(a)*p.getY(b)-p.getX(b)*p.getY(a)
+    const edge=Math.hypot(p.getX(a)-p.getX(b),p.getY(a)-p.getY(b))
+    // Every outer edge lies outside or tangent to the unit circle.
+    assert.ok(cross/edge>=1-1e-6)
+    area+=cross*.5
+  }
+  assert.ok(area>=Math.PI&&area<4*.84)
+})

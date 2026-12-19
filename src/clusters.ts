@@ -221,31 +221,49 @@ export const sampleClusters=/* glsl */`
 uniform bool bulbOnly;
 uniform highp usampler2D lightCells;
 uniform highp sampler2D lightPositions,lightEnergy;
+ivec2 lightUV(int j){return ivec2(j%${row},j/${row});}
+vec3 contribution(vec4 source,vec4 energy,vec3 p,vec3 n,vec3 mirrorDir,vec3 pigment){
+  vec3 delta=source.xyz-p;
+  float r2=dot(delta,delta);
+  // Clamp to zero contribution outside the sphere without branching
+  // between fetching the position and fetching the energy.
+  float u=min(1.,r2*source.w);
+  vec3 l=delta*inversesqrt(r2+.00001);
+  float falloff=1.-u*u;
+  if(energy.a<0.)falloff*=smoothstep(.47,.92,l.y);
+  // Finite emitter radius regularises the inverse-square law. The broad
+  // diffuse lobe models snow scattering. Gloss follows each lamp direction.
+  float wrap=winter?.26:.15;
+  float diffuse=max(0.,dot(n,l)*(1.-wrap)+wrap);
+  float shine=max(0.,dot(mirrorDir,l));
+  shine*=shine;shine*=shine;shine*=shine;shine*=shine;
+  return energy.rgb*((falloff*falloff)/(r2+abs(energy.a)))*
+    (diffuse*(pigment+.065)+.31*shine);
+}
 vec3 pointLights(vec3 p,vec3 n,vec3 v,vec3 pigment){
   ivec3 cell=ivec3(floor((p-vec3(${ox},${oy},${oz}))/${pitch}));
   if(any(lessThan(cell,ivec3(0)))||any(greaterThanEqual(cell,ivec3(${sx},${sy},${sz}))))return vec3(0.);
   ivec2 limits=ivec2(texelFetch(lightCells,ivec2(cell.x,cell.y+${sy}*cell.z),0).rg);
   vec3 sum=vec3(0.);
   vec3 mirrorDir=reflect(-v,n);
-  for(int j=limits.x;j<limits.y;j++){
-    ivec2 at=ivec2(j%${row},j/${row});
-    vec4 source=texelFetch(lightPositions,at,0);
-    vec3 delta=source.xyz-p;
-    float r2=dot(delta,delta);
-    float u=r2*source.w;
-    if(u>=1.)continue;
-    vec4 energy=texelFetch(lightEnergy,at,0);
-    vec3 l=delta*inversesqrt(r2+.00001);
-    float falloff=1.-u*u;
-    if(energy.a<0.)falloff*=smoothstep(.47,.92,l.y);
-    // Finite emitter radius regularises the inverse-square law. The broad
-    // diffuse lobe models snow scattering. Gloss follows each lamp direction.
-    float wrap=winter?.26:.15;
-    float diffuse=max(0.,dot(n,l)*(1.-wrap)+wrap);
-    float shine=max(0.,dot(mirrorDir,l));
-    shine*=shine;shine*=shine;shine*=shine;shine*=shine;
-    sum+=energy.rgb*((falloff*falloff)/(r2+abs(energy.a)))*
-      (diffuse*(pigment+.065)+.31*shine);
+  // Issue four independent pairs of texture reads together. Keep the
+  // original accumulation order and handle the last 0–3 lights exactly.
+  int j=limits.x;
+  for(;j+3<limits.y;j+=4){
+    ivec2 a=lightUV(j),b=lightUV(j+1);
+    vec4 s0=texelFetch(lightPositions,a,0),s1=texelFetch(lightPositions,b,0);
+    vec4 e0=texelFetch(lightEnergy,a,0),e1=texelFetch(lightEnergy,b,0);
+    ivec2 c=lightUV(j+2),d=lightUV(j+3);
+    vec4 s2=texelFetch(lightPositions,c,0),s3=texelFetch(lightPositions,d,0);
+    vec4 e2=texelFetch(lightEnergy,c,0),e3=texelFetch(lightEnergy,d,0);
+    sum+=contribution(s0,e0,p,n,mirrorDir,pigment);
+    sum+=contribution(s1,e1,p,n,mirrorDir,pigment);
+    sum+=contribution(s2,e2,p,n,mirrorDir,pigment);
+    sum+=contribution(s3,e3,p,n,mirrorDir,pigment);
+  }
+  for(;j<limits.y;j++){
+    ivec2 a=lightUV(j);
+    sum+=contribution(texelFetch(lightPositions,a,0),texelFetch(lightEnergy,a,0),p,n,mirrorDir,pigment);
   }
   return sum;
 }

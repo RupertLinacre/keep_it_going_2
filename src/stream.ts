@@ -98,6 +98,9 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   if(snow)christmasTrain(actors)
   else train(actors)
   const bounds=tour?new SceneBounds():undefined
+  // Called before Three builds the draw list for each shadow, reflection
+  // and camera pass, after updating that view's matrices.
+  if(bounds)models.onBeforeRender=(_renderer,_scene,camera)=>bounds.cull(camera)
   actors.finish(group,material,bounds)
   models.add(group)
   let active:ReturnType<typeof lightWindow>|undefined,center=NaN
