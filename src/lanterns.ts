@@ -55,7 +55,6 @@ function paperGeometry(){
 export function lanternFestival(kit:Kit,part:Section){
   const sites=launchSites(part)
   const start=Math.min(...sites.map(s=>s.launch))-1.7
-  const first=kit.kinds.length
   // Use the shared irradiance volume on all quality levels. The flame
   // lights the train and banks as well as the snow directly underneath.
   kit.zone=7
@@ -107,11 +106,13 @@ export function lanternFestival(kit:Kit,part:Section){
     const time=p.festival
     const centers=field.getAttribute('point') as T.InstancedBufferAttribute
     const energy=field.getAttribute('flux') as T.InstancedBufferAttribute
-    const wasVisible=mesh.visible
+    // The lanterns are appended last in both the full and compact fields.
+    // Each buffer keeps its own visibility state across quality switches.
+    const first=centers.count-sites.length
+    const wasVisible=field.instanceCount===centers.count*centers.meshPerAttribute
     mesh.visible=time!==null&&time>start
     // Skip the entire tail of the light buffer until the first spark.
-    if(first+sites.length===centers.count)
-      field.instanceCount=(mesh.visible?centers.count:first)*centers.meshPerAttribute
+    field.instanceCount=(mesh.visible?centers.count:first)*centers.meshPerAttribute
     // Rewinding directly from the release must extinguish every light.
     if(time===null||!mesh.visible){
       if(!wasVisible)return

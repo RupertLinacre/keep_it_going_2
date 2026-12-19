@@ -4,7 +4,11 @@ import {jointCount,type Kit} from './kit.ts'
 // The visible material and the light volume share this function so a bulb
 // can never blink out of step with the pool of light it casts.
 export const driveLight=/* glsl */`
+#ifdef TOUR
+const int mode=1;
+#else
 uniform int mode;
+#endif
 uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 // Active spotlight zone and per-stage (motion phase, light power).
@@ -162,13 +166,17 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
 export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false){
   // Only allocate the upper probe layers for sections with a tall climb.
   const rows=tall?7:4,layers=rows*4
+  // A light reaches at most 7 units above and below its centre. With
+  // 0.9-unit spacing at most 16 consecutive slices intersect its sphere.
+  const maxRadius=7,spacing=.9
+  const halfSpan=Math.ceil(maxRadius/spacing),slices=2*halfSpan
   const volume=new T.WebGLRenderTarget(576,112*rows,{count:2,type:T.HalfFloatType,depthBuffer:false})
   const geom=new T.InstancedBufferGeometry()
   const plane=new T.PlaneGeometry(2,2)
   geom.index=plane.index
   geom.setAttribute('position',plane.attributes.position)
   for(const [key,array] of Object.entries(kit.sources)){
-    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,layers))
+    geom.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='properties'?4:key==='bulb'?2:3,false,slices))
   }
   // Keep the broad lighting pass for large surfaces. Switch the small
   // emitters over entirely so they are never counted in both passes.
@@ -176,8 +184,24 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
     kind==='dust'?0:1,
     kind==='area'?1:kind==='treeFill'?.12:0
   ])
-  geom.setAttribute('weights',new T.InstancedBufferAttribute(new Float32Array(weights),2,false,layers))
-  geom.instanceCount=kit.sources.flux.length/3*layers
+  geom.setAttribute('weights',new T.InstancedBufferAttribute(new Float32Array(weights),2,false,slices))
+  geom.instanceCount=kit.kinds.length*slices
+  // In clustered mode the small sources already have exact lighting.
+  // Pack the remaining lights once, retaining their order and joint IDs.
+  const broad=new T.InstancedBufferGeometry()
+  broad.index=plane.index
+  broad.setAttribute('position',plane.attributes.position)
+  const ids=kit.kinds.flatMap((_,i)=>weights[i*2+1]?[i]:[])
+  for(const [key,attr] of Object.entries(geom.attributes)){
+    if(key==='position')continue
+    const stride=attr.itemSize
+    const data=new Float32Array(ids.length*stride)
+    ids.forEach((id,i)=>{
+      for(let j=0;j<stride;j++)data[i*stride+j]=attr.array[id*stride+j]
+    })
+    broad.setAttribute(key,new T.InstancedBufferAttribute(data,stride,false,slices))
+  }
+  broad.instanceCount=ids.length*slices
   const material=new T.ShaderMaterial({
     glslVersion:T.GLSL3,uniforms,
     depthWrite:false,depthTest:false,transparent:true,blending:T.CustomBlending,
@@ -191,10 +215,10 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
       out vec2 tileUV;
       out float range2;
       void main(){
-        float layer=float(gl_InstanceID%${layers});
         vec3 p=(joints[int(properties.x)]*vec4(point,1.)).xyz;
         float weight=clustered?weights.y:weights.x;
-        if(weight==0.){
+        float layer=floor(p.y/${spacing})-${halfSpan-1}.+float(gl_InstanceID%${slices});
+        if(weight==0.||layer<0.||layer>=${layers}.){
           gl_Position=vec4(2.,2.,2.,1.);
           return;
         }
@@ -202,9 +226,9 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         float flash;
         energy=bulbLight(flux,properties,bulb,flash)*gain;
         if(mode!=0 && properties.w==4. && bulb.x>0.)energy*=1.66;
-        float radius=min(7.,sqrt(max(energy.r,max(energy.g,energy.b)))*9.);
+        float radius=min(${maxRadius}.,sqrt(max(energy.r,max(energy.g,energy.b)))*9.);
         range2=radius*radius;
-        float dy=p.y-layer*.9;
+        float dy=p.y-layer*${spacing};
         vec2 center=vec2(-4.,-8.);
         vec2 v=p.xz-center;
         if(abs(dy)>radius||abs(v.x)>40.+radius||abs(v.y)>28.+radius||radius<.32){
@@ -234,8 +258,9 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
       }`
   })
   const mesh=new T.Mesh(geom,material)
-  mesh.frustumCulled=false
-  return {mesh,volume,rows}
+  const diffuse=new T.Mesh(broad,material)
+  mesh.frustumCulled=diffuse.frustumCulled=false
+  return {mesh,diffuse,volume,rows}
 }
 
 export const sampleField=/* glsl */`

@@ -2,8 +2,8 @@ import * as T from 'three'
 import {driveLight} from './irradiance.ts'
 import type {Kit,LightKind} from './kit.ts'
 
-// A world-space Forward+ grid works for the main camera and the planar
-// reflection without a second culling pass. X is the fastest moving axis.
+// The main camera and the half-resolution floor share this world-space
+// Forward+ grid. X is the fastest moving axis.
 const sx=64,sy=18,sz=40,pitch=1.5
 const ox=-48,oy=-1.5,oz=-37.5
 const cells=sx*sy*sz, row=256
@@ -182,8 +182,9 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
         emitted=texelFetch(energy,at,0);
       }`
   })
-  const v=new T.Vector3()
-  function update(active:boolean,balanced=false){
+  const influence=new T.Sphere()
+  const v=influence.center
+  function update(active:boolean,balanced=false,view?:T.Frustum){
     uniforms.lightCells.value=grid.table
     uniforms.lightPositions.value=ordered.textures[0]
     uniforms.lightEnergy.value=ordered.textures[1]
@@ -201,7 +202,10 @@ export function clusteredLights(kit:Kit,field:T.InstancedBufferGeometry,uniforms
       const rank=bulb[2*i+1]
       const mask=balanced&&small?(rank<.22?1:rank<.5?1-far:0):1
       const omit=balanced&&(kind==='dust'||mask===0)
-      grid.radii[j]=omit?0:profiles[3*j]
+      // Only the camera and floor use this grid. Reflections use the
+      // broad field. Retain offscreen bulbs whose light crosses the edge.
+      influence.radius=profiles[3*j]
+      grid.radii[j]=omit||(view&&!view.intersectsSphere(influence))?0:influence.radius
       centers.setXYZ(j,v.x,v.y,v.z)
       const gain=balanced&&small?mask*(1.58+far*1.23):1
       energy.setXYZ(j,src.flux.getX(i)*gain,src.flux.getY(i)*gain,src.flux.getZ(i)*gain)

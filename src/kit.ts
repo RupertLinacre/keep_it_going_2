@@ -29,6 +29,55 @@ export type Shape=keyof typeof shapes | T.BufferGeometry
 export const matrix = (p:V=origin,r:V=origin,s:V=[1,1,1]) =>
   new T.Matrix4().compose(new T.Vector3(...p),new T.Quaternion().setFromEuler(new T.Euler(...r,'YXZ')),new T.Vector3(...s))
 type Batch = { matrices:T.Matrix4[], data:number[], paint:number[], bulb:number[] }
+
+// Split only expensive batches. Keep the instances of a moving attraction
+// together even though its parts can be in different local coordinate frames.
+function sectors(geo:T.BufferGeometry,b:Batch,root:number){
+  const cellSize=24
+  const triangles=(geo.index?.count??geo.attributes.position.count)/3
+  if(triangles*b.matrices.length<20000)return [b]
+  const cells=new Map<string,Batch>()
+  b.matrices.forEach((matrix,i)=>{
+    const m=matrix.elements
+    const key=b.data[i*4]===root?`${Math.floor(m[12]/cellSize)},${Math.floor(m[14]/cellSize)}`:`ride:${b.data[i*4+3]}`
+    let cell=cells.get(key)
+    if(!cell)cells.set(key,cell={matrices:[],data:[],paint:[],bulb:[]})
+    cell.matrices.push(matrix)
+    for(let j=0;j<4;j++)cell.data.push(b.data[4*i+j])
+    for(let j=0;j<3;j++)cell.paint.push(b.paint[3*i+j])
+    cell.bulb.push(b.bulb[2*i],b.bulb[2*i+1])
+  })
+  return cells.values()
+}
+
+// The shader applies joint matrices outside Three's scene graph. Cache
+// bounds per joint in local space so all views can cull the same batch
+// independently, even when a ride rotates or the world origin shifts.
+export class SceneBounds {
+  private batches:{sphere:T.Sphere,parts:Map<number,T.Sphere>}[]=[]
+  private scratch=new T.Sphere()
+  add(mesh:T.InstancedMesh,b:Batch){
+    const boxes=new Map<number,T.Box3>(),box=new T.Box3()
+    const geo=mesh.geometry
+    if(!geo.boundingBox)geo.computeBoundingBox()
+    b.matrices.forEach((m,i)=>{
+      const joint=b.data[4*i]
+      if(!boxes.has(joint))boxes.set(joint,new T.Box3())
+      boxes.get(joint)!.union(box.copy(geo.boundingBox!).applyMatrix4(m))
+    })
+    const parts=new Map<number,T.Sphere>()
+    for(const [joint,box] of boxes)parts.set(joint,box.getBoundingSphere(new T.Sphere()))
+    mesh.boundingSphere=new T.Sphere()
+    this.batches.push({sphere:mesh.boundingSphere,parts})
+  }
+  update(joints:T.Matrix4[]){
+    for(const {sphere,parts} of this.batches){
+      sphere.makeEmpty()
+      for(const [joint,part] of parts)sphere.union(this.scratch.copy(part).applyMatrix4(joints[joint]))
+    }
+  }
+}
+
 export type LightKind='area'|'bulb'|'tree'|'smallTree'|'treeFill'|'downlight'|'glitter'|'dust'
 
 // The instance transform describes the fixed part. A second transform in the
@@ -106,15 +155,16 @@ export class Kit {
     for(const key of Object.keys(this.sources) as (keyof Kit['sources'])[])
       this.sources[key].push(...tile.sources[key])
   }
-  finish(scene:T.Object3D,material:T.ShaderMaterial){
-    for (const [geo,b] of this.batches) {
+  finish(scene:T.Object3D,material:T.ShaderMaterial,bounds?:SceneBounds,root=0){
+    for(const [geo,batch] of this.batches)for(const b of bounds?sectors(geo,batch,root):[batch]){
       const g=geo.clone()
       g.setAttribute('paint',new T.InstancedBufferAttribute(new Float32Array(b.paint),3))
       g.setAttribute('bulb',new T.InstancedBufferAttribute(new Float32Array(b.bulb),2))
       g.setAttribute('info',new T.InstancedBufferAttribute(new Float32Array(b.data),4))
       const mesh=new T.InstancedMesh(g,material,b.matrices.length)
       b.matrices.forEach((m,i)=>mesh.setMatrixAt(i,m))
-      mesh.frustumCulled=false
+      if(bounds)bounds.add(mesh,b)
+      else mesh.frustumCulled=false
       scene.add(mesh)
     }
     this.batches.clear()

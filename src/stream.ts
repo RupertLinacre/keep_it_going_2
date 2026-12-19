@@ -1,7 +1,7 @@
 import {poseSkaters} from './snow-lanes.ts'
 import * as T from 'three'
 import {poseClock} from './clock-tower.ts'
-import {Kit} from './kit.ts'
+import {Kit,SceneBounds} from './kit.ts'
 import {Journey,type Passage} from './journey.ts'
 import {landscape,attraction} from './tiles.ts'
 import {Lightmap} from './lightmap.ts'
@@ -30,7 +30,7 @@ function clearModels(group:T.Group){
   group.removeFromParent()
 }
 type Uniforms=Record<string,T.IUniform>
-function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap){
+function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap,bounds?:SceneBounds){
   const section=journey.get(id)
   const layout=journey.tour?districts(snow).map((_,j)=>journey.get(j)):[]
   const data=landscape(journey.seed,section,snow,map,layout)
@@ -54,7 +54,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,m
     }
   }
   const group=new T.Group()
-  k.finish(group,material)
+  k.finish(group,material,bounds,section.joint)
   return {...data,section,group,rides,tall:section.boost,team:section.flight==='takeoff'}
 }
 function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
@@ -74,6 +74,7 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
       mesh?.geometry.dispose()
       mesh?.material.dispose()
     }
+    field.diffuse.geometry.dispose()
     field.volume.dispose()
     clusters.lights.dispose()
     clusters.ordered.dispose()
@@ -96,7 +97,8 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   actors.zone=2
   if(snow)christmasTrain(actors)
   else train(actors)
-  actors.finish(group,material)
+  const bounds=tour?new SceneBounds():undefined
+  actors.finish(group,material,bounds)
   models.add(group)
   let active:ReturnType<typeof lightWindow>|undefined,center=NaN
   // All parts of a tabletop can be visible on a return pass. Keep them
@@ -104,7 +106,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   const map=tour?new Lightmap(144,10,128):undefined
   let window:ReturnType<typeof tile>[]=[]
   function ensure(id:number){
-    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map))
+    if(!parts.has(id))parts.set(id,tile(journey,id,snow,material,map,bounds))
     return parts.get(id)!
   }
   function update(p:Passage){
@@ -222,5 +224,5 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
     for(const part of parts.values())clearModels(part.group)
     parts.clear()
   }
-  return {seed,snow,journey,update,animate,dispose}
+  return {seed,snow,journey,update,animate,bounds,dispose}
 }

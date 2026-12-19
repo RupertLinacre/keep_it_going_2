@@ -276,3 +276,33 @@ callbacks after warm-up at 2× playback speed, covering a complete loop.
 
 Results vary with system load and the browser. These samples exclude startup
 and shader compilation.
+
+## Tour lighting performance
+
+Large scenery batches are split into 24-unit cells. Each batch keeps bounds
+in its joints' local coordinates. The renderer transforms these once per pose
+and tests them separately for the main camera, reflections, moon and headlamp.
+Offscreen scenery can still cast a shadow into the scene. The clustered grid
+rejects a light only when its entire sphere of influence is outside the view.
+
+High and Balanced use a compact set of broad sources for the irradiance
+volume. Eco uses the full set. Each source can reach at most 16 vertical
+slices at the current spacing, including during the tree climb. The floor
+and model lighting shaders specialise for each world.
+
+Median milliseconds per frame against `cfc8faa` in Chrome, with 35% ambient
+light. Each run alternated the two renderers over 40 equally spaced poses
+per world, waiting for the GPU with a pixel readback at the end of each
+batch. High and Balanced used seven batches per version, Eco five.
+
+| View and drawing buffer | Lapland before | After | Fairground before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop High, 2385 × 1341 | 8.33 | 7.68 | 6.36 | 6.01 |
+| Portrait Balanced, 780 × 970 | 4.50 | 2.76 | 3.28 | 2.18 |
+| Portrait Eco, 780 × 970 | 3.39 | 2.56 | 2.40 | 1.88 |
+
+All runs used the same desktop GPU, including the portrait camera tests.
+These figures exclude world loading, shader compilation and display pacing.
+Across 75 matched frames covering all tiers, the largest mean absolute RGB
+channel difference was 0.0086 on a 0–255 scale. Regrouping instances can
+change individual pixels at overlapping surfaces.

@@ -51,12 +51,13 @@ test('lanterns lift in waves, carry their lights across the snow and reset on re
   const stacks=Array.from({length:24},()=>new T.Vector3())
   const route=stream(tourSeed,true,new T.ShaderMaterial(),{...clusterUniforms(),stacks:{value:stacks}},true)
   t.after(()=>route.dispose())
-  function sample(seconds){
+  function sample(seconds,clustered=false){
     const p=route.journey.at(seconds)
     const {lanterns,field}=route.update(p)
-    lanterns.update(p,field.mesh.geometry)
+    const probes=clustered?field.diffuse:field.mesh
+    lanterns.update(p,probes.geometry)
     const {pose}=lanterns.mesh.geometry.attributes
-    const {point,flux}=field.mesh.geometry.attributes
+    const {point,flux}=probes.geometry.attributes
     const first=flux.count-pose.count
     if(!lanterns.mesh.visible){
       assert.ok(flux.array.subarray(first*3).every(x=>x===0))
@@ -89,8 +90,12 @@ test('lanterns lift in waves, carry their lights across the snow and reset on re
     assert.ok(l.y>before[i].y&&l.y-before[i].y<.01)
     assert.ok(Math.hypot(l.x-before[i].x,l.z-before[i].z)<.01)
   }
+  // Switch quality mid-flight and rewind both buffers independently.
+  assert.deepEqual(sample(85,true),wave)
   assert.deepEqual(sample(5),[])
+  assert.deepEqual(sample(5,true),[])
   assert.deepEqual(sample(85),wave)
+  assert.deepEqual(sample(85,true),wave)
 })
 
 test('both dials reach midnight together and the bell swings independently of the pendulum',()=>{

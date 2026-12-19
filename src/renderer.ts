@@ -197,6 +197,16 @@ export function createRenderer(canvas:HTMLCanvasElement){
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false){
     if(tour)seed=tourSeed
+    // Specialise the two expensive lighting shaders once per world.
+    // Three caches both programs when the train returns to the station.
+    const variant=tour?Number(snow):undefined
+    if(resolve.defines.TOUR!==variant){
+      for(const material of [resolve,floor.material]){
+        if(tour)material.defines.TOUR=variant
+        else delete material.defines.TOUR
+        material.needsUpdate=true
+      }
+    }
     if(u.quality.value!==quality){u.quality.value=quality;resize()}
     if(running&&(seed!==running.seed||snow!==running.snow||tour!==running.journey.tour)){
       running.dispose()
@@ -238,7 +248,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.cycle.value=pass?(time%20)/20:time/fixed.duration
     if(magic)magic.update(u.cycle.value,field.mesh.geometry,u.mode.value!==0,pass)
     else kit.joints[11].makeTranslation(0,u.mode.value?0:-500,0)
-    if(lanterns&&pass)lanterns.update(pass,field.mesh.geometry)
+    const probes=u.clustered.value?field.diffuse:field.mesh
+    if(lanterns&&pass)lanterns.update(pass,probes.geometry)
     gpu.info.reset()
     const x=pass?.d??fixed.position(time)
     if(pass)u.skyAccess.value=neutral
@@ -259,6 +270,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
       u.chairs.value.forEach((p,i)=>p.set(0,-chain,0).applyMatrix4(kit.joints[13+i]))
     }
     advance(kit,x,course)
+    running?.bounds?.update(kit.joints)
     for(let i=0;i<3;i++) u.lamps.value[i].set(0,2.17,0).applyMatrix4(kit.joints[2+i])
     for(let i=0;i<4;i++)u.coach.value[i].set(0,1.39,0).applyMatrix4(kit.joints[i+6])
     u.lamps.value[3].set(2.2,1.38,0).applyMatrix4(kit.joints[5])
@@ -372,9 +384,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     u.tilt.value=tilt/Math.sqrt(9360-tilt*tilt)
     let showGlobe=false
     u.iceMirror.value=false
+    camera.updateMatrixWorld()
+    viewVolume.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     if(snow&&tour){
-      camera.updateMatrixWorld()
-      viewVolume.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       const {x,y:z}=u.surfaceOrigin.value
       iceBounds.center.set(cave.x-x,0,cave.z-z)
       glacialDust.position.copy(iceBounds.center)
@@ -391,7 +403,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     sun.lookAt(0,0,-8)
     sun.updateMatrixWorld()
     u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
-    clusters.update(u.clustered.value,quality===1&&!u.bulbOnly.value)
+    clusters.update(u.clustered.value,quality===1&&!u.bulbOnly.value,viewVolume)
     if(u.clustered.value){
       gpu.setRenderTarget(clusters.lights)
       gpu.render(clusters.mesh,camera)
@@ -400,7 +412,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(!u.bulbOnly.value){
       gpu.setRenderTarget(field.volume)
       gpu.clear()
-      if(u.lighting.value)gpu.render(field.mesh,camera)
+      if(u.lighting.value)gpu.render(probes,camera)
       gpu.setRenderTarget(shadow)
       gpu.clear()
       models.overrideMaterial=depth

@@ -25,9 +25,13 @@ const noise=/* glsl */`
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
-uniform bool lighting,winter,endless;
+uniform bool lighting;
+#ifdef TOUR
+  const bool winter=TOUR==1, endless=true, tour=true;
+#else
+  uniform bool winter,endless,tour;
+#endif
 uniform vec2 scroll,surfaceOrigin;
-uniform bool tour;
 uniform vec2 rideCenter,swingCenter;
 uniform int quality;
 vec2 surfaceUV(vec2 p){
@@ -239,7 +243,7 @@ void main(){
   vec3 v=-normalize(ray);
   float fres=pow(1.-max(dot(n,v),0.),3.);
   float light=visibility(lightCoord+n*.00076);
-  if(mode!=0 && zone==5.){
+  if(mode!=0 && winter && zone==5.){
     vec2 uv=surfaceUV(world.xz);
     vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
     gl_FragColor=vec4(fogged(surface,world),1.);
