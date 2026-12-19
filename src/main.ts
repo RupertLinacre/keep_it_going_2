@@ -3,6 +3,7 @@ import {Quality} from './quality'
 import {tourStats,stationTime} from './journey'
 import {mathsUI} from './maths-ui'
 import {createRenderer} from './renderer'
+import {loadTourLighting,type TourLighting} from './tour-light'
 
 const find=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=document.querySelector('canvas')!
@@ -11,7 +12,8 @@ const ambient=find<HTMLInputElement>('ambient')
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 
-const startInLapland=new URLSearchParams(location.search).get('start')!=='fairground'
+const params=new URLSearchParams(location.search)
+const startInLapland=params.get('start')!=='fairground'
 let snow=startInLapland
 let time=stationTime,previousMetres=0,last=0,dirty=true
 function syncWorld(){
@@ -50,6 +52,19 @@ document.onvisibilitychange=()=>{last=0}
 
 try{
   const scene=createRenderer(canvas)
+  // Render immediately with live lighting. Fetch each tour at most once,
+  // and prepare the other one as we approach the covered station.
+  const compiled=new Map<boolean,{light:TourLighting,ready:number}>()
+  const requested=new Set<boolean>()
+  function prepare(world:boolean){
+    if(requested.has(world)||params.get('lighting')==='live')return
+    requested.add(world)
+    loadTourLighting(world,tourStats(world).length).then(light=>{
+      compiled.set(world,{light,ready:performance.now()})
+      if(snow===world)dirty=true
+    }).catch(error=>console.warn('Using live lighting for this tour.',error))
+  }
+  prepare(snow)
   function setQuality(){
     adaptive.reset(quality.value==='auto'?(document.body.classList.contains('touch')?1:2):Number(quality.value))
     dirty=true
@@ -81,6 +96,7 @@ try{
         if(quality.value==='auto')adaptive.observe(now-last)
         time+=delta
         const world=tourStats(snow)
+        if(time>=world.duration-15)prepare(!snow)
         if(time>=world.duration){
           previousMetres+=world.length
           time-=world.duration
@@ -93,12 +109,14 @@ try{
     last=maths.waiting?0:now
     if(dirty){
       scene.boost.value=maths.boost
-      const pass=scene.render(time,snow,2,undefined,undefined,adaptive.level,true)!
+      const data=compiled.get(snow)
+      const blend=data?Math.max(0,Math.min(1,(now-data.ready)/450)):0
+      const pass=scene.render(time,snow,2,undefined,undefined,adaptive.level,true,data?.light,blend)!
       maths.update(previousMetres+pass.metres)
       const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
       if(quality.options[0].text!==label)quality.options[0].text=label
       status.hidden=true
-      dirty=false
+      dirty=!!data&&blend<1
     }
     requestAnimationFrame(tick)
   }

@@ -92,6 +92,35 @@ return passes. The next world replaces it inside the covered station.
 Each station matches the next one in gauge, direction and speed. A short
 iris transition covers the change between the coaster and sleigh.
 
+## Hybrid tour lighting
+
+The game starts with live lighting while a worker fetches and decodes the
+current world’s illumination. The result fades in over 450 ms. The other
+world loads in the final 15 seconds of the ride. The same two sets of
+textures are reused on later visits. If a file is missing or incompatible,
+the game carries on with live lighting. To compare the two, append
+`?lighting=live` or `?start=fairground&lighting=live` to the game URL.
+
+Run `npm run bake:tours` after editing the track, fixed scenery, steady
+light sources or train. This requires Node 24 and a C++17 compiler
+(`CXX` defaults to `c++`). Commit both generated `src/gi/tour-*.bin` files.
+The normal build and GitHub Pages deployment use these files directly.
+The separate `npm run bake` command rebuilds the earlier closed loops.
+
+- The exporter uses the same geometry and five-car poses as gameplay.
+  The offline tracer computes up to four diffuse bounces, a ground map
+  of indirect light and sky visibility, and a 3D grid of directional
+  illumination for the models. It excludes moving attractions and staged
+  lighting cues from the stationary scene.
+- The browser blends adjacent train volumes in linear light using distance
+  along the open route. There are 512 poses in Lapland and 288 in the
+  fairground. Both endpoint poses are independent. Eco keeps the ground
+  map and moving train light but skips the scenery volume lookup.
+- Direct illumination, headlights, shadows, animated bulbs, ride lighting,
+  lanterns, glitter and smoke stay live. A correct answer brightens both
+  the train’s lamps and their reflected light. Moving rides do not alter
+  the offline bounce or sky visibility.
+
 ## Publishing
 
 Push to `main` to publish [the game](https://rupertlinacre.com/keep_it_going_2/).

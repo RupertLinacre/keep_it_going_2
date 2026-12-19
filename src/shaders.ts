@@ -39,14 +39,13 @@ vec2 surfaceUV(vec2 p){
   return endless?vec2((p.x+scroll.x)/168.+.5,(p.y+36.)/56.):(p+vec2(40.,36.))/vec2(80.,56.);
 }
 uniform float ambient;
-uniform float waltzerGain;
+uniform float waltzerGain,answerBoost;
 ${sampleClusters}
 ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
 uniform sampler2D baked;
 uniform vec3 lamps[4],coach[4];
-uniform float answerBoost;
 vec3 windowLight(vec3 p,vec3 n){
   vec3 color=vec3(0.);
   for(int i=0;i<4;i++){
@@ -245,7 +244,7 @@ void main(){
   float light=visibility(lightCoord+n*.00076);
   if(mode!=0 && winter && zone==5.){
     vec2 uv=surfaceUV(world.xz);
-    vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),texture2D(skyAccess,uv));
+    vec3 surface=snowSurface(world,v,mix(vec3(0,1,0),n,.68),light,texture2D(baked,uv),groundTransport(uv));
     gl_FragColor=vec4(fogged(surface,world),1.);
     return;
   }
@@ -285,7 +284,7 @@ void main(){
   if(mode!=0){
     // The baseline carries a uniform tint into every shadow. Let geometry
     // control the sky contribution and reserve that range for traced light.
-    float access=texture2D(skyAccess,surfaceUV(world.xz)).a;
+    float access=groundTransport(surfaceUV(world.xz)).a;
     // Upward-facing snowdrifts must not inherit their own ground shadows.
     access=mix(access,1.,smoothstep(.38,.91,n.y));
     col*=mix(.56,.91,light)*mix(.52,1.,mix(access,1.,smoothstep(0.,3.,world.y)));
@@ -444,7 +443,7 @@ void main(){
   float sun=visibility(lightCoord);
   vec3 col;
   vec2 lightUV=surfaceUV(a);
-  vec4 traced=texture2D(skyAccess,lightUV);
+  vec4 traced=groundTransport(lightUV);
   vec3 received=traced.rgb*traced.rgb;
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);

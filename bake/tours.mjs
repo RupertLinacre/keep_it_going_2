@@ -1,0 +1,66 @@
+import * as T from 'three'
+import {execFileSync} from 'node:child_process'
+import {mkdirSync,writeFileSync} from 'node:fs'
+import {stream} from '../src/stream.ts'
+import {tourSeed,tourStats} from '../src/journey.ts'
+import {advance} from '../src/train.ts'
+import {poseCount} from '../src/tour-format.ts'
+import {triangles} from './triangles.mjs'
+import {pack} from './pack-tour.mjs'
+
+const run=(cmd,args)=>execFileSync(cmd,args,{stdio:'inherit'})
+mkdirSync('output/bake',{recursive:true})
+const binary='output/bake/tours'
+run(process.env.CXX||'c++',['-std=c++17','-O3','-ffp-contract=off','bake/tours.cpp','-o',binary])
+for(const snow of [true,false]){
+  const name=snow?'lapland':'fairground',path='output/bake/tour-'+name
+  const vector=()=>({value:new T.Vector2()})
+  const route=stream(tourSeed,snow,new T.ShaderMaterial(),{
+    stacks:{value:[]},rideCenter:vector(),swingCenter:vector()
+  },true)
+  const {journey}=route
+  const p=journey.at(0)
+  const {kit,models}=route.update(p)
+  if(!snow)route.animate(p,kit)
+  const origin=new T.Matrix4().makeTranslation(p.piece.origin.x+p.x,0,p.piece.origin.z+p.z)
+  // Include stationary architecture, track, ride frames and platforms.
+  // Leave rotating parts, skaters and reindeer out of the static BVH.
+  const fixed=new Set(snow?[10,23,24,25]:[11,23,24,25,26,27,28,31,43])
+  const count=triangles(path,models.children.flatMap(group=>group.children),(info,i,mat)=>{
+    const joint=info.getX(i),glow=info.getY(i),phase=info.getZ(i),zone=info.getW(i)
+    if(joint>=5&&joint<=9)return {joint,emission:glow>=.5?glow:0}
+    if(!fixed.has(joint)||zone===5)return {joint:-1}
+    mat.premultiply(kit.joints[joint]).premultiply(origin)
+    // Bake the steady part only. No ghost illumination from the staged
+    // tree, cave, clock, ride chases or strings that wake up on approach.
+    const gain=zone===0?.72:zone===1?.28:zone===4&&phase>=-1?.74:0
+    return {joint:0,emission:glow>=.5?glow*gain:0}
+  })
+  // Parameterise by distance so a paused, boosted or restarted train
+  // always gets the same lighting. Both endpoints are independent.
+  const {length,duration}=tourStats(snow)
+  const frames=poseCount(snow)
+  const poses=new Float32Array(frames*5*16)
+  const matrix=new T.Matrix4()
+  for(let i=0;i<frames;i++){
+    const metres=length*i/(frames-1)
+    let lo=0,hi=duration
+    for(let k=0;k<24;k++){
+      const mid=(lo+hi)/2
+      if(journey.at(mid).metres<metres)lo=mid
+      else hi=mid
+    }
+    const pose=journey.at(lo)
+    advance(kit,pose.d,pose)
+    const {x,z}=pose.piece.origin
+    for(let j=0;j<5;j++){
+      matrix.makeTranslation(pose.x+x,0,pose.z+z).multiply(kit.joints[5+j])
+      matrix.toArray(poses,(i*5+j)*16)
+    }
+  }
+  writeFileSync(path+'.poses',poses)
+  route.dispose()
+  console.log(name,count,'triangles,',frames,'poses over',length.toFixed(2),'metres')
+  run(binary,[name,'6'])
+  pack(name,frames,length)
+}

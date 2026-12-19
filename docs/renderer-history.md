@@ -339,3 +339,35 @@ startup are excluded. In 222 matched image comparisons across both layouts
 and the three quality levels, the largest mean absolute channel difference
 was 0.0013 on a 0–255 scale. At most two pixels per sampled frame differed by
 more than eight levels in any channel.
+
+## Hybrid transport on the playable tours
+
+The earlier closed-loop lighting data did not match the playable tours.
+`bake/tours.mjs` now exports the actual tour meshes and samples the distance
+clock. The shared C++17 tracer builds a triangle hierarchy for the scenery
+and another one for the five cars at each sampled position.
+
+Per world the compiler launches 16.2 million static paths, samples 36 sky
+directions at each of 864 × 768 ground texels and traces 24,000 paths per
+train pose. The probe volumes store square-root RGB radiance and the first
+vertical moment of the incoming light. Ground texels store indirect light
+and sky visibility. Channel differences compress with gzip to 1.95 MB for
+Lapland and 1.11 MB for the fairground.
+
+The browser checks the version, world, route length, pose count and payload
+size before creating the textures. A 144 × 20 × 128 grid covers the model
+town. The train atlas stores a 16 × 8 × 16 volume per pose. The shader moves
+both neighbouring volumes to the live middle car, interpolates their decoded
+radiance and fades out before sampling outside the tile. Direct lights and
+shadows remain independent of the bake.
+
+Median milliseconds per frame against `7ed68a0` in Chrome on the same
+desktop GPU. Seven alternating batches per version sampled 40 poses each at
+35% background light, with a readback after each batch. The Waltzer sample
+covers seconds 42–47. These are rendering costs after loading, excluding
+display pacing. The portrait case uses the phone layout on desktop hardware.
+
+| Drawing buffer | Lapland | Fairground | Waltzer |
+| --- | ---: | ---: | ---: |
+| Desktop High, 2385 × 1341 | 6.82 → 6.91 | 5.78 → 5.76 | 6.20 → 6.34 |
+| Portrait Balanced, 780 × 970 | 2.29 → 2.35 | 1.84 → 1.89 | 2.07 → 2.14 |

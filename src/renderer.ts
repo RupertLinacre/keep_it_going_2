@@ -9,6 +9,7 @@ import {lightField} from './irradiance'
 import * as T from 'three'
 import {makeWorld} from './world'
 import {sampleTransport,transportUniforms,type Transport} from './transport'
+import {sampleTour,type TourLighting} from './tour-light'
 import {advance} from './train'
 import {drive,fair,winter} from './motion'
 import {width,tourSeed} from './journey'
@@ -197,7 +198,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     })
   }
   resize()
-  function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false){
+  function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false,compiled?:TourLighting,blend=1){
     if(tour)seed=tourSeed
     // Specialise the two expensive lighting shaders once per world.
     // Three caches both programs when the train returns to the station.
@@ -254,8 +255,17 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(lanterns&&pass)lanterns.update(pass,probes.geometry)
     gpu.info.reset()
     const x=pass?.d??fixed.position(time)
-    if(pass)u.skyAccess.value=neutral
-    else if(transport)sampleTransport(u,transport,fixed,x)
+    u.tourBlend.value=0
+    if(pass){
+      u.skyAccess.value=neutral
+      if(tour&&compiled?.snow===snow&&u.lighting.value&&!u.bulbOnly.value){
+        u.tourBlend.value=blend
+        u.skyAccess.value=compiled.ground
+        u.sceneGI.value=compiled.scenery
+        u.trainGI.value=compiled.train
+        u.trainMix.value=sampleTour(u.tourTiles.value,compiled,pass.metres)
+      }
+    }else if(transport)sampleTransport(u,transport,fixed,x)
     u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
     const driven=pass&&!snow?running!.animate(pass,kit):null
