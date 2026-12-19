@@ -52,6 +52,13 @@ follow. Every wheel and Waveswinger has a matching track section.
 The other plots use the seeded route, including double loops and spirals.
 Lapland keeps its hills, climbs, loops, spirals and slaloms between elements.
 
+**Starlight Spiral** opens regular endless Lapland routes and returns every
+seven regular plots. Try `?seed=night#lapland`. The lead sleigh climbs three
+tightening turns around the tree. Each string of lights turns on at its
+corresponding angle and stays lit. At 1× the star ignites about 18 seconds
+in, sending a gold burst and two fans of coloured sparks over the summit.
+The special `thrills` preview still plays its five elements before this climb.
+
 For regular plots the generator computes bank angles once per section from
 curvature, speed and gravity. It smooths the roll over several coach lengths.
 The five shared elements in `elements.ts` specify the roll along the rail

@@ -9,6 +9,7 @@ uniform float aspect,fov,focusDepth;
 uniform bool defocus,lighting;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
+uniform vec2 treeCue;
 uniform vec3 spotPos[3],spotDir[3];
 uniform vec3 spotColor[3];
 float depth(vec2 p){
@@ -64,6 +65,10 @@ float contact(float d){
 }
 void main(){
   float d=depth(st), blur=defocus?coc(d,st):0.;
+  // The additive fireworks have no depth of their own. Keep the sparks
+  // above the crown in focus instead of blurring them with the distant sky.
+  float burst=smoothstep(-.4,0.,treeCue.y)*(1.-smoothstep(2.,2.7,treeCue.y));
+  blur*=1.-burst*smoothstep(.48,.68,st.y);
   vec2 stepSize=vec2(1./aspect,1.)*.0095*blur;
   vec3 color=texture2D(src,st).rgb;
   if(blur>.045){

@@ -6,6 +6,8 @@ import {Lightmap} from './lightmap.ts'
 import * as village from './lapland.ts'
 import * as fair from './midway.ts'
 import {tau} from './motion.ts'
+import {evergreen} from './evergreen.ts'
+import {fir} from './tree-climb.ts'
 
 // Test the column and the arm linking it to the spine against the swept
 // carriage body. The track can pass under itself at a different bank angle.
@@ -30,12 +32,14 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   k.zone=1
   const steps=Math.ceil(part.length/1.94)*6
   const frames=Array.from({length:steps+1},(_,i)=>part.frame(part.length*i/steps))
-  const sweep=frames.flatMap(({p,up})=>[.36,.82,1.27].map(h=>p.clone().addScaledVector(up,h)))
+  const heights=snow?[.36,.82,1.27,1.66]:[.36,.82,1.27]
+  const sweep=frames.flatMap(({p,up})=>heights.map(h=>p.clone().addScaledVector(up,h)))
   function rail(i:number,side:number,drop:number):V{
     const {p,right,up}=frames[i]
     return p.clone().addScaledVector(right,side).addScaledVector(up,-drop).toArray()
   }
   const feature=part.feature
+  const tree=part.tree
   const wheel=feature?.name==='wheel'
   const first=feature?Math.round(steps*feature.entry/part.length):0
   const last=feature?Math.round(steps*feature.exit/part.length):0
@@ -118,18 +122,26 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
   }
   for(let i=0;i<steps;i++){
     const special=i>=first&&i<last
-    const enamel=special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
+    const turn=tree?.turn(part.length*i/steps)
+    const climbing=turn!==undefined&&turn>=0&&turn<fir.turns
+    const enamel=climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
     for(const side of [-.338,.338]){
       const colour=part.element?stripe[side>0?1:0]:enamel
       k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,snow&&!part.element?.13:.49)
     }
-    k.bar(snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
+    k.bar(climbing&&i%4<2?cream:snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
     k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
     if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
+    if(climbing&&i%3===0){
+      k.zone=6
+      k.bar(gold,rail(i,.42,.14),rail(i,.55,.42),.033)
+      k.dot(i%6?0xff4532:0xffce51,rail(i,.55,.42),.122,6.7,turn)
+      k.zone=1
+    }
     if(i%6)continue
     const {p,up}=frames[i]
-    if(!special&&!part.element&&(i%12===0||p.y>4)){
+    if(!special&&!climbing&&!part.element&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }
@@ -138,7 +150,12 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
     const anchor=p.clone().addScaledVector(up,-.34)
     const top=anchor.clone()
     let column=-1
-    if(special&&!wheel&&feature){
+    if(climbing){
+      if(i%24)continue
+      const a=tau*turn
+      top.x+=1.12*Math.sin(a)
+      top.z+=1.12*Math.cos(a)
+    }else if(special&&!wheel&&feature){
       // Both decks share a ring of evenly spaced columns. Attach each
       // cantilever to the closest saddle on its turn.
       const count=18,stations=count*swingClimb.turns
@@ -148,7 +165,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
       const a=tau*column/count,r=swingClimb.radius+1.15
       top.x=r*Math.sin(a)
       top.z=feature.depth+r*Math.cos(a)
-    }else if(!feature&&part.kind==='helix'&&Math.abs(Math.hypot(p.x,p.z)-6)<.18){
+    }else if(!feature&&!tree&&part.kind==='helix'&&Math.abs(Math.hypot(p.x,p.z)-6)<.18){
       // The riders lean towards the centre, so brace from the outside.
       top.x=p.x*1.23;top.z=p.z*1.23
     }
@@ -166,9 +183,9 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean){
       })
       if(!found)continue
     }
-    if(special&&!top.equals(anchor)){
+    if((special||climbing)&&!top.equals(anchor)){
       k.bar(gold,[top.x,top.y-.73,top.z],anchor.toArray(),.046,.18)
-      k.part('pole',wheel?pink:aqua,[top.x,top.y-.7,top.z],[.131,.19,.131],origin,.42)
+      k.part('pole',climbing?0xff3445:wheel?pink:aqua,[top.x,top.y-.7,top.z],[.131,.19,.131],origin,.42)
     }
     if(!top.equals(anchor))k.bar(0x78abb6,anchor.toArray(),top.toArray(),.064)
     if(column>=0)posts.set(column,top)
@@ -216,16 +233,19 @@ export function landscape(seed:string,part:Section,snow:boolean){
     const h=helix?10.4:part.element?(part.element==='stall'?5.8:7.2):range(9,12.8)
     const z=helix?0:part.element?-7:range(-9,-6)
     const clearing=part.id!==0&&random()<.44
-    village.tree(k,map,0,z,h,true)
-    map.pool(0,z,7.6,0xff613e,24)
-    for(let j=0;j<11;j++){
-      const a=tau*j/11
-      village.gift(k,4*Math.sin(a),z+4*Math.cos(a),range(.48,.93),pick([pink,plum,aqua,0xd32a48]))
+    if(part.tree)evergreen(k,map)
+    else {
+      village.tree(k,map,0,z,h,true)
+      map.pool(0,z,7.6,0xff613e,24)
+      for(let j=0;j<11;j++){
+        const a=tau*j/11
+        village.gift(k,4*Math.sin(a),z+4*Math.cos(a),range(.48,.93),pick([pink,plum,aqua,0xd32a48]))
+      }
     }
     const huts=helix?[-19,-9,0,9,19]:clearing?[-13,3,15]:[-18,-7,7,18]
     for(const x of huts.concat([-18,17])){
       const front=stacks.length>=huts.length
-      const cx=x+range(-1.5,1.5),cz=front?range(-6,-3):range(-22,-17)
+      const cx=x+range(-1.5,1.5),cz=front?range(-6,-3):part.tree?-24:range(-22,-17)
       if(front&&clearing&&x>0){
         for(let i=0;i<5;i++)pine(cx+range(-3,3),cz+range(-2,2),range(3,6.8))
         continue
@@ -235,14 +255,16 @@ export function landscape(seed:string,part:Section,snow:boolean){
       stacks.push(new T.Vector3(1.58,5.86,-.71).multiplyScalar(size).applyAxisAngle(new T.Vector3(0,1,0),angle).add(new T.Vector3(cx,0,cz)))
     }
     for(const s of [-1,1]){
-      const tz=helix?-6:range(-3,.5)
-      village.tree(k,map,range(9.8,11.7)*s,tz,range(4.2,6.1),random()<.8)
+      const tz=part.tree?-13:helix?-6:range(-3,.5)
+      village.tree(k,map,(part.tree?15.6:range(9.8,11.7))*s,tz,range(4.2,6.1),random()<.8)
       village.snowman(k,map,range(17,20)*s,1.7)
       lantern(14*s,part.element?-.6:1.4)
       for(let i=0;i<4;i++)pine(s*range(22.5,26.2),-23+4*i,range(3.2,6.5))
-      pine(8*s,-12,range(3.2,5.3))
-      pine(13*s,-10.7,range(3.1,5.1))
-      lantern(s*range(4,7),helix?-10:-3.5)
+      if(!part.tree){
+        pine(8*s,-12,range(3.2,5.3))
+        pine(13*s,-10.7,range(3.1,5.1))
+        lantern(s*range(4,7),helix?-10:-3.5)
+      }
       if(random()<.78)pine(6*s,range(part.element?12:11,13),range(2.9,4.6))
     }
     k.zone=5

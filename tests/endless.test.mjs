@@ -8,6 +8,7 @@ import {clusterUniforms} from '../src/clusters.ts'
 import {Kit} from '../src/kit.ts'
 import {landscape} from '../src/tiles.ts'
 import {advance} from '../src/train.ts'
+import {fir} from '../src/tree-climb.ts'
 
 test('seeded sections join with a common tangent and progress through inversions',()=>{
   const seen=new Set()
@@ -23,14 +24,14 @@ test('seeded sections join with a common tangent and progress through inversions
       const s=a.distance(j*a.duration/180),f=a.frame(s)
       assert.ok(a.follow(s)>=prev-1e-8,'camera reversed')
       prev=a.follow(s)
-      assert.ok(f.p.y>=1.44&&f.p.y<(a.kind==='topHat'?20:15.1))
+      assert.ok(f.p.y>=1.44&&f.p.y<(a.kind==='topHat'?20:a.tree?17.1:15.1))
       assert.ok(f.t.clone().cross(f.up).dot(f.right)>.99999)
       if(f.up.y<-.95)upsideDown=true
     }
     assert.equal(upsideDown,['loop','double','heartline','stall','batwing'].includes(a.kind))
   }
   assert.deepEqual([...seen].sort(),['batwing','climb','double','heartline','helix','hills','loop','nonInverting','slalom','stall','topHat'])
-  assert.notEqual(section('night',0).length,section('day',0).length)
+  assert.notEqual(section('night',1).length,section('day',1).length)
 })
 
 test('a long run retires old sections and rewinds to the identical seed',()=>{
@@ -166,7 +167,7 @@ test('banking rolls into the bends, reverses through the slalom and levels at bo
         assert.ok(Math.abs(f.bank-prev.bank)<.025)
         assert.ok(f.up.clone().cross(f.right).dot(f.t)>.999999)
         if(part.kind==='helix'&&Math.abs(f.bank)>.7){
-          const inward=new T.Vector3(-f.p.x,0,-f.p.z).normalize()
+          const inward=new T.Vector3(-f.p.x,0,(part.tree?fir.z:0)-f.p.z).normalize()
           assert.ok(f.up.dot(inward)>.55)
         }
         min=Math.min(min,f.bank)
@@ -194,9 +195,10 @@ test('each coach takes the local bank of its own stretch of rail',()=>{
 })
 
 test('support columns and braces clear riders on both passes of a crossing',()=>{
-  for(const id of [0,1,2,3,4,5,6,8,10,11,13,14,19]){
-    const part=section('night',id,true),scene=new T.Group()
-    landscape('night',part,false).k.finish(scene,new T.ShaderMaterial())
+  const midway=[0,1,2,3,4,5,6,8,10,11,13,14,19].map(id=>section('night',id,true))
+  for(const part of [...midway,section('night',0)]){
+    const scene=new T.Group()
+    landscape('night',part,!!part.tree).k.finish(scene,new T.ShaderMaterial())
     const supports=[]
     for(const mesh of scene.children){
       const m=new T.Matrix4(),scale=new T.Vector3()
@@ -212,7 +214,7 @@ test('support columns and braces clear riders on both passes of a crossing',()=>
     const nearest=new T.Vector3()
     for(let d=.05;d<part.length;d+=.14){
       const {p,up}=part.frame(d)
-      for(const h of [.36,.63,.98,1.27]){
+      for(const h of [.36,.63,.98,1.27,1.66]){
         const rider=p.clone().addScaledVector(up,h)
         for(const post of supports){
           post.closestPointToPoint(rider,true,nearest)

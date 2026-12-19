@@ -107,7 +107,7 @@ function selectWorld(){
   document.title='Keep it going! · '+name
   const rides=seed?'a tumbling Ferris wheel, Waveswinger, pendulum, Waltzer, helter-skelter, Miami Surf and Sizzler':'the Sizzler and Waveswinger'
   document.querySelector('canvas')!.setAttribute('aria-label',snow?
-    'A Christmas sleigh coaster trailing glitter in a snowy village':
+    seed?'A Christmas sleigh lights a giant tree on a spiral climb ending in fireworks':'A Christmas sleigh coaster trailing glitter in a snowy village':
     `A toy rollercoaster powers ${rides} at a night fairground`)
   time=0;last=0;dirty=true
   void prepare(snow)
@@ -205,7 +205,7 @@ try{
       const mode=seed?(spill?4:2):Number(lighting.value)
       const pass=scene.render(time,snow,mode,transport,seed,adaptive.level)
       if(pass){
-        const name=pass.piece.element?elementNames[pass.piece.element]:worldName()
+        const name=pass.piece.tree?'Starlight spiral':pass.piece.element?elementNames[pass.piece.element]:worldName()
         if(subtitle.textContent!==name)subtitle.textContent=name
         const value=Math.floor(pass.metres)+' m'
         if(distance.value!==value)distance.value=value

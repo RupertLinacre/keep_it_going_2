@@ -9,6 +9,8 @@ uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 // Active ride zone, distance through the section and power at the gate.
 uniform vec3 midway;
+// Angular position of the lead sleigh and seconds relative to the summit.
+uniform vec2 treeCue;
 uniform vec4 riders;
 float rideGain(float zone){return zone==midway.x?midway.z:0.;}
 uniform vec3 trainPos;
@@ -20,7 +22,18 @@ float intensity(vec3 p,vec3 data){
     float passing=1.-smoothstep(1.4,5.8,d);
     g*=1.+1.15*passing*passing;
   }
-  if(zone>=10.){
+  if(zone==6.){
+    float age=treeCue.y;
+    if(phase<0.){
+      float ignition=smoothstep(-.065,.035,age);
+      return g*(.013+ignition*(1.+2.1*exp(-max(0.,age)*5.)));
+    }
+    float delta=treeCue.x-phase;
+    float lit=smoothstep(-.037,.005,delta);
+    float crest=1.-smoothstep(.005,.091,abs(delta));
+    float ripple=1.-smoothstep(0.,.23,abs(age-.36*(3.-phase)));
+    return g*(.005+lit*(.57+1.27*crest+.84*ripple));
+  }else if(zone>=10.){
     if(phase<0.)g*=.3+.78*rideGain(zone);
   }else if(zone==9.){
     if(phase<0.)g*=.21+.85*swingPower;
@@ -59,7 +72,11 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   float shimmer=.5+.5*sin(t*(13.+floor(seed*19.))+seed*217.);
   float sparkle=.56+.55*shimmer+.92*flash;
   float gain=.54+.48*slow+.31*beat+2.7*flash;
-  if(zone>=10. && phase>=0.){
+  if(zone==6.){
+    float wave=.5+.5*cos(phase*23.-t*8.);
+    gain=.61+.36*shimmer+.28*wave+flash*2.9;
+    if(phase<0.)gain=1.+flash;
+  }else if(zone>=10. && phase>=0.){
     // Light runs up the legs and out along the boom. The Waltzer has
     // counter-rotating scallops, the slide a descending string of crests.
     float motion=midway.y*6.2831853;
@@ -135,7 +152,7 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
 // light's sphere into each affected layer. The two floating point targets
 // accumulate RGB flux and its luminance-weighted incoming direction.
 export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false){
-  // Only allocate the upper probe layers while a wheel is in the window.
+  // Only allocate the upper probe layers for sections with a tall climb.
   const rows=tall?7:4,layers=rows*4
   const volume=new T.WebGLRenderTarget(576,112*rows,{count:2,type:T.HalfFloatType,depthBuffer:false})
   const geom=new T.InstancedBufferGeometry()

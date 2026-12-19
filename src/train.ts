@@ -72,11 +72,12 @@ export function train(k:Kit){
   k.joint=0
 }
 export const scale=.50
+export const leadOffset=2*2.55*scale
 const coachScale=new Vector3(scale,scale,scale)
 export type Rail=Pick<typeof fair,'point'> & {frame:(s:number)=>Pick<ReturnType<typeof fair.frame>,'t'|'up'|'right'|'p'>}
 export function advance(k:Kit,d:number,{frame}:Pick<Rail,'frame'>=fair){
   for(let i=0;i<cars.length;i++){
-    const {p,t,up,right}=frame(d+(2-i)*2.55*scale)
+    const {p,t,up,right}=frame(d+leadOffset-i*2.55*scale)
     k.joints[5+i].makeBasis(t,up,right).scale(coachScale).setPosition(p)
   }
 }

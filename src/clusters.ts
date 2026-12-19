@@ -16,7 +16,7 @@ function profile(kind:LightKind,zone:number,radius:number){
   const size=Math.max(.19,radius*1.65)
   switch(kind){
     case 'area':case 'treeFill':return null
-    case 'tree':return [3.85,2.2,.21]
+    case 'tree':return zone===6?[3.2,1.75,.21]:[3.85,2.2,.21]
     case 'smallTree':return [2.05,1.14,.24]
     case 'downlight':return zone===3?[3.35,4.1,-.49]:[5.6,6.5,-.65]
     case 'glitter':return [2.8,.73,.38]

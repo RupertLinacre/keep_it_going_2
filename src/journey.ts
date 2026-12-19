@@ -2,6 +2,8 @@ import {rideFor,railBase,wheelLoop,swingClimb} from './midway-layout.ts'
 import {Vector3} from 'three'
 import {tau} from './motion.ts'
 import {buildElement,elements,type Element} from './elements.ts'
+import {fir,spiral} from './tree-climb.ts'
+import {leadOffset} from './train.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -97,8 +99,9 @@ export function section(seed:string,id:number,fairground=false){
   const rand=randomFor(seed,plot,'rail')
   const ride=fairground&&!element?rideFor(plot):null
   const feature=ride?.name==='wheel'||ride?.name==='swing'?ride:null
-  const boost=feature?.name==='wheel'||element==='topHat'
-  const ordinary=feature?.name==='wheel'?'loop':feature?'helix':sectionKind(plot,rand)
+  const christmas=!fairground&&!element&&plot%7===0
+  const boost=christmas||feature?.name==='wheel'||element==='topHat'
+  const ordinary=feature?.name==='wheel'?'loop':feature||christmas?'helix':sectionKind(plot,rand)
   const kind=element??ordinary
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
   const hand=(element?randomFor(seed,id,'hand')():rand())<.5?1:-1
@@ -119,6 +122,13 @@ export function section(seed:string,id:number,fairground=false){
   if(custom){
     points.push(...custom.points)
     stunts.push(...custom.holds)
+  }else if(christmas){
+    line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
+    wind(0,480*fir.turns,spiral)
+    line(300,u=>{
+      const drop=ease(Math.max(0,(28*u-5)/23))
+      return new Vector3(28*u,base+fir.rise*(1-drop),6-(fir.radius-fir.inner)*(1-ease(u)))
+    })
   }else if(feature?.name==='wheel'){
     const {radius:r,lane}=wheelLoop
     const center=feature.depth
@@ -237,7 +247,22 @@ export function section(seed:string,id:number,fairground=false){
     return sum/9
   }
   const orbit=feature?{...feature,entry:lengths[stunts[0].first],exit:lengths[stunts[0].last]}:null
-  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,boost}
+  function treeClimb(){
+    const {first,last}=stunts[0],entry=lengths[first],exit=lengths[last]
+    // Arc length per revolution falls as the tree narrows. Recover the
+    // actual turn from the sample index, and the star cue from the clock.
+    const cue=exit-leadOffset,j=locate(lengths,cue)
+    const summit=times[j]+(times[j+1]-times[j])*(cue-lengths[j])/(lengths[j+1]-lengths[j])
+    function turn(d:number){
+      if(d<entry)return (d-entry)/(tau*fir.radius)
+      if(d>=exit)return fir.turns+(d-exit)/(tau*fir.inner)
+      const i=locate(lengths,d)
+      return fir.turns*(i-first+(d-lengths[i])/(lengths[i+1]-lengths[i]))/(last-first)
+    }
+    return {entry,exit,summit,turn}
+  }
+  const tree=christmas?treeClimb():null
+  return {id,plot,kind,element,length,duration,point,frame,distance,follow,feature:orbit,tree,boost}
 }
 export type Section=ReturnType<typeof section>
 
@@ -272,7 +297,8 @@ export class Journey {
       return f
     }
     const speed=Math.sqrt(speedSquared(piece.point(d).y,piece.boost))
-    return {id:piece.id,piece,x,d,speed,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
+    return {id:piece.id,piece,x,d,speed,lights,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>
