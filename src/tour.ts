@@ -95,15 +95,15 @@ export function waltzerBend(){
 }
 
 // Tabletop coordinates. Both landmarks share the tree district, so the
-// returning sleigh can still see the illuminated lake and globe.
-export const lake={x:45,z:-23,radius:12.8}
+// returning sleigh can still see the illuminated cave and globe.
+export const cave={x:45,z:-23,radius:14,yaw:-Math.atan2(8,5)}
 export const globe={x:-21,z:-56.5,radius:10,y:8.9,deck:2.05,railZ:2.5,railY:3.45,
   portalHeight:.72,portalRadius:1.76,trim:.132}
 export function treeApproach(){
   const {x,railY:y,railZ}=globe,z=globe.z+railZ
   return avenue('tree',[
     [28,railBase,14],[31,railBase,14],[36,3.3,10],[39,6.1,3],
-    [47,4.5,-3],[51,1.8,-9],[50,.92,-15],[lake.x,.84,lake.z],
+    [47,4.5,-3],[51,1.8,-9],[50,.92,-15],[cave.x,.84,cave.z],
     [40,.94,-31],[37,2.3,-38],[31,5.1,-47],[24,6.3,-56],
     [15,5.7,-62],[8,7.9,-62],[1,6.7,-57],[x+15,y,z],[x+9,y,z],[x,y,z],[x-9,y,z],[x-15,y,z],
     [-42,4.4,-50],[-44,5.8,-42],[-39,4.5,-34],[-30,6.6,-30],[-19,5,-24],

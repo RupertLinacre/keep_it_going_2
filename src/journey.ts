@@ -5,7 +5,7 @@ import {buildElement,elements,type Element} from './elements.ts'
 import {fir,spiral} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
 import {tourView} from './tour-view.ts'
-import {lake,globe,chairTurns,centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
+import {cave,globe,chairTurns,centre,districtAt,districts,openingCircuit,waltzerBend,wheelApproach,wheelReturn,treeApproach,treeDescent} from './tour.ts'
 
 // Each section has identical sockets. Distance along the rail is independent
 // of its horizontal extent (and keeps increasing through an inversion).
@@ -248,11 +248,11 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     }
     if(district==='tree'){
       const x=p.x+origin.x,z=p.z+origin.z
-      // Coast across the ice and through the glass. Leave both sockets
+      // Coast through the ice and through the glass. Leave both sockets
       // and the tree spiral on their original speed profile.
-      const shore=Math.hypot(x-lake.x,z-lake.z)
+      const ice=Math.hypot(x-cave.x,z-cave.z)
       const dome=Math.hypot(x-globe.x,z-globe.z-globe.railZ)
-      return v*(1-.56*ease(Math.min(1,Math.max(0,(21-Math.min(shore,dome))/11))))
+      return v*(1-.56*ease(Math.min(1,Math.max(0,(21-Math.min(ice,dome))/11))))
     }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
@@ -357,7 +357,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return lengths[index]
   }
   const crossings=district==='tree'?{
-    lake:crossing(lake.x,lake.z),globe:crossing(globe.x,globe.z+globe.railZ)
+    cave:crossing(cave.x,cave.z),globe:crossing(globe.x,globe.z+globe.railZ)
   }:null
   const tree=christmas?treeClimb():null
   return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,follow,crossings,feature:orbit,tree,flight,speed,boost}
@@ -421,7 +421,7 @@ export class Journey {
     const position=piece.point(d),speed=piece.speed(position)
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
     const crossing=piece.crossings
-    const winter=crossing?{lake:d+leadOffset-crossing.lake,globe:d+leadOffset-crossing.globe}:null
+    const winter=crossing?{cave:d+leadOffset-crossing.cave,globe:d+leadOffset-crossing.globe}:null
     const flightX=piece.flight?piece.flightPhase(position.x):null
     return {id:piece.id,piece,x,z,view,d,speed,lights,winter,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }

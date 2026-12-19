@@ -24,16 +24,17 @@ At 1× a complete trip through both worlds takes about 2 minutes 38 seconds.
   banks around the Waveswinger. Each ride keeps running once the train
   activates it. Seeking along the track restores the whole park to that
   point in the trip. A fresh visit starts with the rides at rest.
-- **Twilight Lapland** takes about 92 seconds. Beyond the clock tower,
-  the sleigh skims an enchanted lake (27–33 seconds). A snowflake grows
-  under the ice and crystals light up on the shore. The track then passes
+- **Twilight Lapland** takes about 92 seconds. The sleigh circles a clock
+  tower above the shops and inns. As the hands reach midnight the bell
+  swings and the star lights up. In the ice cave (27–33 seconds) a wave
+  of blue light travels through the crystals and icicles. The track passes
   through a giant snow globe (38–44 seconds), stirring a snowstorm above
   a miniature bell tower. After the Christmas tree spiral and summit
   fireworks, the sleigh meets the reindeer for a flight over the village.
 
-The lake reflects the scene on High. The globe refracts the image on
+The ice floor reflects the cave on High. The globe refracts the image on
 Balanced and High, reusing the same half-resolution buffer. All levels
-keep the expanding snowflake, the glass highlights and the swirling snow.
+keep the ice sparkles, glass highlights and swirling snow.
 
 The timeline and **R** replay the current world. Selecting the other world
 starts a new tour there. Speed, background light and quality carry over

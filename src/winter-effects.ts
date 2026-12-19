@@ -1,56 +1,79 @@
 import * as T from 'three'
-import {globe,lake} from './tour.ts'
+import {globe,cave} from './tour.ts'
 
-// Reflect the visible village in the ice. Fold the coordinates into one
-// twelfth of a snowflake so that each new branch grows in all six arms.
+// Reflect the vault in a long ribbon of ice under the track. Fine veins
+// light up as the sleigh approaches and fade back to a softer blue.
 export const enchantedIce=/* glsl */`
 uniform bool iceMirror;
-float branch(vec2 p,vec2 a,vec2 b){
-  vec2 v=b-a;
-  return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
-}
-vec3 frozenLake(vec3 ground,vec2 a,vec2 uv,vec3 eye){
-  vec2 p=a-vec2(${lake.x.toFixed(2)},${lake.z.toFixed(2)});
-  float r=length(p);
-  if(r>${lake.radius}+.25)return ground;
-  float edge=${lake.radius}-r;
-  float grain=hash(floor(a*22.));
-  vec3 col=ground*vec3(.23,.48,.69)+vec3(.008,.059,.102)*ambient;
+vec3 caveFloor(vec3 ground,vec2 a,vec2 uv,vec3 eye){
+  vec2 p=a-vec2(${cave.x.toFixed(2)},${cave.z.toFixed(2)});
+  if(dot(p,p)>256.)return ground;
+  vec2 q=mat2(${Math.cos(cave.yaw)},${Math.sin(cave.yaw)},${-Math.sin(cave.yaw)},${Math.cos(cave.yaw)})*p;
+  float edge=length(max(abs(q)-vec2(9.,1.4),0.))-4.;
+  float grain=hash(floor(a*26.));
+  vec3 col=ground*vec3(.21,.56,.88)+vec3(.004,.022,.084)*ambient;
   if(iceMirror){
-    vec2 q=vec2(1.-uv.x,uv.y)+.0013*vec2(grain-.5,sin(29.*a.y+8.*a.x));
-    vec3 image=texture2D(mirror,q).rgb*.56;
+    vec2 t=vec2(1.-uv.x,uv.y)+.0009*vec2(grain-.5,sin(29.*a.y+8.*a.x));
+    vec3 image=texture2D(mirror,t).rgb*.56;
     vec2 delta=vec2(.0008,.0026);
-    image+=.22*(texture2D(mirror,q+delta).rgb+texture2D(mirror,q-delta).rgb);
-    col+=image*vec3(.28,.37,.46)*(.66+.92*(1.-eye.y));
+    image+=.22*(texture2D(mirror,t+delta).rgb+texture2D(mirror,t-delta).rgb);
+    col+=image*vec3(.27,.42,.54)*(.66+.92*(1.-eye.y));
   }
-  float theta=abs(mod(atan(p.y,p.x)+.845,1.04719755)-.52359878);
-  vec2 q=r*vec2(cos(theta),sin(theta));
-  float line=branch(q,vec2(0.),vec2(11.25,0.));
-  line=min(line,branch(q,vec2(3.5,0.),vec2(2.64,1.55)));
-  line=min(line,branch(q,vec2(4.85,0.),vec2(7.36,3.68)));
-  line=min(line,branch(q,vec2(6.53,2.45),vec2(8.08,2.53)));
-  line=min(line,branch(q,vec2(7.6,0.),vec2(9.13,2.15)));
-  line=min(line,branch(q,vec2(9.34,0.),vec2(10.48,1.13)));
-  line=min(line,branch(q,vec2(2.07,0.),vec2(1.53,.92)));
-  float gem=min(length(q-vec2(11.37,0.)),length(q-vec2(7.48,3.86)));
-  line=min(line,max(gem-.13,0.));
-  float t=winterCue.x;
-  float wake=t+.53*p.x+.85*p.y;
-  float wave=exp(-abs(wake)*.7);
-  float age=t+1.35-r*.89;
-  float live=smoothstep(-1.6,.35,age);
-  float pulse=1.-smoothstep(0.,3.,abs(age));
-  float shine=pow(max(0.,cos(2.1*r-3.14*t+grain*.44)),8.);
-  float width=max(.055,fwidth(r)*.53);
-  float cut=1.-smoothstep(.028,.045+width,line);
-  vec3 frost=mix(vec3(.045,.55,1.),vec3(.52,.94,1.),pulse);
-  col+=frost*(.05+.7*live+1.52*pulse)*(cut+.31*exp(-line*3.));
-  col+=vec3(.19,.45,.74)*(.53*wave+.34*pulse+.28*live*shine*exp(-line));
-  col+=vec3(.63,.84,1.)*live*step(.975,grain)*shine;
-  col+=vec3(.1,.33,.55)*exp(-max(0.,edge)*1.4)*(.43+live);
-  return mix(ground,col,smoothstep(-.15,.28,edge+.055*grain));
+  float wake=winterCue.x+q.x;
+  float wave=exp(-abs(wake)*.36);
+  float lit=smoothstep(-3.,1.,wake);
+  float seam=abs(sin(q.x*1.72+abs(q.y*.8+sin(q.x*2.1))+.16*sin(q.y*6.)));
+  col+=vec3(.014,.27,.78)*(wave+.12*lit+.34*wave*exp(-seam*9.));
+  col+=vec3(.44,.84,1.)*(wave+.34*lit)*step(.982,grain);
+  return mix(col,ground,smoothstep(-.64,.25,edge+.15*grain));
 }
 `
+
+// A moving front of floating ice dust, punctuated with larger six-ray
+// glints. The local coordinate of each point sets its own ignition time.
+export function caveGlitter(uniforms:Record<string,T.IUniform>){
+  const geometry=new T.BufferGeometry()
+  const points=[]
+  for(let i=1;i<=1150;i++)points.push(i*.61803399%1,i*.75487767%1,i*.41421356%1)
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geometry.boundingSphere=new T.Sphere(new T.Vector3(),17)
+  const mesh=new T.Points(geometry,new T.ShaderMaterial({
+    uniforms,depthWrite:false,transparent:true,blending:T.AdditiveBlending,
+    vertexShader:/* glsl */`
+      uniform vec2 size,winterCue;
+      varying float flash;
+      varying vec3 tint;
+      void main(){
+        float t=winterCue.x;
+        float x=26.*position.x-13.;
+        float age=t+x;
+        float ignite=smoothstep(-3.,.7,age);
+        float burst=1.-smoothstep(.4,10.,abs(age-2.));
+        float v=fract(position.y+.044*age);
+        float y=.18+v*(6.55-2.2*pow(abs(x)/13.,3.));
+        vec3 p=vec3(x+.23*sin(age*1.1+position.z*60.),y,6.9*position.z-2.);
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;
+        float peak=pow(.5+.5*sin(position.z*373.+t*(1.5+position.x)),9.);
+        flash=peak*step(.78,fract(position.x*54.67));
+        tint=mix(vec3(.08,.49,1.),vec3(.82,1.,1.),position.z);
+        tint*=ignite*(.23+burst)*(.4+peak*3.2+flash*4.)*sin(v*3.14159);
+        gl_PointSize=clamp(size.y*(.21+.24*position.x+flash*1.94)/-eye.z,1.,62.);
+      }`,
+    fragmentShader:/* glsl */`
+      varying float flash;
+      varying vec3 tint;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;
+        float r=length(p);
+        float ray=min(abs(p.x),abs(abs(p.x)*.5-abs(p.y)*.866));
+        float star=exp(-35.*ray)*max(0.,1.-r);
+        gl_FragColor=vec4(tint*(exp(-13.*r*r)+flash*star),1.);
+      }`
+  }))
+  mesh.rotation.y=cave.yaw
+  return mesh
+}
 
 // A second, contained snowfall. Height follows the shake of the globe,
 // and the allowed orbit narrows towards the top of the spherical shell.

@@ -151,7 +151,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     const turn=tree?.turn(part.length*i/steps)
     const climbing=turn!==undefined&&turn>=0&&turn<fir.turns
     const crossing=part.crossings
-    const ice=crossing?part.length*i/steps-crossing.lake:Infinity
+    const ice=crossing?part.length*i/steps-crossing.cave:Infinity
     const glass=crossing?part.length*i/steps-crossing.globe:Infinity
     const frozen=Math.abs(ice)<13,inside=Math.abs(glass)<11
     if((frozen||inside)&&i%3===0){

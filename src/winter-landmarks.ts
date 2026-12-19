@@ -2,55 +2,13 @@ import {Kit,cream,gold,lemon,origin,type V} from './kit.ts'
 import type {Lightmap} from './lightmap.ts'
 import * as village from './lapland.ts'
 import {tau} from './motion.ts'
-import {lake,globe} from './tour.ts'
+import {globe} from './tour.ts'
 
 const snow=0xeff8ff,cranberry=0xac1d37,brass=0xe99b39
 // Negative phases below -1 are distance cues in the village light zone.
 // Reserve a separate band for the globe, which comes after the ice.
 export const frostPhase=(distance:number)=>-32-distance
 export const glassPhase=(distance:number)=>-96-distance
-
-export function shoreline(k:Kit,map:Lightmap){
-  const x=lake.x-map.offset.x,z=lake.z-map.offset.z
-  k.local([x,0,z],origin,()=>{
-    // A scalloped lip of windblown snow with two gaps for the low rail.
-    for(let j=0;j<82;j++){
-      const a=tau*j/82
-      if(Math.abs(Math.sin(a-.52))<.115)continue
-      const r=lake.radius+.18*Math.cos(7*a)
-      k.part('bead',snow,[r*Math.sin(a),.012,r*Math.cos(a)],
-        [.84,.19+.12*Math.sin(j*4),.47+.18*Math.cos(j*2)],[0,a,0])
-    }
-    // Faceted blue crystals light up in sequence around the shoreline.
-    for(let j=0;j<12;j++){
-      const a=tau*j/12
-      if(j===1||j===7)continue
-      const u=13.1*Math.sin(a),v=13.1*Math.cos(a)
-      const phase=frostPhase(8+.26*j)
-      k.local([u,0,v],[0,a,0],()=>{
-        for(let i=-1;i<=1;i++){
-          const h=i===0?1.42+.54*Math.sin(7*j):.86
-          const tilt=-i*.38
-          k.part('pole',i?0x70bcff:0x78e5ff,[.49*i,.5*h,0],[.23,h,.23],[0,0,tilt],.92,phase)
-          k.part('cone',0xc1f8ff,[.74*i,h+.14,0],[.23,.52,.23],[0,0,tilt],1.8,phase)
-        }
-        k.dot(0x86faff,[0,.34,-.32],.16,6,phase)
-      })
-    }
-    // Two short timber jetties and the lanterns reflected in the ice.
-    for(const yaw of [-1.11,2.54]){
-      k.local(origin,[0,yaw,0],()=>{
-        for(let j=0;j<10;j++)k.part('soft',0x9a6044,[0,.26,10.9+.4*j],[2.76,.21,.38])
-        for(const i of [-1,1]){
-          k.part('pole',0x66343a,[i*1.19,.59,11.1],[.16,1.18,.16])
-          k.part('soft',0xffb439,[i*1.19,1.33,11.1],[.4,.52,.4],origin,5)
-          k.part('cone',snow,[i*1.19,1.69,11.1],[.41,.35,.41])
-          k.spill([i*1.19,.78,11.1],0xff8c33,1.14)
-        }
-      })
-    }
-  })
-}
 
 export function snowGlobe(k:Kit,map:Lightmap){
   const x=globe.x-map.offset.x,z=globe.z-map.offset.z

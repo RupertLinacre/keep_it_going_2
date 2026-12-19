@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {poseClock} from './clock-tower.ts'
 import {Kit} from './kit.ts'
 import {Journey,type Passage} from './journey.ts'
 import {landscape,attraction} from './tiles.ts'
@@ -125,6 +126,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       k.joints[part.section.joint].makeTranslation(offset,0,depth)
       if(snow){
         if(part.team)poseReindeer(k,p)
+        if(part.section.district==='village')poseClock(k,offset,depth,p.metres)
         const stacks=u.stacks.value as T.Vector3[]
         for(const pos of part.stacks){
           if(chimney>=stacks.length)break

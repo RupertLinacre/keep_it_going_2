@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Journey,tourDuration,tourSeed} from '../src/journey.ts'
-import {districts,stops,lake,globe} from '../src/tour.ts'
+import {districts,stops,cave,globe} from '../src/tour.ts'
 import {leadOffset} from '../src/train.ts'
 import {clusterUniforms} from '../src/clusters.ts'
 import {poseReindeer} from '../src/reindeer.ts'
@@ -133,14 +133,14 @@ test('all seven rides keep running to the exit and rewind with the train',()=>{
   route.dispose()
 })
 
-test('the sleigh skims the lake and clears both snow globe openings before the tree',()=>{
+test('the sleigh runs low through the cave and clears both snow globe openings before the tree',()=>{
   const journey=new Journey(tourSeed,false,true)
   const part=journey.get(1)
-  const {lake:ice,globe:glass}=part.crossings
+  const {cave:ice,globe:glass}=part.crossings
   assert.ok(ice<glass&&glass<part.tree.entry)
   const world=d=>part.point(d).add(part.origin)
   const centre=world(ice)
-  assert.ok(Math.hypot(centre.x-lake.x,centre.z-lake.z)<.12)
+  assert.ok(Math.hypot(centre.x-cave.x,centre.z-cave.z)<.12)
   for(let d=ice-9;d<ice+9;d+=.25){
     assert.ok(world(d).y>.6&&world(d).y<1.15)
   }

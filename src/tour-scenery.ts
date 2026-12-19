@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {Kit,cream,lemon,pink,aqua,plum,navy,gold,origin,type V} from './kit.ts'
-import {shoreline,snowGlobe} from './winter-landmarks.ts'
+import {house,type House} from './village-houses.ts'
+import {clockTower} from './clock-tower.ts'
+import {iceCave} from './ice-cave.ts'
+import {snowGlobe} from './winter-landmarks.ts'
 import {promenade} from './promenade.ts'
 import * as village from './lapland.ts'
 import {tau} from './motion.ts'
@@ -37,26 +40,6 @@ function gallery(k:Kit,map:Lightmap,side:number,snow:boolean,x=28*side){
   map.pool(mouth,6,4,0xffb33d,45)
 }
 
-function clockTower(k:Kit,map:Lightmap,x:number,z:number){
-  map.occlude(x,z,4,.72)
-  k.local([x,0,z],[0,.22,0],()=>{
-    k.part('soft',0x995348,[0,3.55,0],[3.06,7.1,3.06])
-    for(const s of [-1,1])for(const t of [-1,1])
-      k.part('box',ice,[1.45*s,3.49,1.45*t],[.21,7,.21])
-    for(const y of [.33,4.64,7.01])k.part('soft',ice,[0,y,0],[3.43,.29,3.43])
-    k.part('cone',0x18465d,[0,9.07,0],[2.71,4.07,2.71],[0,Math.PI/4,0])
-    k.part('cone',ice,[0,9.44,0],[2.46,3.71,2.46],[0,Math.PI/4,0])
-    k.part('star',lemon,[0,11.6,0],[.56,.56,.44],origin,4)
-    for(let i=0;i<4;i++)k.local(origin,[0,tau*i/4,0],()=>{
-      k.part('drum',gold,[0,5.83,1.53],[1.02,.19,1.02],[Math.PI/2,0,0],.28)
-      k.part('drum',0xffdf99,[0,5.83,1.66],[.847,.09,.847],[Math.PI/2,0,0],2.26)
-      k.bar(navy,[0,5.83,1.73],[.27,6.26,1.73],.076)
-      k.bar(navy,[0,5.83,1.73],[-.63,6.1,1.73],.067)
-      for(let j=-1;j<=1;j++)k.part('soft',0xff9c32,[.71*j,2.96,1.56],[.38,1.65,.15],origin,3)
-    })
-  })
-}
-
 export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number){
   const stacks:T.Vector3[]=[]
   function tree(x:number,z:number,h:number,lit=false){
@@ -66,28 +49,26 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     village.lamp(k,map,x,z)
     map.pool(x,z,3.68,0xffa749,27)
   }
-  function hut(x:number,z:number,angle:number,size:number,color:number){
-    village.cabin(k,map,x,z,angle,size,color)
-    stacks.push(new T.Vector3(1.58,5.86,-.71).multiplyScalar(size)
-      .applyAxisAngle(new T.Vector3(0,1,0),angle).add(new T.Vector3(x,0,z)))
+  function hut(x:number,z:number,angle:number,size:number,color:number,style:House='cottage'){
+    stacks.push(house(k,map,x,z,angle,size,color,style))
   }
   k.zone=snow?4:0
   if(id===0)gallery(k,map,-1,snow)
   if(district==='swing')gallery(k,map,1,false)
   if(district==='landing')gallery(k,map,1,true,20)
   if(district==='tree'){
-    shoreline(k,map)
+    iceCave(k,map)
     snowGlobe(k,map)
     // Chalets nestle inside the sweeping approach behind the clock tower.
     for(const side of [-1,1]){
-      hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347)
+      hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347,side<0?'gable':'bakery')
       hut(side*11,-16,-side*.42,.8,0x985949)
       tree(side*17,-5,6,true)
       tree(side*14,-14,4.7,true)
       lamp(side*14,-1)
       village.snowman(k,map,side*12,1)
     }
-    hut(-36,-16,.63,.92,0xbd3837)
+    hut(-36,-16,.63,.92,0xbd3837,'bakery')
     village.snowman(k,map,-31,-15)
     lamp(-39,-20)
     lamp(-22,-16)
@@ -97,8 +78,8 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     }
     for(let i=0;i<7;i++)village.gift(k,-24+i*1.12,-21+.7*Math.cos(i*3),.7+.19*Math.sin(4*i),[0xd03845,aqua,plum][i%3])
 
-    hut(-31,5,.5,1.13,0x398b81)
-    hut(22,10,-.2,.92,0x985146)
+    hut(-31,5,.5,1.13,0x398b81,'toys')
+    hut(22,10,-.2,.92,0x985146,'inn')
     for(let j=0;j<10;j++)tree(-51+1.8*Math.sin(j*3),-35+j*3.8,5+2*Math.sin(j*4))
     for(let i=-14;i<=11;i++)tree(i*3.8,-41+1.7*Math.cos(i),5.4+2*Math.sin(i*4))
     for(const [x,z] of [[-39,-34],[-8,-35],[13,-29],[23,-38],[29,-26],[39,-15],[52,-11],[59,9],[39,17],[30,5]]){
@@ -107,8 +88,8 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     for(const [x,z] of [[-33,-24],[14,-26],[31,7],[59,-4],[55,17]])lamp(x,z)
     for(let j=0;j<14;j++)tree(65+2*Math.cos(4*j),-32+3.6*j,5.8+Math.cos(j))
     for(let j=0;j<6;j++)tree(43+3.7*j,-21+Math.sin(j),5.4)
-    hut(60,5,-1.08,.94,0xb21738)
-    hut(51,-14,-.51,.95,0x128170)
+    hut(60,5,-1.08,.94,0xb21738,'gable')
+    hut(51,-14,-.51,.95,0x128170,'inn')
     village.snowman(k,map,56,13)
     village.snowman(k,map,14,-27)
     for(const x of [-33,-12,-7,7,12,16])tree(x,-20,4+Math.cos(x),true)
@@ -118,14 +99,14 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='takeoff'){
     // The sleigh leaves from the valley west of the station, then
     // swoops along the snowy foreground of the original square.
-    hut(-17,-23,.36,1.1,0xc93836)
+    hut(-17,-23,.36,1.1,0xc93836,'toys')
     hut(-21,-11,.66,.89,0x288288)
-    hut(-16,-3,.12,.86,0xa04232)
-    hut(-5,1,-.08,.94,0x259692)
+    hut(-16,-3,.12,.86,0xa04232,'gable')
+    hut(-5,1,-.08,.94,0x259692,'inn')
     hut(11,0,.18,.8,0xc33538)
-    hut(38,0,-.28,.84,0x985049)
+    hut(38,0,-.28,.84,0x985049,'bakery')
     hut(47,-4,-.32,1,0xb73137)
-    hut(48,-27,-.52,.95,0x378a83)
+    hut(48,-27,-.52,.95,0x378a83,'inn')
     lamp(51,-22)
     tree(45,-23,5.6,true)
     village.snowman(k,map,49,-21)
@@ -143,19 +124,19 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='village'){
     // The raised return curls around the clock square and crosses
     // the low line on the far side of the frozen pond.
-    clockTower(k,map,12,-9)
+    clockTower(k,map)
     for(let i=0;i<14;i++){
       const a=tau*i/14
-      village.gift(k,12+3.2*Math.sin(a),-9+3.2*Math.cos(a),.69+.19*Math.sin(i*4),[pink,plum,aqua,0xe43132][i%4])
+      village.gift(k,12+3.48*Math.sin(a),-9+3.48*Math.cos(a),.69+.19*Math.sin(i*4),[pink,plum,aqua,0xe43132][i%4])
     }
-    hut(-16,-12,.37,1.04,0xc5362c)
-    hut(-3,-15,-.28,.9,0x16858a)
+    hut(-16,-12,.37,1.04,0xc5362c,'inn')
+    hut(-3,-15,-.28,.91,0xad2830,'gable')
     hut(-10,-17,.18,.81,0x984938)
-    hut(-16,-4,.67,.86,0x268da1)
-    hut(-2,-3,-.54,.83,0xaf3646)
-    hut(19,-23,-.39,1.05,0xc73542)
-    hut(7,-24,.12,.9,0x267472)
-    for(const [x,z,h] of [[-20,-8,6],[1,-11,6.8],[17,-8,5.7],[7,-10,5.9],[12,-3.4,4.5],
+    hut(-16,-4,.67,.86,0x268da1,'bakery')
+    hut(-2,-3,-.34,.83,0xaf3646,'toys')
+    hut(19,-23,-.39,1.05,0xc73542,'inn')
+    hut(7,-24,.12,.9,0x267472,'bakery')
+    for(const [x,z,h] of [[-20,-8,6],[1,-11,6.8],[17,-8,5.7],[7,-10,5.9],[14.9,-4.21,3.7],
       [-9,-12,7.8],[22,1,5],[-17,-26,5],[3,-25,4.8],[-26,-17,6.6]])
       tree(x,z,h,true)
     k.part('disc',0xc4edff,[-9,.05,-5],[5.21,.14,4.45])

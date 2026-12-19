@@ -12,6 +12,7 @@ uniform float midway;
 uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
 uniform vec2 treeCue,winterCue;
+uniform float clockCue;
 uniform vec4 riders;
 float rideGain(float zone){return shows[int(zone)-10].y;}
 uniform vec3 trainPos;
@@ -47,7 +48,7 @@ float intensity(vec3 p,vec3 data){
     float wave=.5+.5*cos(d*1.4);
     g*=g<.5?.65+.58*arrival:.28+(1.1+wave*wave)*arrival;
   }else if(zone==4.&&phase< -1.){
-    float delta=phase< -64.?winterCue.y+96.+phase:winterCue.x+32.+phase;
+    float delta=phase< -128.?clockCue+160.+phase:phase< -64.?winterCue.y+96.+phase:winterCue.x+32.+phase;
     float lit=smoothstep(-2.,.6,delta);
     g*=.055+lit*(.81+1.28*(1.-smoothstep(.2,3.,delta)));
   }else if(zone==4.){

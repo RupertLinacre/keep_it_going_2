@@ -1,6 +1,6 @@
 import {MathUtils,type Vector3} from 'three'
 import type {Section} from './journey.ts'
-import {lake,globe} from './tour.ts'
+import {cave,globe} from './tour.ts'
 import {fir} from './tree-climb.ts'
 import {wheelHeight,wheelZ,swingZ} from './midway-layout.ts'
 
@@ -35,6 +35,8 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   if(piece.district==='village'){
     const w=1-smoothstep(d,length-38,length)
     hold(.19*p.x,4.4,-6+.19*(p.z+6),1.13,w)
+    const chime=smoothstep(d,20,59)*smoothstep(-d,-156,-113)
+    hold(10.2+.13*(p.x-12),8.23,-8+.09*(p.z+9),.87,chime)
   }
   if(feature?.name==='wheel'){
     hold(-24,6,3,1.15,smoothstep(d,14,45)*smoothstep(feature.entry-d,0,38))
@@ -47,15 +49,15 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   }
   if(tree){
     if(piece.crossings){
-      const ice=d-piece.crossings.lake,glass=d-piece.crossings.globe
+      const ice=d-piece.crossings.cave,glass=d-piece.crossings.globe
       // Carry a single pan over the ridge between the two crossings.
       const between=smoothstep(ice,0,ice-glass)
-      const a=lake.x-piece.origin.x,b=globe.x-piece.origin.x
-      const c=lake.z-piece.origin.z,e=globe.z-piece.origin.z
+      const a=cave.x-piece.origin.x,b=globe.x-piece.origin.x
+      const c=cave.z-piece.origin.z,e=globe.z-piece.origin.z
       const w=smoothstep(ice,-41,-8)*smoothstep(-glass,-42,-8)
       hold(-31,5.7,-13,1.12,smoothstep(glass,12,35)*smoothstep(-glass,-71,-40))
-      hold(lerp(lerp(a,b,between),p.x,.39),2.8+4.7*between,
-        lerp(lerp(c,e,between),p.z-1.5,.33),.98+.04*between,w)
+      hold(lerp(lerp(a,b,between),p.x,.39),5.4+2.1*between,
+        lerp(lerp(c,e,between),p.z-1.5,.33),.86+.16*between,w)
     }
     hold(0,6,fir.z,1.2,smoothstep(d,tree.entry-48,tree.entry-19)*smoothstep(tree.entry-d,0,23)*.83)
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)

@@ -10,8 +10,9 @@ import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {advance} from './train'
 import {drive,fair,winter} from './motion'
 import {width,tourSeed} from './journey'
-import {globeEffects} from './winter-effects'
-import {lake,globe,districts} from './tour'
+import {midnight} from './clock-tower'
+import {caveGlitter,globeEffects} from './winter-effects'
+import {cave,globe,districts} from './tour'
 import {wheelHeight,wheelZ,swingZ as spiralZ} from './midway-layout'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
@@ -53,7 +54,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
-    winterCue:{value:new T.Vector2()},iceMirror:{value:false},
+    clockCue:{value:0},winterCue:{value:new T.Vector2()},iceMirror:{value:false},
     treeCue:{value:new T.Vector2(-1,-10)},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     ...transportUniforms(),...clusterUniforms(),
@@ -94,9 +95,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
     return {kit,models,magic,stars:glints(kit,u),field,clusters,pavement:null,baked:map.texture(),direct:snow?map.texture(true):null}
   }
   const worlds:ReturnType<typeof build>[]=[]
+  const glacialDust=caveGlitter(u)
   const {shell,flakes}=globeEffects(u,mirror.texture)
   const viewVolume=new T.Frustum(),projection=new T.Matrix4()
-  const pond=new T.Sphere(new T.Vector3(),lake.radius)
+  const iceBounds=new T.Sphere(new T.Vector3(),cave.radius)
   const dome=new T.Sphere(shell.position,globe.radius)
   const weather=flurries(u)
   const fireworks=starburst(u)
@@ -195,8 +197,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     else u.treeCue.value.set(-1,-10)
     if(pass)u.surfaceOrigin.value.set((pass.piece.origin.x+pass.x)%4096,pass.piece.origin.z+pass.z)
     else u.surfaceOrigin.value.set(0,0)
+    u.clockCue.value=(pass?.metres??0)-midnight
     const afterGlobe=pass?.piece.flight?100:-100
-    u.winterCue.value.set(pass?.winter?.lake??afterGlobe,pass?.winter?.globe??afterGlobe)
+    u.winterCue.value.set(pass?.winter?.cave??afterGlobe,pass?.winter?.globe??afterGlobe)
     u.rideCenter.value.set(8,-9)
     u.swingCenter.value.set(-31.9,-7.7)
     u.joints.value=kit.joints
@@ -320,8 +323,12 @@ export function createRenderer(canvas:HTMLCanvasElement){
     const rideY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
     const teamY=flight?(focusPoint.y+point(x+9).y)*.5+1.6:0
     const aimY=pass?.view?.y??T.MathUtils.lerp(T.MathUtils.lerp(rideY,8.7+2.74*climb,tree),teamY,flight)
-    const tilt=48+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const eyeX=lookX-12*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9360-tilt*tilt)*zoom
+    // Swing round towards the cutaway during the approach, then settle
+    // back to the usual tabletop angle before the snow globe.
+    const grotto=pass?.winter?1-T.MathUtils.smoothstep(Math.abs(pass.winter.cave),9,39):0
+    const tilt=48-20*grotto+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+36*grotto
+    const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
     u.tilt.value=tilt/Math.sqrt(9360-tilt*tilt)
@@ -331,11 +338,12 @@ export function createRenderer(canvas:HTMLCanvasElement){
       camera.updateMatrixWorld()
       viewVolume.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       const {x,y:z}=u.surfaceOrigin.value
-      pond.center.set(lake.x-x,0,lake.z-z)
+      iceBounds.center.set(cave.x-x,0,cave.z-z)
+      glacialDust.position.copy(iceBounds.center)
       shell.position.set(globe.x-x,globe.y,globe.z-z)
       flakes.position.copy(shell.position)
       showGlobe=viewVolume.intersectsSphere(dome)
-      u.iceMirror.value=quality===2&&viewVolume.intersectsSphere(pond)
+      u.iceMirror.value=quality===2&&viewVolume.intersectsSphere(iceBounds)
     }
     reflection.copy(camera)
     reflection.position.y=-eyeY
@@ -387,6 +395,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
     if(airX!=null)gpu.render(hoofprints,camera)
     if(pass?.lights&&pass.lights.age>=0&&pass.lights.age<2.8)gpu.render(fireworks,camera)
+    if(snow&&tour&&pass?.winter)gpu.render(glacialDust,camera)
     if(showGlobe){
       gpu.render(flakes,camera)
       // The floor has consumed its reflection. Reuse the half-resolution

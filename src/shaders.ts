@@ -402,7 +402,7 @@ void main(){
   vec3 received=traced.rgb*traced.rgb;
   if(winter){
     col=snowSurface(world,v,vec3(0,1,0),sun,lightmap,traced);
-    if(tour)col=frozenLake(col,a+surfaceOrigin,uv,v);
+    if(tour)col=caveFloor(col,a+surfaceOrigin,uv,v);
   }else{
     float ripple=hash(floor((a+surfaceOrigin)*vec2(4.,32.)));
     vec2 q=vec2(1.-uv.x,uv.y)+vec2(.003,.014)*(ripple-.5);
