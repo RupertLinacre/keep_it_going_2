@@ -2,6 +2,7 @@ import * as T from 'three'
 import {Kit,type V,origin,cream,pink,rose,gold,navy,aqua,lemon,mint,plum} from './kit.ts'
 import {tau} from './motion.ts'
 import {figure} from './midway.ts'
+import {nozzle} from './waltzer-show.ts'
 
 const radius=5.92, rise=.57, brass=0xffae42, ruby=0xe62357, teal=0x019fb7
 const paints=[pink,teal,gold,plum,0xff552e,aqua,rose,0x3572ff,mint,ruby]
@@ -43,6 +44,15 @@ function platform(k:Kit){
   }
   k.part('soft',teal,[0,.45,8.73],[2.5,.32,.93])
   k.part('soft',brass,[0,.66,8.53],[2.43,.16,.58])
+  for(const side of [-1,1]){
+    const {x,y,z}=nozzle,colour=side<0?0xff178c:0x19cfff
+    k.local([side*x,y,z],origin,()=>{
+      k.part('round',navy,[0,-.48,0],[.87,.86,.9])
+      k.part('drum',brass,[0,-.09,0],[.38,.14,.38])
+      k.dot(colour,origin,.29,5,Math.PI+side*.7)
+      k.spill([side*.62,-.71,1.05],colour,6.4,'downlight')
+    })
+  }
 }
 
 // Continuous bent tubes on a sign tipped back towards the elevated camera.

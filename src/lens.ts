@@ -12,6 +12,7 @@ uniform vec3 trainPos;
 uniform vec2 treeCue;
 uniform vec3 spotPos[3],spotDir[3];
 uniform vec3 spotColor[3];
+uniform float waltzerGain;
 float depth(vec2 p){
   float z=texture2D(depthMap,p).r;
   return 2300./(230.-z*220.);
@@ -42,6 +43,12 @@ vec3 shafts(vec3 ray,float d){
     float end=i==0?9.:18.;
     float fade=smoothstep(-.32,.45,t)*(1.-smoothstep(.2*end,end,t));
     fade*=smoothstep(-width,width,d-u);
+    if(i>0&&waltzerGain>0.){
+      // A bright collimated core inside the broader wash. The beam
+      // shares the moving lamp axis and stops at the nearest surface.
+      float core=gauss*gauss;
+      gauss+=waltzerGain*(2.3*core*core+.48*gauss);
+    }
     total+=spotColor[i]*gauss*fade/(1.+.22*max(t,0.));
   }
   return total;

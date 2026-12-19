@@ -72,6 +72,13 @@ At the festival, 256 paper lanterns light in waves as the sleigh approaches.
 All quality levels draw the lanterns in one instanced batch and feed their
 moving flames into the shared lighting volume.
 
+The Waltzer takes over the two midway spotlights as the train approaches.
+Its smoke jets, moving beams and streaks on the wet paving follow the
+ride's distance clock. The smoke uses one instanced draw during the show.
+Balanced and High soften the smoke against the scene depth and light it
+with the sweeping beams and the train headlight. High also samples the
+indirect lighting around each puff.
+
 The ice floor reflects the cave on High. The globe refracts the image on
 Balanced and High, reusing the same half-resolution buffer. All levels
 keep the ice sparkles, glass highlights and swirling snow.

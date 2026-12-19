@@ -1,8 +1,49 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
+import {Texture,Vector3} from 'three'
 import {Kit} from '../src/kit.ts'
 import {waltzer,poseWaltzer} from '../src/waltzer.ts'
+import {nozzle,sweepWaltzer,waltzerMist} from '../src/waltzer-show.ts'
+
+test('the Waltzer borrows only the show lamps and replays the same beams at the same distance',()=>{
+  const k=new Kit()
+  poseWaltzer(k,-3,-14,.32,true)
+  const slots=()=>({value:[new Vector3(1,2,3),new Vector3(1,1,1),new Vector3(1,1,1)]})
+  const u={spotPos:slots(),spotDir:slots(),spotColor:slots()}
+  const show=t=>sweepWaltzer(u,k.joints[31],t)
+  assert.equal(show(0),0)
+  assert.equal(show(.045),0)
+  assert.equal(u.spotColor.value[1].length(),0)
+  assert.equal(show(.32),1)
+  for(const i of [1,2]){
+    const p=new Vector3(-3+(i===1?-1:1)*nozzle.x,nozzle.y,-14+nozzle.z)
+    assert.ok(p.distanceTo(u.spotPos.value[i])<1e-6)
+    assert.ok(Math.abs(u.spotDir.value[i].length()-1)<1e-6)
+  }
+  const first=u.spotDir.value[1].clone()
+  show(.56)
+  assert.ok(first.distanceTo(u.spotDir.value[1])>.1)
+  assert.equal(show(1.2),0)
+  show(.32)
+  assert.deepEqual(first,u.spotDir.value[1])
+  for(const slot of Object.values(u))assert.deepEqual(slot.value[0].toArray(),[1,2,3])
+})
+
+test('smoke scales within one batch, with extra low mist only during the approach',()=>{
+  const {mesh,update}=waltzerMist({},new Texture())
+  const counts=[]
+  for(const quality of [0,1,2]){
+    update(.31,1,quality)
+    const peak=mesh.geometry.instanceCount
+    counts.push(peak)
+    update(.85,1,quality)
+    assert.ok(mesh.geometry.instanceCount<peak)
+    update(.31,1,quality)
+    assert.equal(mesh.geometry.instanceCount,peak)
+  }
+  assert.ok(counts[0]<counts[1]&&counts[1]<counts[2]&&counts[2]<=66)
+  assert.equal(mesh.material.depthWrite,false)
+})
 
 test('Waltzer lights chase around the track, hub and all ten cars',()=>{
   const k=new Kit()

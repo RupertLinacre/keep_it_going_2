@@ -4,6 +4,7 @@ import {stream} from './stream'
 import {glitter} from './sleigh'
 import {glints} from './glints'
 import {lens} from './lens'
+import {sweepWaltzer,waltzerMist} from './waltzer-show'
 import {lightField} from './irradiance'
 import * as T from 'three'
 import {makeWorld} from './world'
@@ -55,6 +56,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
+    waltzerGain:{value:0},
     clockCue:{value:0},winterCue:{value:new T.Vector2()},iceMirror:{value:false},
     treeCue:{value:new T.Vector2(-1,-10)},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
@@ -102,6 +104,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   const iceBounds=new T.Sphere(new T.Vector3(),cave.radius)
   const dome=new T.Sphere(shell.position,globe.radius)
   const weather=flurries(u)
+  let mist:ReturnType<typeof waltzerMist>|undefined
   const fireworks=starburst(u)
   const hoofprints=flightSparkles(u)
   const depth=new T.ShaderMaterial({uniforms:u,vertexShader:shader.vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',colorWrite:false})
@@ -310,6 +313,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     }
     u.spotColor.value[1].set(.52,.019,.171).multiplyScalar(energy)
     u.spotColor.value[2].set(.013,.255,.58).multiplyScalar(energy)
+    const stage=tour&&driven?driven.shows[1].x:0
+    const haze=sweepWaltzer(u,kit.joints[31],stage)
+    u.waltzerGain.value=haze
     // Broad tracking, with the train's position averaged across several
     // metres of rail. The lens stays level as it negotiates the helix.
     const focusPoint=point(x-4).add(point(x+4)).add(point(x)).multiplyScalar(1/3)
@@ -422,6 +428,16 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(u.bulbOnly.value){
       blit(final,null)
       return pass
+    }
+    // Prepare the noise tile and shader during the covered station change,
+    // so the first burst doesn't compile a new material in mid-ride.
+    if(!mist&&tour&&!snow){
+      mist=waltzerMist(u,gbuffer.textures[0])
+      gpu.compile(mist.mesh,camera)
+    }
+    if(mist&&haze>0&&u.lighting.value){
+      mist.update(stage,haze,quality)
+      gpu.render(mist.mesh,camera)
     }
     if(lanterns)gpu.render(lanterns.mesh,camera)
     if(u.mode.value)gpu.render(stars,camera)

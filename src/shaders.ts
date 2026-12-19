@@ -35,6 +35,7 @@ vec2 surfaceUV(vec2 p){
   return endless?vec2((p.x+scroll.x)/168.+.5,(p.y+36.)/56.):(p+vec2(40.,36.))/vec2(80.,56.);
 }
 uniform float ambient;
+uniform float waltzerGain;
 ${sampleClusters}
 ${transportShader}
 uniform highp sampler2D beamShadow;
@@ -475,6 +476,16 @@ void main(){
     if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
     if(endless)col+=lightmap.rgb*.58;
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
+    // Stretched highlights of the two footlights on the wet paving.
+    // Evaluate at ground resolution, using the existing cobble roughness.
+    if(waltzerGain>0.&&lighting){
+      for(int i=1;i<=2;i++){
+        vec2 q=a-spotPos[i].xz;
+        q.x-=q.y*v.x/v.z+.33*(ripple-.5);
+        vec2 streak=vec2(q.x*1.7,(q.y-3.6)*.34);
+        col+=spotColor[i]*(.025+.16*ripple*ripple)*exp(-dot(streak,streak));
+      }
+    }
     col*=mix(.34,1.,lightmap.a);
     if(mode!=0){
       col*=mix(.3,1.,traced.a);
