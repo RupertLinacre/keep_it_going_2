@@ -99,8 +99,10 @@ window light on the snow. Under Sapphire moon, blue glints catch the
 unlit firs. Each first pass sends gold and ivory lights up the branches
 to the star. The lighting compiler leaves their changing light out of the
 static bake. In `aurora.ts`, the sleigh's five downlights share a colour
-that shifts with track distance. Ice crystals sample the shaded ground
-to sparkle in the darker patches of snow.
+that shifts with track distance. In `crystals.ts`, slow blue point lights
+sample the shaded snow and dim in bright patches. A single instanced pass
+uses depth and surface normals to light the snow, branches and nearby
+objects. Each point has its own 7.5–12.5 second cycle on the ride clock.
 Blue lamps shine up through the ice, the skaters leave fading
 trails and two fires flicker by the rink.
 `snow-lanes.ts` draws the paths into a shared distance map so the cobbles

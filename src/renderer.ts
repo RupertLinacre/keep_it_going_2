@@ -6,7 +6,8 @@ import {moonlight} from './moonlight'
 import type {VillageFir} from './tour-scenery'
 import {stream} from './stream'
 import {glitter} from './sleigh'
-import {auroraColour,snowCrystals} from './aurora'
+import {auroraColour} from './aurora'
+import {snowCrystals} from './crystals'
 import {glints} from './glints'
 import {lens} from './lens'
 import {loopSparks} from './loop-sparks'
@@ -142,7 +143,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   // Shade the broad ground lighting once per 2x2 block. Rasterise the same
   // plane at output resolution to retain exact depth at feet and railings.
   const ground=target()
-  const crystals=study?null:snowCrystals(u,ground.texture)
+  let crystals:ReturnType<typeof snowCrystals>|undefined
   const groundSize={value:new T.Vector2()}
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
     uniforms:{...u,...moon.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
@@ -510,6 +511,13 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     if(mist&&tour&&!snow&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
       gpu.render(mist.mesh,camera)
     }
+    if(snow&&tour&&!study){
+      // The fixed village repeats. Reuse its light anchors and read the
+      // current joint transforms on every visit, including after a restart.
+      crystals??=snowCrystals(kit,resolve.uniforms,ground.texture,fast)
+      crystals.material.uniforms.twinkleTime.value=time
+      gpu.render(crystals,camera)
+    }
     if(lanterns)gpu.render(lanterns.mesh,camera)
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)
@@ -527,7 +535,6 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
       }
       gpu.render(shell,camera)
     }
-    if(snow&&tour&&crystals)gpu.render(crystals,camera)
     if(snow)gpu.render(weather,camera)
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)

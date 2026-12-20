@@ -5,6 +5,7 @@ import {stream} from '../src/stream.ts'
 import {stationTime,tourSeed,tourStats} from '../src/journey.ts'
 import {buildingPhase,firePhase,firPhase,firStyles,wiring,wireFir} from '../src/festive.ts'
 import {auroraColour,auroraPeriod} from '../src/aurora.ts'
+import {crystalGeometry} from '../src/crystals.ts'
 import {makeFir} from '../src/study/trees.ts'
 import {sapphire} from '../src/sapphire.ts'
 import {Kit} from '../src/kit.ts'
@@ -99,4 +100,34 @@ test('the sleigh cycles smoothly through green, blue, violet and pink by distanc
     assert.ok(at(d).distanceTo(at(d+auroraPeriod))<1e-10)
     assert.ok(at(d).distanceTo(at(d+.5))<.065)
   }
+})
+
+test('blue crystals keep their slow rhythms across visits and yield to the gold garlands',()=>{
+  const kit=new Kit(),map=new Lightmap(40,1),build=makeFir(sapphire)
+  kit.zone=4
+  kit.joint=23
+  wireFir(kit,53,()=>build(kit,map,3,4,6))
+  build(kit,map,-3,4,6) // Unstaged gallery fir
+  const initial=crystalGeometry(kit),again=crystalGeometry(kit)
+  const {anchor,rhythm}=initial.attributes
+  assert.deepEqual(again.attributes.anchor.array,anchor.array)
+  assert.deepEqual(again.attributes.rhythm.array,rhythm.array)
+  const periods=new Set(),cues=new Set()
+  let ground=0
+  for(let i=0;i<initial.instanceCount;i++){
+    const period=rhythm.getY(i),cue=rhythm.getW(i)
+    assert.ok(period>=7.5&&period<=12.5)
+    periods.add(Math.floor(period))
+    if(anchor.getW(i)<0){
+      assert.equal(cue,0)
+      assert.ok(anchor.getY(i)>0&&anchor.getY(i)<1)
+      ground++
+    }else{
+      assert.equal(anchor.getW(i),23)
+      assert.ok(anchor.getX(i)>0)
+      assert.ok(cue>=53&&cue<57)
+      cues.add(cue)
+    }
+  }
+  assert.ok(ground>0&&cues.size>3&&periods.size>=5)
 })

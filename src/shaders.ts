@@ -1,3 +1,4 @@
+import {readSurfaces} from './surfaces.ts'
 import {moonSurface,moonGrade} from './moonlight.ts'
 import {enchantedIce} from './winter-effects'
 import {skating} from './festive.ts'
@@ -354,23 +355,16 @@ void main(){
   #endif
 }`
 export const paint = shading + /* glsl */`
-uniform highp sampler2D surfaces,colours,surfaceDepth;
+${readSurfaces}
 uniform mat4 viewToWorld,lightVP;
 uniform float aspect,fov;
 varying vec2 st;
 void main(){
   ivec2 pixel=ivec2(gl_FragCoord.xy);
   vec4 packedSurface=texelFetch(surfaces,pixel,0);
-  #ifdef COMPACT
-  uvec3 bytes=uvec3(round(255.*packedSurface.rgb));
-  uint bits=bytes.x|(bytes.y<<8u)|(bytes.z<<16u);
+  float z;
+  uint bits=readSurface(packedSurface,pixel,z);
   if(bits==0u)discard;
-  float z=texelFetch(surfaceDepth,pixel,0).r;
-  #else
-  uint bits=uint(packedSurface.x);
-  if(bits==0u)discard;
-  float z=packedSurface.y;
-  #endif
   gl_FragDepth=z;
   float d=2300./(230.-z*220.);
   vec3 ray=mat3(viewToWorld)*vec3((st-.5)*vec2(aspect,1.)*fov,-1.);
@@ -382,10 +376,7 @@ void main(){
   #endif
   vec3 albedo=colour.rgb;
   float zone=float((bits>>20u)-1u);
-  vec2 oct=vec2(bits&1023u,(bits>>10u)&1023u)*(2./1023.)-1.;
-  vec3 n=vec3(oct,1.-abs(oct.x)-abs(oct.y));
-  n.xy-=clamp(-n.z,0.,1.)*mix(vec2(-1.),vec2(1.),step(vec2(0.),n.xy));
-  n=normalize(n);
+  vec3 n=surfaceNormal(bits);
   vec3 v=-normalize(ray);
   float fres=pow(1.-max(dot(n,v),0.),3.);
   float light=visibility(lightCoord+n*.00076,world+n*.045);

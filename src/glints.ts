@@ -64,14 +64,6 @@ export function glints(kit:Kit,uniforms:Record<string,T.IUniform>){
         float flare=info.w==3.?.92:1.;
         gl_PointSize=max(3.,diameter*(3.1+flash*4.*flare));
         tint=rgb*gain*.145*flare;
-        // A few cold glints catch the unlit glass. These never feed the
-        // warm light volume, and fade as the gold chase reaches each tier.
-        if(info.w==4.&&info.z<=firPhase){
-          float cold=1.-smoothstep(0.,1.25,villageDistance-(firPhase-info.z));
-          float peak=smoothstep(.5,1.,flash)*cold;
-          tint+=vec3(.47,1.86,3.1)*peak;
-          gl_PointSize+=peak*4.;
-        }
         float a=bulb.y*.67-.32;
         glint=vec4(flash*flare*3.,145.,cos(a),sin(a));
       }`,
