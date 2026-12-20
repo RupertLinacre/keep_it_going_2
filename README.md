@@ -99,6 +99,14 @@ Distance and streak continue through the station. Your answers set the pace.
   launches opposing pairs before the finale. High quality adds reflections
   of the fireworks on the water.
 
+The bonfire spiral opens with copper chrysanthemums. The Catherine wheel
+has gold palms, the ridge has weeping willows, and the lake loop has blue
+bursts with silver centres. Ruby crossettes split into four on the corkscrew
+before the gold brocade finale. The shell and colour assignments live in
+`displays` in `src/fire-score.ts`. Shells pass their velocity to the stars
+when they burst. The renderer uses linear drag and gravity to animate both
+the stars and the sparks trailing behind them.
+
 The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
 Windows, eaves and market stalls light up on the sleigh's first pass

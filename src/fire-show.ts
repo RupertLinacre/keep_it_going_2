@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {fireScore,fires,portals} from './fire-score.ts'
+import {fireScore,fires,portals,shellType} from './fire-score.ts'
 import {glintFragment} from './glints.ts'
 import type {Section,Passage} from './journey.ts'
 import {turbulence} from './ride-smoke.ts'
@@ -8,6 +8,12 @@ import {turbulence} from './ride-smoke.ts'
 // instance per active firework, including the whole history of its stars.
 const burstTails=24
 const ascent=.85
+// Solve for the velocity needed to reach the authored break position.
+// Use the same path for the GPU trail and the travelling point light.
+const drag=1.8,fall=9.81/drag
+const range=1-Math.exp(-drag*ascent)
+const terminalGain=drag*(1-range)/range
+const terminalDrop=fall*(1-ascent*terminalGain)
 const common=/* glsl */`
 attribute vec4 source,axis,dye;
 uniform vec2 surfaceOrigin,size;
@@ -35,8 +41,10 @@ void main(){
   gl_Position=vec4(2.,2.,2.,1.);
   gl_PointSize=1.;
   if(!flash&&(birth<0.||birth>${ascent}))return;
-  float u=flash?0.:birth/${ascent};
-  vec3 p=source.xyz+axis.xyz*u*(1.42-.42*u);
+  float flight=flash?0.:birth;
+  float f=(1.-exp(-${drag}*flight))/${range};
+  vec3 p=source.xyz+axis.xyz*f;
+  p.y+=${fall}*(${ascent}*f-flight);
   float fade=1.-smoothstep(.02,1.,lag);
   float sparkle=pow(.5+.5*cos(az+37.*t),4.);
   float ray=0.,diam=.34;
@@ -71,73 +79,102 @@ void main(){
   #ifdef SHELL
   float age=t-${ascent};
   if(age<0.)return;
-  bool willow=dye.w==2.,split=dye.w==5.,swirl=dye.w==7.,palm=dye.w==8.;
-  bool outline=dye.w==4.||dye.w==6.;
-  float life=(willow?2.3:1.42)+.65*r;
-  float dt=age-lag*min(age,outline?.14:willow?1.11:.44);
-  if(age>=life)return;
+  int kind=int(dye.w);
+  bool bare=kind==${shellType.peony}||kind==${shellType.dahlia}||kind==${shellType.strobe};
+  bool willow=kind==${shellType.willow},crown=kind==${shellType.brocade};
+  bool palm=kind==${shellType.palm},split=kind==${shellType.crossette};
+  bool rain=kind==${shellType.cracklingRain},tail=kind==${shellType.horsetail};
+  bool inner=kind==${shellType.pistil}&&r<.27;
+  int star=gl_VertexID/${burstTails+1};
+  if((bare&&lag>0.)||(kind==${shellType.dahlia}&&star%3!=0)||(split&&star>=32))return;
+  float life=(willow?2.42:crown?1.94:split?1.05:bare?1.22:1.53)+.54*r;
+  float trail=willow?1.18:crown?.83:split?.24:palm?.97:inner?.09:.37;
+  float dt=age-lag*trail;
+  if(dt<0.||age>life+trail||dt>=life)return;
+  float shellSeed=fract(dot(source.xz,vec2(.731,.287)));
   float h=2.*b-1.,w=sqrt(max(0.,1.-h*h));
   vec3 dir=vec3(cos(az)*w,h,sin(az)*w);
-  float speed=.76+.39*r;
-  if(dye.w==1.){
-    // Two counter-tilted hoops.
-    dir=vec3(cos(az),.87*sin(az),(b<.5?-.52:.52)*sin(az));
-    speed=b<.5?1.:.68;
-    if(b>=.5)colour=vec3(1.,.59,.075);
-  }else if(willow){
-    dir.y=.32+.77*h;
-    colour=mix(gold,vec3(1.,.83,.34),r);
-  }else if(outline){
-    // Trace a five-point star or a heart in the vertical plane.
-    float v=fract(float(gl_VertexID/${burstTails+1})*.618034);
-    if(dye.w==4.){
-      float k=floor(v*10.);
-      float theta=.25*tau+k*tau*.1;
-      float outer=mod(k,2.);
-      vec2 a0=vec2(cos(theta),sin(theta))*(1.-.55*outer);
-      vec2 a1=vec2(cos(theta+tau*.1),sin(theta+tau*.1))*(.45+.55*outer);
-      dir=vec3(mix(a0,a1,fract(v*10.)),.05*h);
-      if(b<.5)colour=vec3(1.,.76,.15);
-    }else{
-      float theta=v*tau,s=sin(theta);
-      dir=vec3(s*s*s,(13.*cos(theta)-5.*cos(2.*theta)-2.*cos(3.*theta)-cos(4.*theta))/16.,.05*h);
-      colour=mix(vec3(1.,.012,.095),vec3(1.,.31,.62),b);
-    }
-    speed=.88;
-  }else if(split||swirl||palm){
-    // Eight crossettes break again, spinning stars trace pinwheels,
-    // and the palm's clustered fronds arc up before raining down.
-    float spoke=floor(a*8.);
-    float theta=tau*(spoke/8.+.02*h);
-    if(swirl)theta+=3.85*dt/(dt+.58);
-    dir=vec3(cos(theta),sin(theta),h*.25);
-    speed=.94+.065*r;
+  float speed=13.8+3.1*r;
+  float drag=1.62;
+  float size=bare?1.19:1.;
+  vec3 scatter=vec3(0.);
+  if(inner){
+    // A smaller, separately coloured sphere inside the outer break.
+    speed*=.43;
+    colour=vec3(.85,.95,1.);
+  }else if(kind==${shellType.dahlia}){
+    speed*=1.19;
+    size=1.73;
+  }else if(palm||split){
+    // Group stars around a handful of 3D directions. Each parent of a
+    // crossette stays a single point until its four daughters separate.
+    int group=split?star/4:star%9;
+    float seed=fract(float(group)*.618034+shellSeed);
+    float theta=tau*seed;
+    float y=split?-.82+1.64*float(group)/7.:.26+.6*fract(seed*7.67);
+    float width=sqrt(1.-y*y);
+    dir=vec3(width*cos(theta),y,width*sin(theta));
+    speed=13.+2.7*fract(seed*13.);
     if(split){
-      float q=tau*floor(r*4.)/4.+theta;
-      p+=vec3(cos(q),sin(q),h*.4)*3.35*(1.-exp(-3.2*max(0.,dt-.56)))*axis.w;
-      colour=mix(colour,vec3(1.,.76,.26),smoothstep(.5,.66,dt));
-    }else if(palm){
-      dir=vec3(cos(theta),.48+.45*sin(theta)+h*.08,sin(theta)*.4);
-      colour=mix(gold,colour,smoothstep(.12,.88,dt));
-    }else if(mod(spoke,2.)==0.)colour=vec3(.72,.97,1.);
-  }else if(r<.22){
-    speed*=.47;
-    colour=dye.w==3.?vec3(1.,.096,.33):vec3(.73,.96,1.);
+      float delay=.36+.16*fract(seed*5.7);
+      float sub=dt-delay;
+      if(sub<0.&&star%4!=0)return;
+      vec3 across=vec3(-sin(theta),0.,cos(theta));
+      vec3 normal=cross(dir,across);
+      float turn=float(star%4)*tau*.25+theta;
+      scatter=(across*cos(turn)+normal*sin(turn))*5.3*(1.-exp(-2.4*max(0.,sub)));
+      colour=mix(colour,vec3(1.,.85,.62),smoothstep(-.025,.065,sub));
+      size=sub<0.?1.7:1.16;
+    }else{
+      dir+=.058*vec3(h,r-.5,sin(az));
+      speed+=2.2*(r-.5);
+    }
+  }else if(willow||crown){
+    dir.y=willow?.47+.55*h:.25+.8*h;
+    speed*=.87+.27*b;
+    drag=willow?1.85:1.67;
+  }else if(tail){
+    // A tight bundle keeps the shell's horizontal motion and falls away.
+    dir*=vec3(.35,.47,.39);
+    dir.y-=.19;
+    drag=1.25;
   }
-  p+=axis.xyz+dir*(speed*(1.-exp(-1.64*dt))*8.9*axis.w);
-  p.y+=1.67*dt-(willow||palm?3.45:2.77)*dt*dt;
-  if(p.y<.05)return;
-  float pulse=pow(.5+.5*cos(31.*dt+79.*r),5.);
-  float ember=smoothstep(.53,1.,age/life);
-  colour=mix(colour,vec3(1.,.49,.07),.75*ember);
-  fade=(1.-lag)*(.25+.75*smoothstep(0.,.25,dt))*(1.-ember);
-  fade*=.39+.61*smoothstep(.025,.33,age);
-  ray=lag==0.?.16+pulse:0.;
-  diam=(.38+.38*ray-.17*lag)*(.41+.59*axis.w);
-  if(lag==0.)fade*=2.+pulse*2.;
-  if(t<.98)colour+=.3*(1.-smoothstep(${ascent},.98,t));
-  if(outline||swirl||split||palm)fade*=lag==0.?.74:.4;
-  fade*=.075+.925*smoothstep(.0,.18,age);
+  // Closed-form linear drag. Stars inherit the shell's velocity at
+  // break. The lagged samples follow the same paths as their heads.
+  float flight=(1.-exp(-drag*dt))/drag;
+  vec3 vel=axis.xyz*${terminalGain};
+  vel.y-=${terminalDrop};
+  p+=axis.xyz+vel*flight+(dir*(speed*flight)+scatter)*axis.w;
+  p.y-=9.81*(dt-flight)/drag;
+  float grain=fract(57.*a+13.23*lag+33.*b);
+  if(lag>0.){
+    p.y-=2.1*lag*lag*trail*trail;
+    p.xz+=lag*vec2(grain-.5,fract(19.*grain)-.5)*.31;
+  }
+  if(p.y<.06)return;
+  float pulse=pow(.5+.5*cos(29.*dt+79.*r),6.);
+  float ember=smoothstep(.57,1.,dt/life);
+  fade=(1.-ember)*(1.-lag)*smoothstep(0.,.17,age);
+  if(!bare&&!inner)colour=mix(colour,vec3(1.,.39,.038),.62*ember);
+  if(kind==${shellType.strobe})fade*=.055+2.7*pulse;
+  if(rain){
+    float crack=smoothstep(.54,1.06,dt);
+    colour=mix(colour,vec3(1.,.85,.55),crack);
+    fade*=mix(1.,.06+5.*pulse,crack);
+  }
+  ray=lag==0.?.13+.81*pulse:0.;
+  diam=size*(.38+.44*ray-.14*lag)*(.48+.52*axis.w);
+  if(lag==0.)fade*=bare?4.6:2.1+pulse*2.;
+  else if(willow||crown||rain)fade*=.16+1.96*grain*grain;
+  else if(palm)fade*=.29;
+  if(kind==${shellType.chrysanthemum})colour=mix(vec3(1.,.8,.32),colour,smoothstep(.05,.67,dt));
+  // A single hot ignition, independent of the number of stars.
+  if(star==0&&lag==0.&&age<.14){
+    p=source.xyz+axis.xyz;
+    ray=1.35;diam=2.7*axis.w;
+    colour+=.62;
+    fade=2.9*(1.-smoothstep(0.,.14,age));
+  }
   #else
   float age=t-.51*r-.17*lag;
   float life=.6+.46*b;
@@ -370,15 +407,17 @@ export function fireShow(u:ReturnType<typeof flashUniforms>&Record<string,T.IUni
       if(age>14)continue
       const {p,axis:a,colour,type,style}=e
       const kind=kinds[type]
-      if(age>(kind===5?4:kind===3?13:kind===0?1.65:2.45))continue
+      // Long-burning stars must finish their descent before recycling.
+      const lifetime=style===shellType.willow?5:style===shellType.brocade?4.2:4
+      if(age>(kind===5?lifetime:kind===3?13:kind===0?1.65:2.45))continue
       if(kind===5){
         const c=part.cues!,d=e.at
         const scale=d>=c.corkscrew&&d<c.finale?.49:d>=c.lakeLoop&&d<c.returnBend?.58:d>c.finale?.78:1
         if(age<ascent+1.17)rockets.add(p.x,p.y,p.z,age,a.x,a.y,a.z,kind,colour)
         if(age<1.45)smoke.add(p.x,p.y,p.z,age,a.x*.2,a.y*.2,a.z*.2,0,colour)
         if(age<ascent){
-          const v=age/ascent,f=v*(1.42-.42*v)
-          light(2,p.x+a.x*f,p.y+a.y*f,p.z+a.z*f,7,colour,4.3-2*v)
+          const v=age/ascent,f=(1-Math.exp(-drag*age))/range
+          light(2,p.x+a.x*f,p.y+a.y*f+fall*(ascent*f-age),p.z+a.z*f,7,colour,4.3-2*v)
           launch=true
           continue
         }

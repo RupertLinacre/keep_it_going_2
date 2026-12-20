@@ -6,7 +6,7 @@ import {Journey,tourStats,tourSeed,stationTime} from '../src/journey.ts'
 import {bonfireSeed,stops} from '../src/tour.ts'
 import {decodeVisibility,decodeTour} from '../src/tour-format.ts'
 import {leadOffset} from '../src/train.ts'
-import {fireScore,portals,wheelAngle} from '../src/fire-score.ts'
+import {fireScore,portals,wheelAngle,shellType,displays} from '../src/fire-score.ts'
 import {flashUniforms,fireShow} from '../src/fire-show.ts'
 import {fireStops} from '../src/bonfire-route.ts'
 
@@ -113,6 +113,22 @@ test('rockets leave both sides of the rails and fan out on the lake loop and cor
   }
 })
 
+test('each section keeps one display family and colour palette throughout',()=>{
+  const shots=fireScore(part).filter(e=>e.type==='shell')
+  for(const [i,name] of fireStops.entries()){
+    const end=c[fireStops[i+1]]??part.length
+    const group=shots.filter(e=>e.at>=c[name]&&e.at<end)
+    assert.ok(group.length,name)
+    assert.deepEqual([...new Set(group.map(e=>e.style))],[displays[name].shell],name)
+    assert.ok(group.every(e=>displays[name].colours.includes(e.colour)),name)
+  }
+  assert.equal(displays.lakeLoop.shell,shellType.pistil)
+  assert.equal(displays.corkscrew.shell,shellType.crossette)
+  assert.equal(displays.finale.shell,shellType.brocade)
+  assert.equal(new Set(shots.map(e=>e.style)).size,Object.keys(shellType).length)
+  assert.equal(new Set(['wheel','lakeLoop','corkscrew','roll'].map(s=>displays[s].shell)).size,4)
+})
+
 test('the comet leaves before the burst and the busiest volleys fit on Eco',()=>{
   const shots=fireScore(part).filter(e=>e.type==='shell')
   const show=fireShow(flashUniforms(),part)
@@ -120,7 +136,10 @@ test('the comet leaves before the burst and the busiest volleys fit on Eco',()=>
     show.update(route.at(time+.01),0)
     const visible=shots.filter(e=>time+.01>=e.time&&time+.01-e.time<2.02)
     assert.equal(show.rockets.geometry.instanceCount,visible.length)
-    const bursts=shots.filter(e=>time+.01-e.time>=.85&&time+.01-e.time<=4)
+    const bursts=shots.filter(e=>{
+      const end=e.style===shellType.willow?5:e.style===shellType.brocade?4.2:4
+      return time+.01-e.time>=.85&&time+.01-e.time<=end
+    })
     assert.equal(show.shells.geometry.instanceCount,bursts.length)
   }
   show.update(route.at(shots[0].time+.35),2)
@@ -128,4 +147,23 @@ test('the comet leaves before the burst and the busiest volleys fit on Eco',()=>
   assert.equal(show.shells.geometry.instanceCount,0)
   show.update(route.at(shots[0].time+1),2)
   assert.equal(show.shells.geometry.instanceCount,1)
+})
+
+test('the travelling light arcs above the launch chord and reaches the burst without a jump',()=>{
+  const u=flashUniforms(),show=fireShow(u,part)
+  const {time,p,axis}=fireScore(part).find(e=>e.type==='shell')
+  function lightAt(age,index){
+    const pass=route.at(time+age)
+    show.update(pass,2)
+    const v=u.flashPos.value[index]
+    return p.clone().set(v.x+pass.x,v.y,v.z+pass.z)
+  }
+  assert.ok(lightAt(0,2).distanceTo(p)<1e-5)
+  const halfway=lightAt(.425,2).sub(p)
+  const progress=halfway.x/axis.x
+  assert.ok(progress>.5&&progress<1)
+  assert.ok(halfway.y>progress*axis.y)
+  const burst=lightAt(.85001,3)
+  assert.ok(burst.distanceTo(p.clone().add(axis))<1e-5)
+  assert.ok(lightAt(.84999,2).distanceTo(burst)<.001)
 })

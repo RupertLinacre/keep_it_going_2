@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import type {Section} from './journey.ts'
 import {leadOffset} from './train.ts'
-import {hearth,pinwheel} from './bonfire-route.ts'
+import {hearth,pinwheel,fireStops,type FireStop} from './bonfire-route.ts'
 import {tau} from './motion.ts'
 
 export function portals(part:Section){
@@ -25,8 +25,27 @@ export const fires=[
   [hearth.x,hearth.z,1],[ -43,13,.35],[-37,-18,.52],[-21,-28,.39],
   [23,-32,.46],[37,-10,.37],[6,-7,.55],[33,11,.38],[-9,29,.4],[34,42,.38]
 ]
-export const shellPalette=[0xff2759,0x22ffe1,0xffb531,0x9981ff,0xff40c3,0x4cbcff,0xffeb83]
-export const fireGold=0xff9b24
+// The GPU and score share the effect IDs. Each part of the ride keeps
+// one family of shells, including its launch lamps and track fountains.
+export const shellType={
+  chrysanthemum:0,peony:1,palm:2,willow:3,cracklingRain:4,strobe:5,
+  dahlia:6,pistil:7,horsetail:8,crossette:9,brocade:10
+} as const
+type Display={shell:typeof shellType[keyof typeof shellType],colours:readonly number[]}
+const firelight={shell:shellType.chrysanthemum,colours:[0xff641b,0xffad25,0xff8133]}
+export const displays:Record<FireStop,Display>={
+  welcome:firelight,spiral:firelight,
+  village:{shell:shellType.peony,colours:[0xff3279,0xe152ff,0xa785ff]},
+  wheel:{shell:shellType.palm,colours:[0xffb342,0xffea97]},
+  ridge:{shell:shellType.willow,colours:[0xffbd51,0xffd685]},
+  forge:{shell:shellType.cracklingRain,colours:[0xff4117,0xff861f]},
+  roll:{shell:shellType.strobe,colours:[0xffefbe,0xffcb84]},
+  shore:{shell:shellType.dahlia,colours:[0x28ffbd,0x6affed]},
+  lakeLoop:{shell:shellType.pistil,colours:[0x389aff,0x4cdfff,0x598aff]},
+  returnBend:{shell:shellType.horsetail,colours:[0xef78ff,0xff81b2]},
+  corkscrew:{shell:shellType.crossette,colours:[0xff1b41,0xff4461]},
+  finale:{shell:shellType.brocade,colours:[0xffb339,0xffdd85,0xffc452]}
+}
 export type Cue={at:number,time:number,p:Vector3,axis:Vector3,colour:number,
   type:'shower'|'flare'|'cascade'|'wheel'|'shell',style:number}
 
@@ -35,6 +54,13 @@ export type Cue={at:number,time:number,p:Vector3,axis:Vector3,colour:number,
 export function fireScore(part:Section){
   const c=part.cues!
   const events:Cue[]=[]
+  function display(d:number){
+    for(let i=fireStops.length-1;i>0;i--){
+      const name=fireStops[i]
+      if(d>=c[name])return displays[name]
+    }
+    return displays.welcome
+  }
   function cue(at:number,p:Vector3,axis:Vector3,colour:number,type:Cue['type'],style=0){
     events.push({at,time:part.timeAt(at-leadOffset),p,axis,colour,type,style})
   }
@@ -46,8 +72,9 @@ export function fireScore(part:Section){
         const pos=p.clone().addScaledVector(right,side*.64).addScaledVector(up,-.29)
         const axis=type==='cascade'?new Vector3(side*.2,-1,0):
           right.clone().multiplyScalar(side).addScaledVector(up,type==='flare'?1.35:.68).normalize()
+        const {colours}=display(d)
         const colour=type==='cascade'?0xffda76:type==='flare'?0xff6814:
-          [fireGold,0xffe3a0,0xff547a,0x4dfff7][Math.floor(i/4)%4]
+          colours[Math.floor(i/4)%colours.length]
         cue(d,pos,axis.multiplyScalar(reach),colour,type)
       }
     }
@@ -74,29 +101,30 @@ export function fireScore(part:Section){
   // The mouth of each mortar is fixed to the moving frame of the track.
   // Its shot fires as the nose passes that exact distance, including when
   // the train is upside down. Shots going down burst before the surface.
-  function rocket(at:number,side:number,vector:Vector3,i:number,style:number){
+  function rocket(at:number,side:number,vector:Vector3,i:number){
     const {p,right,up}=part.frame(at)
     p.addScaledVector(right,side*.97).addScaledVector(up,-.18)
-    vector.y=Math.max(4.2-p.y,vector.y)
-    cue(at,p,vector,shellPalette[i%shellPalette.length],'shell',style)
+    const {shell,colours}=display(at)
+    vector.y=Math.max(5.4-p.y,vector.y)
+    cue(at,p,vector,colours[i%colours.length],'shell',shell)
   }
-  function salute(at:number,i:number,style:number,side=i%2?1:-1){
+  function salute(at:number,i:number,side=i%2?1:-1){
     const height=part.point(at).y
-    rocket(at,side,new Vector3(side*(4.2+i%4*1.8),Math.max(5,14-height*.68+i%3),-5-i%4),i,style)
+    rocket(at,side,new Vector3(side*(4.2+i%4*1.8),Math.max(5,14-height*.68+i%3),-5-i%4),i)
   }
   // Leave the gate and first climb to the firelight. The first two
   // isolated launches teach the connection before the shots come in pairs.
-  salute(c.spiral-1,1,0)
-  salute(c.spiral+16,2,4)
-  for(let i=0;i<6;i++)salute(c.spiral+30+12*i,i,[5,3,2,6,1,7][i])
-  for(let i=0;i<8;i++)salute(c.village+6+i*10,i,[8,2,0,1,6,3,7,4][i])
-  for(let i=0;i<6;i++)salute(c.wheel-7+i*10,i+1,[4,0,5,2,1,3][i],i<3?1:-1)
+  salute(c.spiral-1,1)
+  salute(c.spiral+16,2)
+  for(let i=0;i<6;i++)salute(c.spiral+30+12*i,i)
+  for(let i=0;i<8;i++)salute(c.village+6+i*10,i)
+  for(let i=0;i<6;i++)salute(c.wheel+.2+i*9,i+1,i<3?1:-1)
   // Crossed pairs over the ridge.
   for(let i=0;i<7;i++)for(const s of [-1,1])
-    salute(c.ridge+6+i*9,s<0?i:i+3,[0,7,1,5,3,8,2][i],s)
-  for(let i=0;i<7;i++)salute(c.forge+2+i*9,i+3,[7,8,4,1,2,6,0][i])
-  for(let i=0;i<3;i++)salute(c.roll+i*9,i+2,5)
-  for(let i=0;i<4;i++)salute(c.shore+5+i*10,i,1+i)
+    salute(c.ridge+6+i*9,s<0?i:i+3,s)
+  for(let i=0;i<7;i++)salute(c.forge+2+i*9,i+3)
+  for(let i=0;i<3;i++)salute(c.roll+i*9,i+2)
+  for(let i=0;i<4;i++)salute(c.shore+5+i*10,i)
   // The westbound loop draws a sunburst around the rails. Cant low
   // shots out over the lake and let the crown fire directly upwards.
   for(let i=0;i<17;i++){
@@ -104,9 +132,9 @@ export function fireScore(part:Section){
     const d=c.lakeLoop+(c.returnBend-c.lakeLoop)*u
     const side=i%2?1:-1
     const pitch=-Math.cos(a)*8-6*Math.sin(a)**6
-    rocket(d,side,new Vector3(-Math.sin(a)*10,pitch,side*5-3),i,[8,7,4,0,5][i%5])
+    rocket(d,side,new Vector3(-Math.sin(a)*10,pitch,side*5-3),i)
   }
-  for(let i=0;i<5;i++)salute(c.returnBend+6+i*11,i+1,[6,2,5,1,7][i])
+  for(let i=0;i<5;i++)salute(c.returnBend+6+i*11,i+1)
   // The launch rack rotates with the helix. The two sides trace
   // opposing spirals in depth, sweeping from forward to aft.
   for(let i=0;i<12;i++){
@@ -117,12 +145,12 @@ export function fireScore(part:Section){
       v.x=side*11+2*side*right.x
       // Split each pair above and below the rolling train.
       v.y+=v.y<0?-3:7.5
-      rocket(d,side,v,2*i+(side>0?1:0),[7,8,5,0][i%4])
+      rocket(d,side,v,2*i+(side>0?1:0))
     }
   }
   for(let i=0;i<7;i++){
     const d=c.finale+1+i*4.1
-    for(const s of [-1,1])salute(d,2*i+(s>0?1:0),[3,1,7,4,5,0,2][i],s)
+    for(const s of [-1,1])salute(d,2*i+(s>0?1:0),s)
   }
   return events.sort((a,b)=>a.time-b.time)
 }
