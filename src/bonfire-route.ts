@@ -7,7 +7,7 @@ import {railBase as base} from './midway-layout.ts'
 export const hearth={x:-24,z:9,r:11}
 export const pinwheel={x:-6,y:base+8,z:-39}
 export const lake={x:18,z:22,rx:19,rz:8.5}
-export const fireStops=['welcome','spiral','village','wheel','ridge','forge','roll','shore','finale'] as const
+export const fireStops=['welcome','spiral','village','wheel','ridge','forge','roll','shore','lakeLoop','returnBend','corkscrew','finale'] as const
 export type FireStop=typeof fireStops[number]
 
 export function fireRoute(points:Vector3[]){
@@ -41,8 +41,19 @@ export function fireRoute(points:Vector3[]){
     const a=tau*(u-Math.sin(tau*u)/tau)
     return new Vector3(7+23*u,6+1.14*(1-Math.cos(a)),4+1.14*Math.sin(a))
   })
-  curve('shore',[30,6,4],[34,6,4],[41,3,8],[42,2,15],[36,3.4,20],[26,2.2,22],[16,1.8,22],
-    [6,3.4,22],[-3,5.9,22],[-11,9.6,22],[-17,10.9,24],[-21,8.6,29],[-18,5,33],[-12,3,35],[-7,3,35])
-  curve('finale',[-7,3,35],[-2,3,35],[6,5.8,34],[15,2.6,34],[24,4.5,35],[35,2.2,34],[45,3.4,32],[51,base,32],[56,base,32])
+  curve('shore',[30,6,4],[34,6,4],[41,3,8],[42,2,15],[36,3.4,19],[25,2,20],[18,2,20])
+  // A westbound loop rises from the water. Stagger the two feet so
+  // the train can pass under itself without sharing a piece of rail.
+  trace('lakeLoop',500,u=>{
+    const a=tau*u
+    return new Vector3(lake.x-7.15*Math.sin(a),2+7.15*(1-Math.cos(a)),lake.z-2*Math.cos(a*.5))
+  })
+  curve('returnBend',[18,2,24],[13,2,24],[6,3.4,23],[-3,5.9,22],[-11,9.6,22],[-17,10.9,24],[-21,8.6,29],[-18,5,33],[-13,3,34],[-8,3,34])
+  // A full helical turn about a horizontal axis above the promenade.
+  trace('corkscrew',420,u=>{
+    const a=tau*u-Math.sin(tau*u)
+    return new Vector3(-8+28*u,3+4*(1-Math.cos(a)),34-4*Math.sin(a))
+  })
+  curve('finale',[20,3,34],[25,3,34],[29,4.5,35],[35,2.2,34],[45,3.4,32],[51,base,32],[56,base,32])
   return marks
 }

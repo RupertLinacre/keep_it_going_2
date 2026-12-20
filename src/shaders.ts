@@ -498,7 +498,7 @@ float star(vec2 p,float scale){
 export const sky = /* glsl */`
 varying vec2 st;
 uniform float travel, power, aspect, fov, tilt, ambient;
-uniform bool winter;
+uniform bool winter,bonfire;
 `+starField+/* glsl */`
 void main(){
   vec2 uv=(st-.5)*vec2(aspect,1.);
@@ -510,8 +510,8 @@ void main(){
   vec2 q=uv-vec2(.34*aspect,.335);
   float moon=1.-smoothstep(.056,.057,length(q));
   moon*=smoothstep(.05,.051,length(q-vec2(.021,.019)));
-  col+=vec3(1.,.68,.29)*(moon*3.+.18*exp(-length(q)*14.));
-  if(!winter)for(int i=0;i<4;i++){
+  if(!bonfire)col+=vec3(1.,.68,.29)*(moon*3.+.18*exp(-length(q)*14.));
+  if(!winter&&!bonfire)for(int i=0;i<4;i++){
     float side=mod(float(i),2.)*2.-1.;
     float a=side*(.39+.12*sin(travel*.15708+float(i)*2.4));
     float beam=abs(uv.x-side*(.37+floor(float(i)/2.)*.105)+a*(uv.y+.22));
@@ -534,7 +534,9 @@ void main(){
   if(lanternSky>0.){
     float depth=cameraPosition.y/max(.001,-ray.y);
     float edge=smoothstep(121.,181.,depth)*smoothstep(.0,.38,lanternSky);
-    if(bonfire)edge*=smoothstep(.26,.52,st.y);
+    // At the lake the opposite bank is still visible behind the
+    // fireworks. Keep the stars above the tree line as the camera turns.
+    if(bonfire)edge*=smoothstep(.28,.5,st.y)*smoothstep(-.32,-.095,ray.y);
     if(edge<=0.)discard;
     vec2 p=vec2(uv.x,ray.y);
     vec3 night=mix(vec3(.087,.069,.173),vec3(.009,.006,.056),smoothstep(-.29,.04,p.y));

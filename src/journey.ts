@@ -309,10 +309,11 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     const p=point(s)
     const t=s<=0?new Vector3(startDir,0,0):s>=length?new Vector3(endDir,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
-    const inverted=district==='wheel'||fire?s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
+    const westLoop=cues&&s>=cues.lakeLoop&&s<=cues.returnBend
+    const inverted=district==='wheel'||fire?westLoop||s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
       custom||kind==='loop'||kind==='double'
     const right=inverted?
-      new Vector3(0,0,1).addScaledVector(t,-t.z).normalize():
+      new Vector3(0,0,1).addScaledVector(t,-t.z).normalize().multiplyScalar(westLoop?-1:1):
       new Vector3(-t.z,0,t.x).normalize()
     const up=right.clone().cross(t)
     return {p,t,right,up}
@@ -327,6 +328,13 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     if(cues&&s>cues.roll&&s<cues.shore){
       const u=(s-cues.roll)/(cues.shore-cues.roll)
       bank=tau*u-Math.sin(tau*u)
+    }else if(cues&&s>=cues.corkscrew&&s<=cues.finale){
+      // Point the seats towards the axis, even on the steep sides.
+      const radial=new Vector3(0,7-p.y,34-p.z)
+      bank=Math.atan2(radial.dot(right),radial.dot(up))
+    }else if(cues){
+      const edge=Math.max(cues.corkscrew-s,s-cues.finale)
+      bank*=ease(Math.min(1,edge/5))
     }
     up.multiplyScalar(Math.cos(bank)).addScaledVector(right,Math.sin(bank))
     right.crossVectors(t,up)

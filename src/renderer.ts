@@ -449,8 +449,9 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     const festival=pass?.view?.festival??0,skyward=pass?.view?.sky??0
     u.lanternSky.value=skyward
     const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
-    const tilt=48-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+36*grotto+54*festival
+    const twist=pass?.view?.twist??0
+    const tilt=48+17*twist-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+36*grotto+54*festival-70*twist
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
@@ -506,6 +507,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
         models.overrideMaterial=null
         if(u.mode.value)gpu.render(stars,reflection)
         if(fire&&show){
+          gpu.render(show.rockets,reflection)
           gpu.render(show.shells,reflection)
           gpu.render(show.jets,reflection)
           gpu.render(show.flames,reflection)
@@ -542,6 +544,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
       gpu.render(show.smoke,camera)
       gpu.render(show.flames,camera)
       gpu.render(show.jets,camera)
+      gpu.render(show.rockets,camera)
       gpu.render(show.shells,camera)
     }
     if(lanterns)gpu.render(lanterns.mesh,camera)

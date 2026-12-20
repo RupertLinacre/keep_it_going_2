@@ -15,7 +15,7 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const q=point(d+1.6*i)
     x+=q.x/17;z+=q.z/17;y+=q.y/17
   }
-  let zoom=1.065,festival=0,sky=0
+  let zoom=1.065,festival=0,sky=0,twist=0
   y=3+.42*y
   z-=4
   function hold(cx:number,cy:number,cz:number,size:number,mix:number){
@@ -38,8 +38,12 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     hold(-24+(p.x+24)*.29,8.2,8+(p.z-9)*.22,1.09,around)
     const wheel=smoothstep(d,c.wheel-28,c.wheel)*smoothstep(c.ridge-d,-26,0)
     hold(-6,8,-39,1.02,wheel)
-    sky=Math.max(smoothstep(d,c.ridge+8,c.ridge+38)*smoothstep(c.forge-d,4,28),
-      smoothstep(d,c.finale-24,c.finale+7)*smoothstep(length-d,4,21))
+    const lake=smoothstep(d,c.lakeLoop-22,c.lakeLoop)*smoothstep(c.returnBend-d,-22,0)
+    hold(18,11.6,22,1.13,lake)
+    twist=smoothstep(d,c.corkscrew-20,c.corkscrew+4)*smoothstep(c.finale-d,-18,2)
+    hold(6+(p.x-6)*.81,6.6,34,.91,twist)
+    sky=Math.max(.38*lake,smoothstep(d,c.ridge+8,c.ridge+38)*smoothstep(c.forge-d,4,28),
+      smoothstep(d,c.corkscrew-16,c.corkscrew+5)*smoothstep(length-d,4,21))
     y+=sky*3.4
     zoom+=.13*sky
   }
@@ -90,5 +94,5 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const air=1-smoothstep(edge,36,56)
     hold(p.x+4,p.y+2.1,p.z,.69,air)
   }
-  return {x,z:z+8,y,zoom,festival,sky}
+  return {x,z:z+8,y,zoom,festival,sky,twist}
 }

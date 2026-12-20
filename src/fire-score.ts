@@ -52,7 +52,6 @@ export function fireScore(part:Section){
       }
     }
   }
-  row(14,c.spiral,10,'shower',9)
   row(c.spiral+6,c.spiral+56,11,'flare',7)
   row(c.spiral+67,c.village,16,'shower',9)
   row(c.village+10,c.village+26,9,'cascade',4)
@@ -64,36 +63,66 @@ export function fireScore(part:Section){
   row(c.forge+37,c.roll-4,11,'shower',10)
   row(c.roll,c.shore,20,'shower',12)
   row(c.shore+10,c.shore+24,7,'flare',9)
-  row(c.shore+28,c.shore+60,13,'shower',8)
-  row(c.shore+70,c.finale-10,15,'cascade',4)
-  row(c.finale+3,part.length-9,24,'shower',10)
+  row(c.shore+28,c.lakeLoop-3,7,'shower',8)
+  row(c.returnBend+16,c.corkscrew-10,15,'cascade',4)
+  row(c.finale+3,part.length-9,11,'shower',10)
   for(let i=0;i<5;i++){
     const a=tau*i/5
     cue(c.wheel-12,new Vector3(pinwheel.x,pinwheel.y,pinwheel.z+.35),
       new Vector3(Math.cos(a),Math.sin(a),0),i%2?0xff579a:0xffc047,'wheel',a)
   }
-  function shell(at:number,x:number,z:number,h:number,drift:number,i:number){
-    cue(at,new Vector3(x,.65,z),new Vector3(drift,h,-1),shellPalette[i%7],'shell',i%4)
+  // The mouth of each mortar is fixed to the moving frame of the track.
+  // Its shot fires as the nose passes that exact distance, including when
+  // the train is upside down. Shots going down burst before the surface.
+  function rocket(at:number,side:number,vector:Vector3,i:number,style:number){
+    const {p,right,up}=part.frame(at)
+    p.addScaledVector(right,side*.97).addScaledVector(up,-.18)
+    vector.y=Math.max(4.2-p.y,vector.y)
+    cue(at,p,vector,shellPalette[i%shellPalette.length],'shell',style)
   }
-  // Welcome salutes, then alternating colours on each pass of the fire.
-  // The welcome salute is already overhead at the direct start.
-  shell(0,-44,11,12,1,3)
-  events[events.length-1].time=-.55
-  shell(5,-39,9,12,-2,0)
-  shell(12,-28,-4,13,3,1)
-  for(let i=0;i<11;i++)shell(24+i*10,-34+10*(i%3),-6,11+i%3,(i%2?1:-1)*3,i+2)
-  for(let i=0;i<8;i++){
-    const d=c.village+4+i*10,p=part.point(d)
-    shell(d,p.x+(i%2?8:-9),p.z-10,11+i%4,i%2?2:-3,i)
+  function salute(at:number,i:number,style:number,side=i%2?1:-1){
+    const height=part.point(at).y
+    rocket(at,side,new Vector3(side*(4.2+i%4*1.8),Math.max(5,14-height*.68+i%3),-5-i%4),i,style)
   }
-  for(let i=0;i<6;i++)shell(c.wheel-7+i*10,-6+(i%2?13:-13),-47,13+i%3,i%2?2:-2,i+1)
-  // High, overlapping chrysanthemum and willow shells over the ridge.
-  for(let i=0;i<13;i++)shell(c.ridge+3+i*5.3,6+3.25*i,-54+3*Math.sin(i),14+i%4*2,6*Math.cos(i*3),i+3)
-  for(let i=0;i<11;i++){
-    const d=c.forge+i*8.5,p=part.point(d)
-    shell(d,p.x,-26+Math.max(0,p.z+16),12+i%3,i%2?4:-4,i+3)
+  // Leave the gate and first climb to the firelight. The first two
+  // isolated launches teach the connection before the shots come in pairs.
+  salute(c.spiral-1,1,0)
+  salute(c.spiral+16,2,4)
+  for(let i=0;i<6;i++)salute(c.spiral+30+12*i,i,[5,3,2,6,1,7][i])
+  for(let i=0;i<8;i++)salute(c.village+6+i*10,i,[8,2,0,1,6,3,7,4][i])
+  for(let i=0;i<6;i++)salute(c.wheel-7+i*10,i+1,[4,0,5,2,1,3][i],i<3?1:-1)
+  // Crossed pairs over the ridge.
+  for(let i=0;i<7;i++)for(const s of [-1,1])
+    salute(c.ridge+6+i*9,s<0?i:i+3,[0,7,1,5,3,8,2][i],s)
+  for(let i=0;i<7;i++)salute(c.forge+2+i*9,i+3,[7,8,4,1,2,6,0][i])
+  for(let i=0;i<3;i++)salute(c.roll+i*9,i+2,5)
+  for(let i=0;i<4;i++)salute(c.shore+5+i*10,i,1+i)
+  // The westbound loop draws a sunburst around the rails. Cant low
+  // shots out over the lake and let the crown fire directly upwards.
+  for(let i=0;i<17;i++){
+    const u=(i+1)/18,a=tau*u
+    const d=c.lakeLoop+(c.returnBend-c.lakeLoop)*u
+    const side=i%2?1:-1
+    const pitch=-Math.cos(a)*8-6*Math.sin(a)**6
+    rocket(d,side,new Vector3(-Math.sin(a)*10,pitch,side*5-3),i,[8,7,4,0,5][i%5])
   }
-  for(let i=0;i<9;i++)shell(c.shore+6+i*10,40-6*i,12,10+i%3,3*Math.sin(i*4),i)
-  for(let i=0;i<18;i++)shell(c.finale-13+i*3.7,-11+i*3.35,12+3*Math.cos(i*3),11+(i%3)*2.3,6*Math.cos(i*3),i+1)
+  for(let i=0;i<5;i++)salute(c.returnBend+6+i*11,i+1,[6,2,5,1,7][i])
+  // The launch rack rotates with the helix. The two sides trace
+  // opposing spirals in depth, sweeping from forward to aft.
+  for(let i=0;i<12;i++){
+    const d=c.corkscrew+(c.finale-c.corkscrew)*(i+.5)/12
+    const {right}=part.frame(d)
+    for(const side of [-1,1]){
+      const v=right.clone().multiplyScalar(10*side)
+      v.x=side*11+2*side*right.x
+      // Split each pair above and below the rolling train.
+      v.y+=v.y<0?-3:7.5
+      rocket(d,side,v,2*i+(side>0?1:0),[7,8,5,0][i%4])
+    }
+  }
+  for(let i=0;i<7;i++){
+    const d=c.finale+1+i*4.1
+    for(const s of [-1,1])salute(d,2*i+(s>0?1:0),[3,1,7,4,5,0,2][i],s)
+  }
   return events.sort((a,b)=>a.time-b.time)
 }

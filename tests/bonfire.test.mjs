@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {Journey,tourStats,tourSeed} from '../src/journey.ts'
+import {Journey,tourStats,tourSeed,stationTime} from '../src/journey.ts'
 import {bonfireSeed,stops} from '../src/tour.ts'
 import {decodeVisibility,decodeTour} from '../src/tour-format.ts'
 import {leadOffset} from '../src/train.ts'
@@ -31,7 +31,7 @@ test('Bonfire Night connects the midway exit to Lapland through matching station
 })
 
 test('the spiral, wheel loop and rolling arches clear the other passes of the train',()=>{
-  for(const [start,end] of [[c.wheel,c.ridge],[c.roll,c.shore]])
+  for(const [start,end] of [[c.wheel,c.ridge],[c.roll,c.shore],[c.lakeLoop,c.returnBend],[c.corkscrew,c.finale]])
     assert.ok(part.frame((start+end)/2).up.y<-.96)
   const sweep=[]
   let last=part.frame(0)
@@ -58,7 +58,7 @@ test('every leg has effects timed to the lead car, including the inverted hoops'
   }
   assert.equal(portals(part).length,12)
   for(const event of [...cues,...portals(part)]){
-    if(event.time<0)continue // The welcome salute precedes the station.
+    assert.ok(event.time>stationTime+2.5)
     assert.ok(Math.abs(part.distance(event.time)+leadOffset-(event.at??event.d))<1e-6)
   }
   assert.equal(wheelAngle(-1),0)
@@ -69,7 +69,7 @@ test('the show rewinds with the train and uses fewer particles on Eco',()=>{
   const u=flashUniforms(),show=fireShow(u,part)
   function snapshot(time,level){
     show.update(route.at(time),level)
-    return [show.shells,show.flames,show.jets,show.smoke].map(({geometry:g})=>({
+    return [show.rockets,show.shells,show.flames,show.jets,show.smoke].map(({geometry:g})=>({
       count:g.drawRange.count,
       events:g.attributes.source.array.slice(0,g.instanceCount*4)
     }))
@@ -81,7 +81,7 @@ test('the show rewinds with the train and uses fewer particles on Eco',()=>{
   assert.ok(eco.every((layer,i)=>layer.count<high[i].count))
   snapshot(part.timeAt(c.wheel),1)
   assert.deepEqual(snapshot(t,2),high)
-  assert.equal(snapshot(0,2)[0].events.length,4)
+  for(const layer of snapshot(stationTime,2).slice(0,2))assert.equal(layer.events.length,0)
 })
 
 test('the festival light and visibility bakes match this route and reject the midway',()=>{
@@ -90,4 +90,42 @@ test('the festival light and visibility bakes match this route and reject the mi
     assert.throws(()=>decode(data,false,tourStats(false).length),/route/)
     assert.ok(decode(data,false,part.length).length>0)
   }
+})
+
+test('rockets leave both sides of the rails and fan out on the lake loop and corkscrew',()=>{
+  const shots=fireScore(part).filter(e=>e.type==='shell')
+  assert.ok(new Set(shots.map(e=>e.style)).size>=9)
+  for(const {at,p,axis} of shots){
+    const frame=part.frame(at)
+    const delta=p.clone().sub(frame.p)
+    assert.ok(Math.abs(delta.dot(frame.t))<1e-6)
+    assert.ok(Math.abs(Math.abs(delta.dot(frame.right))-.97)<1e-6)
+    assert.ok(Math.abs(delta.dot(frame.up)+.18)<1e-6)
+    assert.ok(p.y+axis.y>=4.19)
+  }
+  for(const [start,end] of [[c.lakeLoop,c.returnBend],[c.corkscrew,c.finale]]){
+    const fan=shots.filter(e=>e.at>=start&&e.at<end)
+    assert.ok(fan.length>=16)
+    for(const key of ['x','z']){
+      assert.ok(fan.some(e=>e.axis[key]>1)&&fan.some(e=>e.axis[key]<-1))
+    }
+    assert.ok(fan.some(e=>e.axis.y>6)&&fan.some(e=>e.axis.y< -4))
+  }
+})
+
+test('the comet leaves before the burst and the busiest volleys fit on Eco',()=>{
+  const shots=fireScore(part).filter(e=>e.type==='shell')
+  const show=fireShow(flashUniforms(),part)
+  for(const {time} of shots){
+    show.update(route.at(time+.01),0)
+    const visible=shots.filter(e=>time+.01>=e.time&&time+.01-e.time<2.02)
+    assert.equal(show.rockets.geometry.instanceCount,visible.length)
+    const bursts=shots.filter(e=>time+.01-e.time>=.85&&time+.01-e.time<=4)
+    assert.equal(show.shells.geometry.instanceCount,bursts.length)
+  }
+  show.update(route.at(shots[0].time+.35),2)
+  assert.equal(show.rockets.geometry.instanceCount,1)
+  assert.equal(show.shells.geometry.instanceCount,0)
+  show.update(route.at(shots[0].time+1),2)
+  assert.equal(show.shells.geometry.instanceCount,1)
 })

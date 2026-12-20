@@ -90,7 +90,8 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     const chord=(i:number)=>rail(i,0,.81)
     for(let i=0;i<steps;i+=3){
       const d=part.length*i/steps
-      if((d<c.wheel||d>c.ridge)&&(d<c.roll||d>c.shore))continue
+      if((d<c.wheel||d>c.ridge)&&(d<c.roll||d>c.shore)&&
+        (d<c.lakeLoop||d>c.returnBend)&&(d<c.corkscrew||d>c.finale))continue
       k.bar(0xd65431,chord(i),chord(i+3),.085,.21)
       k.bar(gold,chord(i),rail(i+1,0,.34),.04,.29)
       k.bar(gold,rail(i+1,0,.34),chord(i+3),.04,.29)
@@ -199,7 +200,9 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     // through the walking lanes or across the loading queues.
     if(part.cues){
       const d=part.length*i/steps
-      if(d>part.cues.wheel&&d<part.cues.ridge&&p.y>3)continue
+      const c=part.cues
+      if(((d>c.wheel&&d<c.ridge)||(d>c.lakeLoop&&d<c.returnBend))&&p.y>3)continue
+      if(d>c.corkscrew&&d<c.finale&&p.y>4.5)continue
     }else if(part.district&&!snow&&!special){
       const x=p.x+part.origin.x,z=p.z+part.origin.z
       if((Math.abs(z-14)<2.2&&Math.abs(x-4)<5)||

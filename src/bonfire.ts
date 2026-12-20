@@ -154,7 +154,7 @@ export function festival(k:Kit,map:Lightmap,part:Section){
       k.dot(i%2?red:gold,[x+.65*i-.68,1.42,1.1+z],.18)
     }
   }
-  for(const [x,z,col] of [[-28,3.7,red],[-17,-23,teal],[18,-25,red],[3,-2,0xe89023],[47,14,red],[-1,40,teal]]){
+  for(const [x,z,col] of [[-28,3.7,red],[-17,-23,teal],[18,-25,red],[3,-2,0xe89023],[47,14,red],[-2,44,teal]]){
     pavilion(k,x,z,col);reserve(x,z,3)
   }
   for(const [x,z] of [[-44,19],[-37,15],[-28,16],[-20,15],[-16,7],[-32,7],[-40,-3],[-36,-23],[-24,-23],[-15,-12],
@@ -214,8 +214,18 @@ export function festival(k:Kit,map:Lightmap,part:Section){
   for(const event of fireScore(part)){
     const {p,axis,at,colour,type}=event
     if(type==='shell'){
-      k.part('pole',coal,[p.x,.41,p.z],[.29,.81,.29])
-      k.part('pole',brass,[p.x,.81,p.z],[.31,.12,.31])
+      // Riveted outrigger, striped tube and a lamp at its mouth.
+      // Use the same socket as the rocket, even on an inverted rail.
+      const {p:centre,up}=part.frame(at)
+      const barrel=axis.clone().normalize()
+      const back=p.clone().addScaledVector(barrel,-.42)
+      k.zone=5
+      k.bar(brass,centre.addScaledVector(up,-.32).toArray(),back.toArray(),.092,.25)
+      k.bar(coal,back.toArray(),p.toArray(),.177)
+      k.bar(brass,back.toArray(),back.addScaledVector(barrel,.12).toArray(),.188,.23)
+      k.bar(colour,p.clone().addScaledVector(barrel,-.1).toArray(),p.toArray(),.19,4,at)
+      k.dot(lemon,p.toArray(),.119,7,at)
+      k.zone=0
     }else if(type!=='wheel'){
       k.zone=5
       const end=p.clone().addScaledVector(axis,.26/axis.length())

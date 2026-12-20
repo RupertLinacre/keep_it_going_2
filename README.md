@@ -92,11 +92,12 @@ Distance and streak continue through the station. Your answers set the pace.
   fireworks, the sleigh sweeps through the lantern festival
   before meeting the reindeer for a flight over the village.
 - **[Bonfire Night](https://rupertlinacre.com/keep_it_going_2/?start=bonfire)**
-  opens with a welcome salute. The train spirals around a log fire, loops
-  around a spinning Catherine wheel and climbs a ridge above falling sparks.
-  The hoops catch fire as the cars pass through them and roll upside down.
-  After crossing the boating lake the train doubles back for the finale.
-  High quality adds reflections of the fireworks on the water.
+  starts in firelight. The lead car triggers the first rail-mounted rocket
+  on the approach to the bonfire spiral. The train loops around a Catherine
+  wheel, climbs a ridge above falling sparks and rolls through burning hoops.
+  A second loop fires rockets out over the lake. The promenade corkscrew
+  launches opposing pairs before the finale. High quality adds reflections
+  of the fireworks on the water.
 
 The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
@@ -196,7 +197,7 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   chases, glitter, smoke, lanterns and answer boosts remain live. Small
   pools and highlights can merge when bulbs are close together.
 - The visibility maps add 1.04 MB for Lapland, 0.56 MB for the fairground
-  and 1.00 MB for Bonfire Night.
+  and 1.01 MB for Bonfire Night.
   Camera, geometry and output resolution are unchanged. See the
   [benchmark](docs/renderer-history.md#compiled-shadows-and-direct-light)
   for measurements and instructions to reproduce them.
