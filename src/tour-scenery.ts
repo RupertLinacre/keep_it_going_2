@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {Kit,cream,lemon,pink,aqua,plum,navy,gold,origin,type V} from './kit.ts'
 import {house,type House} from './village-houses.ts'
-import {wiring,villageCues,firStyles} from './festive.ts'
+import {makeFir} from './study/trees.ts'
+import {sapphire} from './sapphire.ts'
+import {wiring,wireFir,villageCues,firStyles} from './festive.ts'
 import type {Section} from './journey.ts'
 import {clockTower} from './clock-tower.ts'
 import {iceCave} from './ice-cave.ts'
@@ -45,11 +47,17 @@ function gallery(k:Kit,map:Lightmap,side:number,snow:boolean,x=28*side){
 
 export type VillageFir=(k:Kit,map:Lightmap,x:number,z:number,h:number)=>void
 
-export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number,layout:Section[],fir?:VillageFir){
-  const wire=wiring(k,map,villageCues(snow?layout:[]))
+// Both gameplay and the offline compiler use the staged firs. Gallery
+// overrides (including null for the original) remain fully illuminated.
+const sapphireFir=makeFir(sapphire)
+export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id:number,layout:Section[],fir?:VillageFir|null){
+  const arrival=villageCues(snow?layout:[])
+  const wire=wiring(k,map,arrival)
+  const firCue=(x:number,z:number)=>arrival(x+map.offset.x,z+map.offset.z,true)
   const stacks:T.Vector3[]=[]
   let variant=id
   function tree(x:number,z:number,h:number,lit=false){
+    if(lit&&fir===undefined)return wireFir(k,firCue(x,z),()=>sapphireFir(k,map,x,z,h))
     if(lit&&fir)return fir(k,map,x,z,h)
     village.tree(k,map,x,z,h,lit,lit?variant++%firStyles.length:undefined)
   }
@@ -67,7 +75,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='landing')gallery(k,map,1,true,20)
   if(district==='tree'){
     iceCave(k,map)
-    snowGlobe(k,map)
+    snowGlobe(k,map,fir===undefined?firCue:undefined)
     // Chalets nestle inside the sweeping approach behind the clock tower.
     for(const side of [-1,1]){
       hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347,side<0?'gable':'bakery',[side*13,-31])

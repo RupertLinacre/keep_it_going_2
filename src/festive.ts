@@ -5,6 +5,8 @@ import {leadOffset} from './train.ts'
 
 // Within the winter light zone, negative phases belong to the clock,
 // cave and globe. Building phases store metres from the station.
+// Below all the relative landmark cues, firs encode absolute route metres.
+export const firPhase=-1000
 export const buildingPhase=1000
 export const firePhase=2000
 export const icePhase=600
@@ -22,18 +24,35 @@ export function villageCues(parts:Section[]){
   }
   // Choose the first close pass, even if a later flyover is nearer.
   // For a remote cottage on the hillside use the nearest point instead.
-  return (x:number,z:number)=>{
+  return (x:number,z:number,fir=false)=>{
     let best=Infinity,at=0
     for(const point of track){
+      // The first ten metres are inside the station. A tree behind it
+      // should wait for the return through the western snowfield.
+      if(fir&&point.d<10)continue
       const r2=(point.x-x)**2+(point.z-z)**2
       if(r2<best){best=r2;at=point.d}
-      if(best<12**2&&point.d-at>3)break
+      if(best<(fir?8:12)**2&&point.d-at>3)break
     }
+    // Keep sub-tile timing for firs so neighbouring trees ignite in sequence.
+    if(fir)return Math.max(12,at-leadOffset-1.8)
     // The projection map stores four metres per step. Start just before
     // the front runner passes. The station opens at roughly ten metres,
     // so even the nearest buildings wait for the first correct answer.
     return Math.max(12,4*Math.round((at-leadOffset-3)/4))
   }
+}
+
+// One turn of the string per metre. Each tier starts just before the
+// previous one finishes. Passing the tier count gives the star its cue.
+export function firStep(k:Kit,tier:number,turn=0){
+  return k.lightCue<=firPhase?k.lightCue-tier*.95-turn:undefined
+}
+
+export function wireFir(k:Kit,metres:number,build:()=>void){
+  const previous=k.lightCue
+  k.lightCue=firPhase-metres
+  try{build()}finally{k.lightCue=previous}
 }
 
 export type WireBuilding=(x:number,z:number,build:()=>void)=>void

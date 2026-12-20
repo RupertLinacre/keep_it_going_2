@@ -34,6 +34,9 @@ void main(){
   if(info.w==4.&&info.z>=buildingPhase&&info.z<firePhase){
     albedo=mix(vec3(.036,.075,.17),albedo,smoothstep(0.,2.8,villageDistance-(info.z-buildingPhase)));
   }
+  if(info.w==4.&&info.z<=firPhase){
+    albedo=mix(vec3(.065,.136,.22),albedo,smoothstep(0.,1.3,villageDistance-(firPhase-info.z)));
+  }
   emission=info.yzw;
   gl_Position=projectionMatrix*viewMatrix*p;
 }`
@@ -69,10 +72,10 @@ ${transportShader}
 uniform highp sampler2D beamShadow;
 uniform mat4 beamVP;
 uniform sampler2D baked,windowMap;
-uniform vec3 lamps[4],coach[4];
+uniform vec3 lamps[4],coach[5];
 vec3 windowLight(vec3 p,vec3 n){
   vec3 color=vec3(0.);
-  for(int i=0;i<4;i++){
+  for(int i=1;i<5;i++){
     vec3 d=coach[i]-p;
     float r2=dot(d,d);
     float angle=max(0.,dot(n,d)*inversesqrt(.01+r2));
@@ -178,6 +181,29 @@ vec3 chairLights(vec3 p){
   }
   return color*(.09+1.18*swingPower);
 }
+#if defined(TOUR) && TOUR==1 && !defined(GALLERY)
+#define SLEIGH_LIGHT
+uniform vec3 auroraLight;
+// A soft pool under each runner follows the real car transforms through
+// banks and climbs. The pools broaden with height and overlap on the snow.
+vec3 sleighLight(vec3 p,vec3 n,vec3 base){
+  vec2 q=p.xz-trainPos.xz;
+  float radius2=dot(q,q);
+  if(radius2>324.)return vec3(0.);
+  float sum=0.;
+  for(int i=0;i<5;i++){
+    vec3 d=coach[i]-p;
+    float h=max(0.,d.y);
+    float r2=dot(d.xz,d.xz);
+    float footprint=5.2+.3*h*h;
+    float cone=exp(-r2/footprint)*smoothstep(0.,.64,h);
+    float incidence=max(0.,dot(n,d)*inversesqrt(r2+h*h+.16));
+    sum+=cone*(.22+.78*incidence)*(i==0?1.72:1.)/(1.+.019*h*h);
+  }
+  sum*=1.-smoothstep(196.,324.,radius2);
+  return auroraLight*sum*(base*vec3(.76,1.06,1.82)+.075)*1.48*(1.+.45*answerBoost);
+}
+#endif
 vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(bulbOnly)return pointLights(p,n,v,base);
   if(!lighting)return vec3(0.);
@@ -192,11 +218,21 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     c+=power*(clustered?.19:.37)*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
   if(!clustered && !winter && p.y<.34 && length(p.xz-swingCenter)<7.18)
     c+=chairLights(p);
+  #ifdef SLEIGH_LIGHT
+  c+=sleighLight(p,n,base);
+  // Keep the amber headlamp. Let the running lights pulse in the colour
+  // of the downlight instead of bleaching the snow on a correct answer.
+  vec3 boostTint=auroraLight*.48;
+  #else
+  vec3 boostTint=vec3(1.,.65,.12);
+  #endif
   if(winter && length(p-trainPos)<10.) c+=.99*windowLight(p,n)*base;
   c+=localLight(p,n,v,lamps[3],vec3(1.,.48,.116),base,winter?2.92:2.3);
   if(answerBoost>0. && length(p-trainPos)<12.){
-    c+=answerBoost*localLight(p,n,v,lamps[3],vec3(1.,.65,.12),base,28.);
+    c+=answerBoost*localLight(p,n,v,lamps[3],boostTint,base,28.);
+    #ifndef SLEIGH_LIGHT
     c+=answerBoost*windowLight(p,n)*base*6.;
+    #endif
   }
 
   for(int i=0;i<3;i++){

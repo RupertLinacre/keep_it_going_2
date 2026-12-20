@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Color,ShaderMaterial} from 'three'
+import {Color,ShaderMaterial,Vector3} from 'three'
 import {stream} from '../src/stream.ts'
-import {stationTime,tourSeed} from '../src/journey.ts'
-import {buildingPhase,firePhase,firStyles,wiring} from '../src/festive.ts'
+import {stationTime,tourSeed,tourStats} from '../src/journey.ts'
+import {buildingPhase,firePhase,firPhase,firStyles,wiring,wireFir} from '../src/festive.ts'
+import {auroraColour,auroraPeriod} from '../src/aurora.ts'
+import {makeFir} from '../src/study/trees.ts'
 import {sapphire} from '../src/sapphire.ts'
 import {Kit} from '../src/kit.ts'
 import {Lightmap} from '../src/lightmap.ts'
@@ -14,7 +16,6 @@ test('village windows and their projections wait for departure and light in stag
   const station=route.journey.at(stationTime)
   const {kit,windows}=route.update(station)
   const cues=new Set(),trees=new Set(),fires=new Set()
-  const palette=sapphire.bulbs.map(c=>new Color(c))
   const {properties,flux}=kit.sources
   kit.kinds.forEach((kind,i)=>{
     if(properties[i*4+3]!==4)return
@@ -22,10 +23,10 @@ test('village windows and their projections wait for departure and light in stag
     if(phase>=firePhase){
       if(flux[i*3]>5)fires.add(phase)
     }else if(phase>=buildingPhase)cues.add(phase-buildingPhase)
-    else if(kind==='smallTree'&&phase>=100){
-      trees.add(Math.floor(phase/100))
-      const [r,g,b]=flux.slice(3*i,3*i+3)
-      assert.ok(palette.some(c=>Math.abs(g/r-c.g/c.r)<1e-6&&Math.abs(b/r-c.b/c.r)<1e-6))
+    else if(kind==='smallTree'||kind==='treeFill'){
+      const at=firPhase-phase
+      assert.ok(at>station.metres&&at<tourStats(true).length)
+      trees.add(Math.floor(at))
     }
   })
   assert.ok(cues.size>=20)
@@ -36,7 +37,8 @@ test('village windows and their projections wait for departure and light in stag
   for(let i=0;i<data.length;i+=2)if(data[i])projected.add(data[i+1]*4)
   assert.ok(projected.size>=20)
   for(const d of projected)assert.ok(cues.has(d),'missing building at '+d)
-  assert.deepEqual(trees,new Set([1]))
+  assert.ok(trees.size>100)
+  assert.ok(Math.max(...trees)>900)
   assert.equal(fires.size,2)
 })
 
@@ -65,4 +67,36 @@ test('the gallery can still show the original multicoloured firs',t=>{
     if(kind==='smallTree'&&phase>=100)styles.add(Math.floor(phase/100))
   })
   assert.deepEqual(styles,new Set(firStyles.map((_,i)=>i+1)))
+})
+
+test('each fir switches its spill, garlands and star on in that order',()=>{
+  const k=new Kit(),map=new Lightmap(40,1),build=makeFir(sapphire)
+  k.zone=4
+  const palette=sapphire.bulbs.map(c=>new Color(c))
+  wireFir(k,45,()=>build(k,map,0,0,6))
+  assert.equal(k.lightCue,-1)
+  const {flux,properties}=k.sources
+  const bulbs=[],stars=[]
+  k.kinds.forEach((kind,i)=>{
+    const at=firPhase-properties[i*4+2]
+    if(kind==='area')return stars.push(at)
+    const [r,g,b]=flux.slice(3*i,3*i+3)
+    assert.ok(palette.some(c=>Math.abs(g/r-c.g/c.r)<1e-6&&Math.abs(b/r-c.b/c.r)<1e-6))
+    if(kind==='treeFill')assert.equal(at,45)
+    else bulbs.push(at)
+  })
+  assert.equal(stars.length,2)
+  assert.equal(Math.min(...bulbs),45)
+  assert.ok(Math.max(...bulbs)>48)
+  assert.ok(Math.min(...stars)>Math.max(...bulbs))
+})
+
+test('the sleigh cycles smoothly through green, blue, violet and pink by distance',()=>{
+  const at=d=>auroraColour(new Vector3(),d)
+  assert.ok(at(0).y>1&&at(38).z>1&&at(76).x>1)
+  assert.ok(at(76).z>.5&&at(76).y<.1)
+  for(let d=0;d<tourStats(true).length;d+=.5){
+    assert.ok(at(d).distanceTo(at(d+auroraPeriod))<1e-10)
+    assert.ok(at(d).distanceTo(at(d+.5))<.065)
+  }
 })

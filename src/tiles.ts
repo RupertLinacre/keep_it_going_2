@@ -251,7 +251,7 @@ export function attraction(part:Section){
   return {...ride,x,z}
 }
 
-export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap(width,10),others:Section[]=[],decorate?:VillageFir){
+export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap(width,10),others:Section[]=[],decorate?:VillageFir|null){
   const k=new Kit()
   if(part.district)map.offset.copy(part.origin)
   const random=randomFor(seed,part.id,snow?'village':'midway')

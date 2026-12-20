@@ -6,6 +6,7 @@ import {moonlight} from './moonlight'
 import type {VillageFir} from './tour-scenery'
 import {stream} from './stream'
 import {glitter} from './sleigh'
+import {auroraColour,snowCrystals} from './aurora'
 import {glints} from './glints'
 import {lens} from './lens'
 import {loopSparks} from './loop-sparks'
@@ -87,6 +88,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     villageDistance:{value:0},windowMap:{value:neutral},
     pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
     fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
+    auroraLight:{value:new T.Vector3()},
     trainPos:{value:new T.Vector3()},answerBoost:{value:0},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
     focusDepth:{value:97},aspect:{value:1}, fov:{value:1}, tilt:{value:0},
@@ -94,7 +96,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     spotPos:{value:[new T.Vector3(),new T.Vector3(1.1,.7,-15.5),new T.Vector3(15,.7,-15.5)]},
     spotDir:{value:Array.from({length:3},()=>new T.Vector3())},
     spotColor:{value:[new T.Vector3(.68,.39,.13),new T.Vector3(),new T.Vector3()]},
-    coach:{value:Array.from({length:4},()=>new T.Vector3())},
+    coach:{value:Array.from({length:5},()=>new T.Vector3())},
     lamps:{value:Array.from({length:4},()=>new T.Vector3())},
     shadowTex:{value:shadow.depthTexture as T.Texture},lightVP:{value:new T.Matrix4()},
     mirror:{value:mirror.texture}, size:{value:new T.Vector2()},
@@ -140,6 +142,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   // Shade the broad ground lighting once per 2x2 block. Rasterise the same
   // plane at output resolution to retain exact depth at feet and railings.
   const ground=target()
+  const crystals=study?null:snowCrystals(u,ground.texture)
   const groundSize={value:new T.Vector2()}
   const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
     uniforms:{...u,...moon.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
@@ -268,6 +271,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     u.clustered.value=u.mode.value!==0&&mode!==3&&(quality>0||mode===4)
     u.bulbOnly.value=mode===4&&u.clustered.value
     u.villageDistance.value=pass?.metres??0
+    if(tour&&snow&&!study)auroraColour(u.auroraLight.value,u.villageDistance.value)
     u.windowMap.value=windows??neutral
     u.pavement.value=pavement??neutral
     u.baked.value=u.mode.value!==0&&direct?direct:baked
@@ -325,7 +329,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     advance(kit,x,course)
     running?.bounds?.update(kit.joints)
     for(let i=0;i<3;i++) u.lamps.value[i].set(0,2.17,0).applyMatrix4(kit.joints[2+i])
-    for(let i=0;i<4;i++)u.coach.value[i].set(0,1.39,0).applyMatrix4(kit.joints[i+6])
+    for(let i=0;i<5;i++)u.coach.value[i].set(0,1.39,0).applyMatrix4(kit.joints[i+5])
     u.lamps.value[3].set(2.2,1.38,0).applyMatrix4(kit.joints[5])
     u.spotPos.value[0].set(1.45,1.03,0).applyMatrix4(kit.joints[5])
     u.spotDir.value[0].set(1,-.14,0).transformDirection(kit.joints[5])
@@ -523,6 +527,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
       }
       gpu.render(shell,camera)
     }
+    if(snow&&tour&&crystals)gpu.render(crystals,camera)
     if(snow)gpu.render(weather,camera)
     bloom.forEach((rt,i)=>blit(downs[i],rt))
     blit(focus,optics)

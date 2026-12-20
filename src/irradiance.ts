@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {buildingPhase,firePhase,icePhase} from './festive.ts'
+import {buildingPhase,firePhase,firPhase,icePhase} from './festive.ts'
 import {profile} from './light-profile.ts'
 import {jointCount,type Kit} from './kit.ts'
 
@@ -19,6 +19,7 @@ uniform vec2 shows[5];
 // Angular position of the lead sleigh and seconds relative to the summit.
 uniform vec2 treeCue,winterCue;
 uniform float clockCue,villageDistance,loopTravel;
+const float firPhase=${firPhase}.;
 const float buildingPhase=${buildingPhase}.,firePhase=${firePhase}.,icePhase=${icePhase}.;
 float switchOn(float metres){
   float d=villageDistance-metres;
@@ -42,6 +43,10 @@ float intensity(vec3 p,vec3 data){
   if((zone==14.||zone==9.)&&phase>=0.&&zone==midway){
     float passing=1.-smoothstep(1.4,5.8,d);
     g*=1.+1.15*passing*passing;
+  }
+  if(zone==4.&&phase<=firPhase){
+    float age=villageDistance-(firPhase-phase);
+    return g*smoothstep(0.,1.65,age)*(.86+.95*(1.-smoothstep(1.65,4.,age)));
   }
   if(zone==4.&&phase>=firePhase){
     if(phase>=firePhase+100.)return g*(1.-smoothstep(.42,1.,emberAge(phase)));
@@ -156,6 +161,9 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     vec3 wash=mat3(vec3(1.,.01,.24),vec3(.01,.78,1.),vec3(1.,.33,.016))*weight;
     flash*=.64*power;
     return rgb*(.041*vec3(1.,.44,.14)+power*wash*(.27+1.94*ripple*ripple+flash)*sparkle);
+  }else if(zone==4.&&phase<=firPhase){
+    float wave=.5+.5*cos(phase*5.-4.*t);
+    gain=.32+.37*slow+.79*wave*wave+3.45*flash;
   }else if(zone==4.&&phase>=buildingPhase){
     // Keep the glass and the spill in the colours of the actual decorations.
     float chase=.5+.5*cos(seed*18.85+phase*.87-t*5.);
@@ -298,6 +306,10 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
           return;
         }
         float gain=weight*intensity(p,properties.yzw);
+        if(gain==0.){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
         float flash;
         energy=bulbLight(flux,properties,bulb,flash)*gain;
         #ifdef VOLUMES

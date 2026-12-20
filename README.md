@@ -95,8 +95,12 @@ The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
 Windows, eaves and market stalls light up on the sleigh's first pass
 and stay lit until the next visit. The same distance cues turn on the
-window light on the snow. Sapphire moon lights the snowy roofs and the
-four tiers of the village firs, hung with warm gold and ivory lights.
+window light on the snow. Under Sapphire moon, blue glints catch the
+unlit firs. Each first pass sends gold and ivory lights up the branches
+to the star. The lighting compiler leaves their changing light out of the
+static bake. In `aurora.ts`, the sleigh's five downlights share a colour
+that shifts with track distance. Ice crystals sample the shaded ground
+to sparkle in the darker patches of snow.
 Blue lamps shine up through the ice, the skaters leave fading
 trails and two fires flicker by the rink.
 `snow-lanes.ts` draws the paths into a shared distance map so the cobbles

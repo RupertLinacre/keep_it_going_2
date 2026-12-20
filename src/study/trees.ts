@@ -1,3 +1,4 @@
+import {firStep} from '../festive.ts'
 import * as T from 'three'
 import {type V,origin} from '../kit.ts'
 import type {VillageFir} from '../tour-scenery.ts'
@@ -51,7 +52,8 @@ export function makeFir(look:Look):VillageFir{
       for(let i=0;i<count;i++){
         const a=tau*i/count+turn
         const dip=.5-.5*Math.cos(scallops*(a-turn))
-        const phase=(tree==='ice'?200:tree==='candle'?300:tree==='spiral'?400:tree==='drift'?500:100)+(a<0?a+tau:a)*2+j*2
+        const phase=firStep(k,j,i/count)??
+          (tree==='ice'?200:tree==='candle'?300:tree==='spiral'?400:tree==='drift'?500:100)+(a<0?a+tau:a)*2+j*2
         const sign=i%2
         const colour=bulbs[sign]
         const p=at(a,r*1.025,.095)
@@ -95,6 +97,7 @@ export function makeFir(look:Look):VillageFir{
         }
       }
     }
+    const starCue=firStep(k,tiers)
     const p:V=[x,h*1.08,z],s=h*.085
     const face:V=[0,-.14,0]
     if(tree==='candle')k.part(moon,star,p,[s,s,s],[0,-.14,-.4],3.7)
@@ -105,8 +108,8 @@ export function makeFir(look:Look):VillageFir{
       k.part('soft',star,p,[s*.85,s*1.2,s*.85],face,4)
       k.part('cone',gold,[x,p[1]+.83*s,z],[s*.85,s*.58,s*.85])
     }else{
-      k.part('star',star,p,[s,s,.72],face,3.4)
-      k.part('star',cream,[x,p[1],z+.14],[s*.61,s*.61,.51],face,3.3)
+      k.part('star',star,p,[s,s,.72],face,3.4,starCue)
+      k.part('star',cream,[x,p[1],z+.14],[s*.61,s*.61,.51],face,3.3,starCue)
     }
     k.spill([x,h*.24,z],bulbs[0],2.7,'treeFill')
     for(let i=0;i<8;i++){

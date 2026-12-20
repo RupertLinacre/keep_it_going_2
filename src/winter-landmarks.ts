@@ -2,6 +2,7 @@ import {Kit,cream,gold,lemon,origin,type V} from './kit.ts'
 import type {Lightmap} from './lightmap.ts'
 import * as village from './lapland.ts'
 import {tau} from './motion.ts'
+import {wireFir} from './festive.ts'
 import {globe} from './tour.ts'
 
 const snow=0xeff8ff,cranberry=0xac1d37,brass=0xe99b39
@@ -10,8 +11,13 @@ const snow=0xeff8ff,cranberry=0xac1d37,brass=0xe99b39
 export const frostPhase=(distance:number)=>-32-distance
 export const glassPhase=(distance:number)=>-96-distance
 
-export function snowGlobe(k:Kit,map:Lightmap){
+export function snowGlobe(k:Kit,map:Lightmap,arrival?:(x:number,z:number)=>number){
   const x=globe.x-map.offset.x,z=globe.z-map.offset.z
+  function littleFir(dx:number,dz:number,h:number){
+    const build=()=>village.tree(k,null,dx,dz,h,true)
+    if(arrival)wireFir(k,arrival(x+dx,z+dz),build)
+    else build()
+  }
   map.occlude(x,z,11,.88)
   k.local([x,0,z],origin,()=>{
     // Turned lacquer base with brass mouldings, star inlays and footlights.
@@ -46,14 +52,14 @@ export function snowGlobe(k:Kit,map:Lightmap){
       // the little houses' baked shadows onto the ground below the plinth.
       for(const side of [-1,1]){
         village.cabin(k,null,side*3.87,-.42,-side*.28,.51,side<0?0x20877b:0xce393b)
-        village.tree(k,null,side*5.26,-3,4.6,true)
+        littleFir(side*5.26,-3,4.6)
         village.tree(k,null,side*2.84,-4.6,4.15)
         village.tree(k,null,side*5.15,3.96,2.36)
         village.gift(k,side*2.61,4.92,.69,side<0?0xff213e:0x23a096)
         village.gift(k,side*3.31,4.77,.48,0xffac2c)
       }
       village.snowman(k,null,-.95,5.32)
-      village.tree(k,null,1.13,5.55,2.21,true)
+      littleFir(1.13,5.55,2.21)
       // An illuminated bell tower rises above the toy cottages.
       k.local([0,0,-2.05],[0,-.12,0],()=>{
         k.part('soft',0xb33736,[0,2.38,0],[2.82,4.76,2.82])

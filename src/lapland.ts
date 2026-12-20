@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Kit,origin,type V,navy,cream,gold} from './kit.ts'
-import {firStyles} from './festive.ts'
+import {firStep,firStyles} from './festive.ts'
 import {tau} from './motion.ts'
 import type {Lightmap} from './lightmap.ts'
 
@@ -97,7 +97,7 @@ export function tree(k:Kit,map:Lightmap|null,x:number,z:number,h:number,festive=
       // Keep the spiralling strand above the second, snow-covered cone.
       const radius=r*(variant===3&&f>.22?.92-1.08*(f-.22):1.04-f)
       const p:V=[x+Math.cos(a)*radius,y+ht*(f-.5),z+Math.sin(a)*radius]
-      const phase=variant===undefined?a*3+j*2:100*(variant+1)+a*2+j*2
+      const phase=firStep(k,j,i/n)??(variant===undefined?a*3+j*2:100*(variant+1)+a*2+j*2)
       const colour=palette[(i+j)%palette.length]
       if(variant===1&&i%3===0){
         const tip:V=[p[0],p[1]-.16-.13*Math.sin(a*3),p[2]]
@@ -109,13 +109,14 @@ export function tree(k:Kit,map:Lightmap|null,x:number,z:number,h:number,festive=
     }
   }
   if(festive){
+    const starCue=firStep(k,tiers)
     const topper:V=[x,h*1.043,z]
     if(variant===1||variant===3){
       k.part('spark',palette[1],topper,[h*.112,h*.14,.92],[0,-.13,0],4)
       k.part('spark',cream,[x,topper[1],z+.11],[h*.053,h*.062,.56],[0,0,Math.PI/4],3)
     }else{
-      k.part('star',gold,topper,[h*.094,h*.094,.94],[0,-.13,0],3.4)
-      k.part('star',cream,[x,h*1.043,z+.16],[h*.059,h*.059,.75],[0,-.13,0],3)
+      k.part('star',gold,topper,[h*.094,h*.094,.94],[0,-.13,0],3.4,starCue)
+      k.part('star',cream,[x,h*1.043,z+.16],[h*.059,h*.059,.75],[0,-.13,0],3,starCue)
     }
     k.spill([x,h*.267,z],palette[1],3,'treeFill')
     for(let j=0;j<8;j++){

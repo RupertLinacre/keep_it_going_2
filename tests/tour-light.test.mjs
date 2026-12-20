@@ -50,10 +50,17 @@ for(const snow of [true,false]){
     assert.ok(energy.every(v=>v>0))
     assert.ok(Math.max(...energy)>Math.min(...energy)*1.5)
     if(snow){
-      // The open snow outside the chalet receives warm indirect light.
-      const i=4*6*((-2+72)*ground.image.width+(-8+72))
-      const [r,g,b]=ground.image.data.subarray(i,i+3)
+      const sample=(x,z)=>{
+        const i=4*6*((z+72)*ground.image.width+(x+72))
+        return ground.image.data.subarray(i,i+3)
+      }
+      // The permanent lantern beside the rink still warms open snow.
+      const [r,g,b]=sample(-11,9)
       assert.ok(r>g&&g>b&&r>45)
+      // The fir at (7,-2) and snow near the chalet must wait for the
+      // real-time garlands. Baking them in leaves a permanent gold pool.
+      assert.ok(sample(7,-2)[0]<25)
+      assert.ok(sample(-8,-2)[0]<45)
     }
   })
 }
