@@ -1,3 +1,4 @@
+import {fireShow,flashUniforms} from './fire-show'
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
 import type {Look} from './study/looks'
@@ -20,10 +21,10 @@ import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {sampleTour,type TourLighting} from './tour-light'
 import {advance,leadOffset} from './train'
 import {drive,fair,winter} from './motion'
-import {width,tourSeed} from './journey'
+import {width,tourSeed,tourStats} from './journey'
 import {midnight} from './clock-tower'
 import {caveGlitter,globeEffects} from './winter-effects'
-import {cave,globe,districts} from './tour'
+import {bonfireSeed,cave,globe,districts} from './tour'
 import {wheelHeight,wheelZ,swingZ as spiralZ} from './midway-layout'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
@@ -72,7 +73,9 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   neutral.needsUpdate=true
   let running:ReturnType<typeof stream>|undefined
   const moon=moonlight()
+  let show:ReturnType<typeof fireShow>|undefined
   const u={
+    ...flashUniforms(),bonfire:{value:false},
     lanternSky:{value:0},passage:{value:1},flightX:{value:-56},
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
@@ -232,9 +235,12 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   }
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false,compiled?:TourLighting,blend=1){
-    if(tour)seed=tourSeed
+    const fire=tour&&!snow&&seed===bonfireSeed
+    u.bonfire.value=fire
+    if(tour&&!fire)seed=tourSeed
+    if(compiled&&tour&&compiled.length!==tourStats(snow,seed).length)compiled=undefined
     moon.select(tour&&snow?(study?study.look:sapphire):undefined)
-    const variant=tour?Number(snow):undefined
+    const variant=tour?(fire?2:Number(snow)):undefined
     const atlas=fast&&tour&&compiled?.snow===snow&&mode!==4&&u.lighting.value?compiled.visibility:undefined
     u.shadowTex.value=atlas?.moon??shadow.depthTexture!
     u.beamShadow.value=atlas?.beam??beamShadow.depthTexture!
@@ -245,6 +251,10 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     }
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour,study?.decorate)
     const pass=running?.journey.at(time)
+    if(fire&&pass){
+      show??=fireShow(u,pass.piece)
+      show.update(pass,quality)
+    }
     const fixed=snow?winter:fair
     const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
     u.loopTravel.value=pass?.piece.feature?.name==='wheel'?pass.d+leadOffset-pass.piece.feature.entry:-1
@@ -252,7 +262,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     const {point}=course
     u.endless.value=!!pass
     const gate=pass&&tour?Math.min(pass.id===0?pass.d:Infinity,
-      pass.id===districts(snow).length-1?pass.piece.length-pass.d:Infinity):Infinity
+      pass.id===districts(snow,seed).length-1?pass.piece.length-pass.d:Infinity):Infinity
     u.passage.value=T.MathUtils.smoothstep(gate,.8,6.9)
     u.tour.value=tour
     u.scroll.value.set(pass?.x??0,pass?.z??0)
@@ -314,13 +324,13 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     }else if(transport)sampleTransport(u,transport,fixed,x)
     u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
-    const driven=pass&&!snow?running!.animate(pass,kit):null
+    const driven=pass&&!snow&&!fire?running!.animate(pass,kit):null
     u.midway.value=driven?.current.zone??0
     if(driven)u.shows.value=driven.shows
     if(driven)u.riders.value.copy(driven.riders)
     u.rideAngle.value=snow?0:driven?.angle??drive(x).angle
-    u.power.value=snow?0:driven?.power??turn(kit,x)
-    const swing=snow?null:driven?.swing??swingDrive(x)
+    u.power.value=snow||fire?0:driven?.power??turn(kit,x)
+    const swing=snow||fire?null:driven?.swing??swingDrive(x)
     u.swingPower.value=swing?.power??0
     u.swingAngle.value=swing?.angle??0
     if(swing){
@@ -410,7 +420,7 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     // The wide shots hold the landmarks while the train crosses the
     // frame. Follow the smoothed train position more closely on phones,
     // keeping the lead room for the reindeer during the flight.
-    const follow=mobile ? .66*(1-flight) : 0
+    const follow=mobile ? (fire?.78:.66)*(1-flight) : 0
     const lookX=pass?.view?focusPoint.x*follow:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
     let zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
@@ -428,13 +438,18 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
       aimY=T.MathUtils.lerp(aimY,(point(x-3).y+point(x+12).y)*.5+1,flight)
       zoom*=T.MathUtils.lerp(1,T.MathUtils.clamp(camera.aspect*1.18,1.35,1.9),flight)
     }
+    if(fire&&mobile){
+      zoom*=1.19+.24*(pass?.view?.sky??0)
+      aimY+=1.65
+    }
     u.focusDepth.value=97*zoom
     // Swing round towards the cutaway during the approach, then settle
     // back to the usual tabletop angle before the snow globe.
     const grotto=pass?.winter?1-T.MathUtils.smoothstep(Math.abs(pass.winter.cave),9,39):0
     const festival=pass?.view?.festival??0,skyward=pass?.view?.sky??0
     u.lanternSky.value=skyward
-    const tilt=48-20*grotto-6*festival-38*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
+    const tilt=48-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
     const side=12+36*grotto+54*festival
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
@@ -490,6 +505,11 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
         gpu.render(models,reflection)
         models.overrideMaterial=null
         if(u.mode.value)gpu.render(stars,reflection)
+        if(fire&&show){
+          gpu.render(show.shells,reflection)
+          gpu.render(show.jets,reflection)
+          gpu.render(show.flames,reflection)
+        }
       }
     }
     gpu.setRenderTarget(gbuffer)
@@ -503,12 +523,12 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     }
     // Prepare the noise tile and shader during the covered station change,
     // so the first burst doesn't compile a new material in mid-ride.
-    if(!mist&&tour&&!snow){
+    if(!mist&&tour&&!snow&&!fire){
       mist=rideSmoke(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
       gpu.compile(mist.mesh,camera)
       gpu.compile(sparks.mesh,camera)
     }
-    if(mist&&tour&&!snow&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
+    if(mist&&tour&&!snow&&!fire&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
       gpu.render(mist.mesh,camera)
     }
     if(snow&&tour&&!study){
@@ -517,6 +537,12 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
       crystals??=snowCrystals(kit,resolve.uniforms,ground.texture,fast)
       crystals.material.uniforms.twinkleTime.value=time
       gpu.render(crystals,camera)
+    }
+    if(fire&&show){
+      gpu.render(show.smoke,camera)
+      gpu.render(show.flames,camera)
+      gpu.render(show.jets,camera)
+      gpu.render(show.shells,camera)
     }
     if(lanterns)gpu.render(lanterns.mesh,camera)
     if(u.mode.value)gpu.render(stars,camera)

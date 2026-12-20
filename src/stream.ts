@@ -16,7 +16,9 @@ import {loopFountains} from './loop-sparks.ts'
 import {smokeLights} from './ride-smoke.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
-import {train} from './train.ts'
+import {pinwheel} from './bonfire-route.ts'
+import {wheelAngle} from './fire-score.ts'
+import {train,leadOffset} from './train.ts'
 import {christmasTrain,glitter} from './sleigh.ts'
 import {reindeer,poseReindeer} from './reindeer.ts'
 import {clusteredLights} from './clusters.ts'
@@ -35,7 +37,7 @@ function clearModels(group:T.Group){
 type Uniforms=Record<string,T.IUniform>
 function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,map?:Lightmap,bounds?:SceneBounds,decorate?:VillageFir|null){
   const section=journey.get(id)
-  const layout=journey.tour?districts(snow).map((_,j)=>journey.get(j)):[]
+  const layout=journey.tour?districts(snow,journey.seed).map((_,j)=>journey.get(j)):[]
   const data=landscape(journey.seed,section,snow,map,layout,decorate)
   const rides=snow?[]:section.district?stops(section.district):[{...attraction(section),start:0,end:1,offset:0}]
   const {k}=data
@@ -132,7 +134,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
         clearModels(part.group)
         parts.delete(id)
       }
-      window=tour?districts(snow).map((_,j)=>ensure(j)):[-1,0,1].map(i=>ensure(center+i))
+      window=tour?districts(snow,journey.seed).map((_,j)=>ensure(j)):[-1,0,1].map(i=>ensure(center+i))
       for(const part of window)if(!part.group.parent)models.add(part.group)
       active=lightWindow(window,actors,snow,u)
     }
@@ -145,6 +147,10 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const offset=origin.x-p.piece.origin.x-p.x
       const depth=origin.z-p.piece.origin.z-p.z
       k.joints[part.section.joint].makeTranslation(offset,0,depth)
+      if(part.section.cues){
+        const age=p.seconds-part.section.timeAt(part.section.cues.wheel-12-leadOffset)
+        k.joints[12].makeRotationZ(wheelAngle(age)).setPosition(pinwheel.x+offset,pinwheel.y,pinwheel.z+depth)
+      }
       if(snow){
         if(part.team)poseReindeer(k,p)
         if(part.section.district==='village'){

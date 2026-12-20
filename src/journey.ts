@@ -1,3 +1,4 @@
+import {fireRoute,fireStops,type FireStop} from './bonfire-route.ts'
 import {rideFor,railBase,wheelLoop,swingClimb} from './midway-layout.ts'
 import {Vector3} from 'three'
 import {tau} from './motion.ts'
@@ -97,12 +98,13 @@ function schedule(seed:string,id:number):{plot:number,element:Element|null}{
 }
 
 export function section(seed:string,id:number,fairground=false,tour=false){
-  const district=tour?districtAt(!fairground,id):null
+  const district=tour?districtAt(!fairground,id,seed):null
   // In Lapland all four districts are resident. The fourth uses a spare
   // joint outside the rolling scenery slots and the reindeer team.
   const joint=district==='landing'?10:slot(id)
-  const origin=tour?centre(!fairground,id):new Vector3(id*width,0,0)
-  const circuit=district==='midway'||district==='village'
+  const origin=tour?centre(!fairground,id,seed):new Vector3(id*width,0,0)
+  const fire=district==='bonfire'
+  const circuit=fire||district==='midway'||district==='village'
   // The flight spans one pair of regular plots. For its preview swap
   // the first two pairs, leaving the shared element slots untouched.
   const preview=!fairground&&seed==='flight'&&id>=0&&id<5&&id!==2
@@ -116,7 +118,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   const flight=district?(district==='takeoff'||district==='landing'?district:null):
     !fairground&&!element&&(pair===2||pair===3||pair===10||pair===11)
     ?(plot%2===0?'takeoff':'landing'):null
-  const boost=!!flight||christmas||feature?.name==='wheel'||element==='topHat'
+  const boost=fire||!!flight||christmas||feature?.name==='wheel'||element==='topHat'
   const ordinary=feature?.name==='wheel'?'loop':feature||christmas||circuit?'helix':sectionKind(plot,rand)
   const kind=element??(flight?'flight':circuit?'circuit':district==='tunnel'?'tunnel':ordinary)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
@@ -147,7 +149,10 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   // Reuse the original flight cues in the shorter foreground valley.
   const flightPhase=(x:number)=>x*width/span+(flight==='takeoff'?-28:28)
   const flightSteps=560
-  if(circuit){
+  const markers=fire?fireRoute(points):null
+  if(markers){
+    stunts.push({first:markers.wheel,last:markers.ridge,x:-6})
+  }else if(circuit){
     line(1800,openingCircuit(!fairground))
   }else if(district==='tunnel'){
     line(56,u=>new Vector3(width*(u-.5),base,6))
@@ -239,6 +244,10 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }
   function speed(p:Vector3){
     const v=Math.sqrt(speedSquared(p.y,boost))
+    if(fire){
+      const gate=Math.min(p.x+56,56-p.x)
+      return v*(1-.36*ease(Math.min(1,Math.max(0,gate/9))))
+    }
     if(district&&fairground&&district!=='tunnel'){
       // Cruise through the stalls. Match the other world at the galleries,
       // and gather speed on the clear straight through the wheel.
@@ -278,6 +287,11 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return lo
   }
   const length=lengths.at(-1)!,duration=times.at(-1)!
+  const cues=markers?Object.fromEntries(fireStops.map(name=>[name,lengths[markers[name]]])) as Record<FireStop,number>:null
+  function timeAt(s:number){
+    const i=locate(lengths,s)
+    return times[i]+(times[i+1]-times[i])*(s-lengths[i])/(lengths[i+1]-lengths[i])
+  }
   function distance(t:number){
     const i=locate(times,t)
     return lengths[i]+(lengths[i+1]-lengths[i])*(t-times[i])/(times[i+1]-times[i])
@@ -295,7 +309,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     const p=point(s)
     const t=s<=0?new Vector3(startDir,0,0):s>=length?new Vector3(endDir,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
-    const inverted=district==='wheel'?s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
+    const inverted=district==='wheel'||fire?s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
       custom||kind==='loop'||kind==='double'
     const right=inverted?
       new Vector3(0,0,1).addScaledVector(t,-t.z).normalize():
@@ -309,7 +323,11 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }:banking(length,flight?'hills':ordinary,point,boost,reference)
   function frame(s:number){
     const {p,t,right,up}=reference(s)
-    const bank=roll(s)
+    let bank=roll(s)
+    if(cues&&s>cues.roll&&s<cues.shore){
+      const u=(s-cues.roll)/(cues.shore-cues.roll)
+      bank=tau*u-Math.sin(tau*u)
+    }
     up.multiplyScalar(Math.cos(bank)).addScaledVector(right,Math.sin(bank))
     right.crossVectors(t,up)
     return {p,t,right,up,bank}
@@ -366,25 +384,26 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     cave:crossing(cave.x,cave.z),globe:crossing(globe.x,globe.z+globe.railZ)
   }:null
   const tree=christmas?treeClimb():null
-  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,follow,crossings,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,follow,crossings,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 
 // World boundaries use the same arc-length clock as the train. Keep the
 // small timetable, leaving scenery and lighting in the streaming window.
 export const tourSeed='tour'
-const timetable=new Map<boolean,{duration:number,length:number,start:number}>()
+const timetable=new Map<string,{duration:number,length:number,start:number}>()
 export const stationTime=.87
-export function tourStats(snow:boolean){
-  if(!timetable.has(snow)){
-    const parts=districts(snow).map((_,i)=>section(tourSeed,i,!snow,true))
-    timetable.set(snow,{
+export function tourStats(snow:boolean,seed=tourSeed){
+  const key=districts(snow,seed)[0]
+  if(!timetable.has(key)){
+    const parts=districts(snow,seed).map((_,i)=>section(seed,i,!snow,true))
+    timetable.set(key,{
       duration:parts.reduce((n,p)=>n+p.duration,0),
       length:parts.reduce((n,p)=>n+p.length,0),
       start:parts[0].distance(stationTime)
     })
   }
-  return timetable.get(snow)!
+  return timetable.get(key)!
 }
 export function tourDuration(snow:boolean){return tourStats(snow).duration}
 
@@ -440,7 +459,7 @@ export class Journey {
       piece.district==='takeoff'?seconds-this.start:
       piece.district==='landing'?seconds-this.start+this.get(piece.id-1).duration:null
     const flightX=piece.flight?piece.flightPhase(position.x):null
-    return {id:piece.id,piece,x,z,view,d,speed,lights,winter,festival,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
+    return {seconds,id:piece.id,piece,x,z,view,d,speed,lights,winter,festival,flightX,metres:this.metres+d,frame:sample,point:(s:number)=>sample(s).p}
   }
 }
 export type Passage=ReturnType<Journey['at']>

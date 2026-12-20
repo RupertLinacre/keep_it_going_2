@@ -70,6 +70,15 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     wire(x,z,()=>stacks.push(house(k,map,x,z,angle,size,color,style)))
   }
   k.zone=snow?4:0
+  if(district==='bonfire'){
+    for(const side of [-1,1]){
+      const shift=side<0?16:26
+      map.offset.z+=shift
+      k.local([0,0,shift],origin,()=>gallery(k,map,side,false,56*side))
+      map.offset.z-=shift
+    }
+    return stacks
+  }
   if(id===0)gallery(k,map,-1,snow)
   if(district==='swing')gallery(k,map,1,false)
   if(district==='landing')gallery(k,map,1,true,20)

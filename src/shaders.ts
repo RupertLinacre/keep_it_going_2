@@ -205,11 +205,29 @@ vec3 sleighLight(vec3 p,vec3 n,vec3 base){
   return auroraLight*sum*(base*vec3(.76,1.06,1.82)+.075)*1.48*(1.+.45*answerBoost);
 }
 #endif
+#if defined(TOUR) && TOUR==2
+uniform vec4 flashPos[6];
+uniform vec3 flashFlux[6];
+vec3 firelight(vec3 p,vec3 n,vec3 base){
+  vec3 c=vec3(0.);
+  for(int i=0;i<6;i++){
+    vec3 d=flashPos[i].xyz-p;
+    float r2=dot(d,d);
+    float a=max(0.,1.-r2*flashPos[i].w);
+    float lambert=max(0.,dot(n,d)*inversesqrt(r2+.1));
+    c+=flashFlux[i]*(a*a*(.14+.86*lambert));
+  }
+  return (base+.044)*c;
+}
+#endif
 vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(bulbOnly)return pointLights(p,n,v,base);
   if(!lighting)return vec3(0.);
   float sweep=mode==0?.83:(clustered?.28:.41)+.145*cos(rideAngle*7.);
   vec3 c=field(p,n,v,base)*(winter?.59:1.55);
+  #if defined(TOUR) && TOUR==2
+  c+=firelight(p,n,base);
+  #endif
   if(power>0.)c+=sweep*power*(
     localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
     localLight(p,n,v,lamps[1],vec3(.01,.73,1.),base,35.)+
@@ -508,6 +526,7 @@ export const northernLights=/* glsl */`
 varying vec2 st;
 uniform mat4 viewToWorld;
 uniform float aspect,fov,travel,flightX,ambient,lanternSky;
+uniform bool bonfire;
 `+starField+/* glsl */`
 void main(){
   vec2 uv=(st-.5)*vec2(aspect,1.);
@@ -515,6 +534,7 @@ void main(){
   if(lanternSky>0.){
     float depth=cameraPosition.y/max(.001,-ray.y);
     float edge=smoothstep(121.,181.,depth)*smoothstep(.0,.38,lanternSky);
+    if(bonfire)edge*=smoothstep(.26,.52,st.y);
     if(edge<=0.)discard;
     vec2 p=vec2(uv.x,ray.y);
     vec3 night=mix(vec3(.087,.069,.173),vec3(.009,.006,.056),smoothstep(-.29,.04,p.y));
@@ -619,6 +639,10 @@ void main(){
       base=mix(vec3(.027,.052,.077),stone,smoothstep(.4,.51,edge));
       base+=vec3(.35,.21,.09)*(rim+.38*(1.-smoothstep(.01,.06,abs(edge-.72))));
     }
+    #if defined(TOUR) && TOUR==2
+    float pond=1.-smoothstep(.97,1.035,length((a+surfaceOrigin-vec2(18.,22.))/vec2(19.,8.5)));
+    base=mix(base*vec3(.85,.74,.91),vec3(.021,.102,.158),pond);
+    #endif
     if(bulbOnly){
       gl_FragColor=vec4(.82*pointLights(world,vec3(0,1,0),v,base*1.94)*mix(.34,1.,lightmap.a)*mix(.3,1.,traced.a),1.);
       return;
@@ -626,6 +650,9 @@ void main(){
     col=ambient*base*(.51+.49*sun)+illuminate(world,vec3(0,1,0),v,base*1.94);
     if(mode!=0)col=col*.82+received*vec3(.83,.67,.96);
     if(endless)col+=lightmap.rgb*.58;
+    #if defined(TOUR) && TOUR==2
+    col+=pond*(.53*reflected+vec3(.012,.043,.087))*(.64+.6*ripple);
+    #endif
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
     // Stretched highlights of the two footlights on the wet paving.
     // Evaluate at ground resolution, using the existing cobble roughness.

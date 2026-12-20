@@ -9,6 +9,7 @@ import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
 import {frostPhase,glassPhase} from './winter-landmarks.ts'
+import {festival} from './bonfire.ts'
 import {tourScenery,type VillageFir} from './tour-scenery.ts'
 
 // Test the column and the arm linking it to the spine against the swept
@@ -82,6 +83,17 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
       }
       const side=i%6?1:-1
       k.dot(stripe[side>0?1:0],rail(i,.451*side,.14),.105,6)
+    }
+  }
+  if(part.cues){
+    const c=part.cues
+    const chord=(i:number)=>rail(i,0,.81)
+    for(let i=0;i<steps;i+=3){
+      const d=part.length*i/steps
+      if((d<c.wheel||d>c.ridge)&&(d<c.roll||d>c.shore))continue
+      k.bar(0xd65431,chord(i),chord(i+3),.085,.21)
+      k.bar(gold,chord(i),rail(i+1,0,.34),.04,.29)
+      k.bar(gold,rail(i+1,0,.34),chord(i+3),.04,.29)
     }
   }
   if(feature){
@@ -160,10 +172,10 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
         frozen?frostPhase(ice):glassPhase(glass))
       k.zone=1
     }
-    const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:0xff8257
+    const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
     for(const side of [-.338,.338]){
       const colour=part.element?stripe[side>0?1:0]:enamel
-      k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,snow&&!part.element?.13:.49)
+      k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,part.cues?.21:snow&&!part.element?.13:.49)
     }
     k.bar(climbing&&i%4<2?cream:snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
@@ -185,7 +197,10 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     if(part.element&&p.y>5&&i%18)continue
     // Bridge the pedestrian crossings without putting columns
     // through the walking lanes or across the loading queues.
-    if(part.district&&!snow&&!special){
+    if(part.cues){
+      const d=part.length*i/steps
+      if(d>part.cues.wheel&&d<part.cues.ridge&&p.y>3)continue
+    }else if(part.district&&!snow&&!special){
       const x=p.x+part.origin.x,z=p.z+part.origin.z
       if((Math.abs(z-14)<2.2&&Math.abs(x-4)<5)||
         (Math.abs(z+17)<2.2&&Math.abs(x-24)<2)||
@@ -262,6 +277,7 @@ export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap
   railway(k,map,part,snow,others)
   if(part.district){
     const stacks=tourScenery(k,map,part.district,snow,part.id,others,decorate)
+    if(part.cues)festival(k,map,part)
     if(part.tree)evergreen(k,map)
     return {k,map,stacks}
   }
@@ -285,6 +301,7 @@ export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap
     const h=helix?10.4:part.element?(part.element==='stall'?5.8:7.2):range(9,12.8)
     const z=helix?0:part.element?-7:range(-9,-6)
     const clearing=part.id!==0&&random()<.44
+    if(part.cues)festival(k,map,part)
     if(part.tree)evergreen(k,map)
     else {
       village.tree(k,map,0,z,h,true)

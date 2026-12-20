@@ -6,7 +6,7 @@ layout(location=0) out vec4 blurred;
 layout(location=1) out vec4 scatter;
 uniform sampler2D src,depthMap,b1,b2,b3,b4,b5;
 uniform float aspect,fov,focusDepth;
-uniform bool defocus,lighting,winter;
+uniform bool defocus,lighting,winter,bonfire;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
 uniform vec2 treeCue;
@@ -86,6 +86,8 @@ void main(){
   // above the crown in focus instead of blurring them with the distant sky.
   float burst=smoothstep(-.4,0.,treeCue.y)*(1.-smoothstep(2.,2.7,treeCue.y));
   blur*=1.-burst*smoothstep(.48,.68,st.y);
+  // Keep aerial stars crisp while retaining a slight falloff on rooftops.
+  if(bonfire)blur*=1.-.89*smoothstep(.34,.61,st.y);
   vec2 stepSize=vec2(1./aspect,1.)*.0095*blur;
   vec3 color=texture2D(src,st).rgb;
   if(blur>.045){

@@ -2,23 +2,26 @@ import {CatmullRomCurve3,Vector3} from 'three'
 import {railBase,rideFor} from './midway-layout.ts'
 import {tau} from './motion.ts'
 
+export const bonfireSeed='bonfire'
+const bonfire=['bonfire'] as const
 const midway=['midway','wheel','swing'] as const
 const lapland=['village','tree','takeoff','landing'] as const
-export type District=typeof midway[number]|typeof lapland[number]|'tunnel'
-export function districts(snow:boolean){return snow?lapland:midway}
-export function districtAt(snow:boolean,id:number):District{
-  return districts(snow)[id]??'tunnel'
+export type District=typeof midway[number]|typeof lapland[number]|'tunnel'|'bonfire'
+export function districts(snow:boolean,seed?:string){return !snow&&seed===bonfireSeed?bonfire:snow?lapland:midway}
+export function districtAt(snow:boolean,id:number,seed?:string):District{
+  return districts(snow,seed)[id]??'tunnel'
 }
 
 // Each district has its own modelling origin on the same tabletop.
 // Positive Z is towards the viewer. The gallery ends extend the sockets
 // so the trailing cars and sleigh glitter can sample past either station.
 const centres={
-  midway:[-28,16],wheel:[0,-44],swing:[30,29],
+  bonfire:[0,0],midway:[-28,16],wheel:[0,-44],swing:[30,29],
   village:[0,8],tree:[0,-26],takeoff:[-20,26],landing:[20,26]
 }
-export function centre(snow:boolean,id:number){
-  const district=districtAt(snow,id)
+export function centre(snow:boolean,id:number,seed?:string){
+  const district=districtAt(snow,id,seed)
+  if(district==='tunnel'&&!snow&&seed===bonfireSeed)return new Vector3(id<0?-84:84,0,id<0?16:26)
   const [x,z]=district!=='tunnel'?centres[district]:id<0?
     (snow?[-56,8]:[-84,16]):(snow?[68,26]:[86,29])
   return new Vector3(x,0,z)

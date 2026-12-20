@@ -1,3 +1,4 @@
+import {bonfireSeed} from './tour.ts'
 import * as T from 'three'
 import {moonSize,beamSize,kernelSize,profileCount,groundSize,scenerySize,poseSize,poseColumns,poseCount,texels,payloadSize} from './tour-format.ts'
 import {volume} from './transport.ts'
@@ -28,9 +29,10 @@ export function tourTextures(data:Uint8Array,snow:boolean,length:number){
 }
 export type TourLighting=ReturnType<typeof tourTextures>
 
-export async function loadTourLighting(snow:boolean,length:number,fast=true){
-  const url=snow?new URL('./gi/tour-lapland.bin',import.meta.url):new URL('./gi/tour-fairground.bin',import.meta.url)
-  const extra=snow?new URL('./gi/visibility-lapland.bin',import.meta.url):new URL('./gi/visibility-fairground.bin',import.meta.url)
+export async function loadTourLighting(snow:boolean,length:number,fast=true,seed?:string){
+  const fire=!snow&&seed===bonfireSeed
+  const url=fire?new URL('./gi/tour-bonfire.bin',import.meta.url):snow?new URL('./gi/tour-lapland.bin',import.meta.url):new URL('./gi/tour-fairground.bin',import.meta.url)
+  const extra=fire?new URL('./gi/visibility-bonfire.bin',import.meta.url):snow?new URL('./gi/visibility-lapland.bin',import.meta.url):new URL('./gi/visibility-fairground.bin',import.meta.url)
   const [base,shadows]=await Promise.all([
     load(url,snow,length,false),
     fast?load(extra,snow,length,true).catch(error=>{console.warn('Using live shadows.',error)}):undefined,

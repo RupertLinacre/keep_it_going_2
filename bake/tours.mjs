@@ -18,20 +18,20 @@ const fastOnly=process.argv.includes('--fast-only')
 for(const target of fastOnly?['visibility']:['tours','visibility']){
   run(process.env.CXX||'c++',['-std=c++17','-O3','-ffp-contract=off','bake/'+target+'.cpp','-o','output/bake/'+target])
 }
-for(const snow of [true,false]){
-  const name=snow?'lapland':'fairground',path='output/bake/tour-'+name
+for(const name of process.argv.includes('--bonfire')?['bonfire']:['lapland','fairground','bonfire']){
+  const snow=name==='lapland',seed=name==='bonfire'?name:tourSeed,path='output/bake/tour-'+name
   const vector=()=>({value:new T.Vector2()})
-  const route=stream(tourSeed,snow,new T.ShaderMaterial(),{
+  const route=stream(seed,snow,new T.ShaderMaterial(),{
     stacks:{value:[]},rideCenter:vector(),swingCenter:vector()
   },true)
   const {journey}=route
   const p=journey.at(0)
   const {kit,models}=route.update(p)
-  if(!snow)route.animate(p,kit)
+  if(name==='fairground')route.animate(p,kit)
   const origin=new T.Matrix4().makeTranslation(p.piece.origin.x+p.x,0,p.piece.origin.z+p.z)
   // Include stationary architecture, track, ride frames and platforms.
   // Leave rotating parts, skaters and reindeer out of the static BVH.
-  const fixed=new Set(snow?[10,23,24,25]:[11,23,24,25,26,27,28,31,43])
+  const fixed=new Set(name==='bonfire'?[23]:snow?[10,23,24,25]:[11,23,24,25,26,27,28,31,43])
   const count=triangles(path,models.children.flatMap(group=>group.children),(info,i,mat)=>{
     const joint=info.getX(i),glow=info.getY(i),phase=info.getZ(i),zone=info.getW(i)
     if(joint>=5&&joint<=9)return {joint,emission:glow>=.5?glow:0}
@@ -44,7 +44,7 @@ for(const snow of [true,false]){
   })
   // Parameterise by distance so a paused, boosted or restarted train
   // always gets the same lighting. Both endpoints are independent.
-  const {length,duration}=tourStats(snow)
+  const {length,duration}=tourStats(snow,seed)
   const frames=poseCount(snow)
   const poses=new Float32Array(frames*5*16)
   const matrix=new T.Matrix4()

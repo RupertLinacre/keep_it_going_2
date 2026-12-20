@@ -35,6 +35,11 @@ uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
+  if(zone==5.&&phase!=-1.){
+    float gap=villageDistance+2.55-abs(phase);
+    if(phase<0.)return g*(.06+smoothstep(-4.,0.,gap));
+    return g*(.025+smoothstep(-2.,0.,gap)*(1.-smoothstep(2.,10.,gap)));
+  }
   if(zone==14.&&phase< -1.){
     float age=loopTravel+phase+2.;
     return g*smoothstep(0.,.32,age)*(1.-smoothstep(1.6,6.4,age));

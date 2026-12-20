@@ -1,6 +1,7 @@
 import './style.css'
 import {Quality} from './quality'
-import {tourStats,stationTime} from './journey'
+import {bonfireSeed} from './tour'
+import {tourStats,stationTime,tourSeed} from './journey'
 import {mathsUI} from './maths-ui'
 import {createRenderer} from './renderer'
 import {loadTourLighting,type TourLighting} from './tour-light'
@@ -13,19 +14,26 @@ const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
 
 const params=new URLSearchParams(location.search)
-const startInLapland=params.get('start')!=='fairground'
-let snow=startInLapland
+const worlds=[
+  {id:'lapland',name:'Twilight Lapland',label:'A Christmas sleigh coaster in a snowy village'},
+  {id:'fairground',name:'Midnight Midway',label:'A toy rollercoaster at a night fairground'},
+  {id:bonfireSeed,name:'Bonfire Night',label:'A toy train setting off fireworks above a lakeside bonfire festival'}
+]
+const first=Math.max(0,worlds.findIndex(w=>w.id===params.get('start')))
+let index=first
+const next=()=>(index+1)%worlds.length
+const seed=(i:number)=>worlds[i].id===bonfireSeed?bonfireSeed:tourSeed
+const snowy=(i:number)=>worlds[i].id==='lapland'
+const stats=(i:number)=>tourStats(snowy(i),seed(i))
 let time=stationTime,previousMetres=0,last=0,dirty=true
 function syncWorld(){
-  const name=snow?'Twilight Lapland':'Midnight Midway'
-  document.title='Keep it going! · '+name
-  canvas.setAttribute('aria-label',snow?
-    'A Christmas sleigh coaster in a snowy village':'A toy rollercoaster at a night fairground')
+  document.title='Keep it going! · '+worlds[index].name
+  canvas.setAttribute('aria-label',worlds[index].label)
 }
 function resetTrack(){
-  snow=startInLapland
+  index=first
   time=stationTime
-  previousMetres=-tourStats(snow).start
+  previousMetres=-stats(index).start
   last=0
   dirty=true
   syncWorld()
@@ -55,18 +63,18 @@ try{
   const fast=lighting!=='live'&&lighting!=='hybrid'
   const scene=createRenderer(canvas,fast)
   // Render immediately with live lighting. Fetch each tour at most once,
-  // and prepare the other one as we approach the covered station.
-  const compiled=new Map<boolean,{light:TourLighting,ready:number}>()
-  const requested=new Set<boolean>()
-  function prepare(world:boolean){
+  // and prepare the next one as we approach the covered station.
+  const compiled=new Map<number,{light:TourLighting,ready:number}>()
+  const requested=new Set<number>()
+  function prepare(world:number){
     if(requested.has(world)||lighting==='live')return
     requested.add(world)
-    loadTourLighting(world,tourStats(world).length,fast).then(light=>{
+    loadTourLighting(snowy(world),stats(world).length,fast,seed(world)).then(light=>{
       compiled.set(world,{light,ready:performance.now()})
-      if(snow===world)dirty=true
+      if(index===world)dirty=true
     }).catch(error=>console.warn('Using live lighting for this tour.',error))
   }
-  prepare(snow)
+  prepare(index)
   function setQuality(){
     adaptive.reset(quality.value==='auto'?(document.body.classList.contains('touch')?1:2):Number(quality.value))
     dirty=true
@@ -97,12 +105,12 @@ try{
       if(delta>0){
         if(quality.value==='auto')adaptive.observe(now-last)
         time+=delta
-        const world=tourStats(snow)
-        if(time>=world.duration-15)prepare(!snow)
+        const world=stats(index)
+        if(time>=world.duration-15)prepare(next())
         if(time>=world.duration){
           previousMetres+=world.length
           time-=world.duration
-          snow=!snow
+          index=next()
           syncWorld()
         }
         dirty=true
@@ -111,9 +119,9 @@ try{
     last=maths.waiting?0:now
     if(dirty){
       scene.boost.value=maths.boost
-      const data=compiled.get(snow)
+      const data=compiled.get(index)
       const blend=data?Math.max(0,Math.min(1,(now-data.ready)/450)):0
-      const pass=scene.render(time,snow,2,undefined,undefined,adaptive.level,true,data?.light,blend)!
+      const pass=scene.render(time,snowy(index),2,undefined,seed(index),adaptive.level,true,data?.light,blend)!
       maths.update(previousMetres+pass.metres)
       const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
       if(quality.options[0].text!==label)quality.options[0].text=label

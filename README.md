@@ -1,7 +1,7 @@
 # Keep it going! · Miniature railways
 
-Practise times tables on a miniature rollercoaster through a night fairground
-and a Christmas village. Works on desktop, tablet and phone browsers with
+Practise times tables on a miniature rollercoaster through a Christmas village,
+a night fairground and a lakeside fireworks festival. Works on desktop, tablet and phone browsers with
 WebGL 2 and floating-point colour buffers.
 
 ## Running locally
@@ -72,9 +72,10 @@ High on desktop, then adapts to frame time.
 
 ## World tour
 
-Twilight Lapland leads into Midnight Midway. Each world has a fixed open track.
+Twilight Lapland leads into Midnight Midway, then Bonfire Night, then back
+to Lapland. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
-train goes through the station into the next world, alternating indefinitely.
+train goes through the station into the next world, repeating the tour indefinitely.
 Distance and streak continue through the station. Your answers set the pace.
 
 - **Midnight Midway** starts at the main gate. The train passes the Sizzler
@@ -90,6 +91,12 @@ Distance and streak continue through the station. Your answers set the pace.
   a miniature bell tower. After the Christmas tree spiral and summit
   fireworks, the sleigh sweeps through the lantern festival
   before meeting the reindeer for a flight over the village.
+- **[Bonfire Night](https://rupertlinacre.com/keep_it_going_2/?start=bonfire)**
+  opens with a welcome salute. The train spirals around a log fire, loops
+  around a spinning Catherine wheel and climbs a ridge above falling sparks.
+  The hoops catch fire as the cars pass through them and roll upside down.
+  After crossing the boating lake the train doubles back for the finale.
+  High quality adds reflections of the fireworks on the water.
 
 The Lapland station walk leads past the skating pond to the clock square.
 Narrower lanes join the market stalls and all 24 village doorsteps.
@@ -132,7 +139,15 @@ keep the ice sparkles, glass highlights and swirling snow.
 
 `tour.ts` defines the route, ride positions and activation distances.
 `promenade.ts` lays out the fairground paths, stalls and queues.
-`tour-scenery.ts` places the remaining scenery. Each world shares one ground
+`tour-scenery.ts` places the remaining scenery.
+`bonfire-route.ts` lays out the festival, with its scenery in `bonfire.ts`.
+`fire-score.ts` places effects by distance along the rails. The route clock
+converts each trigger to the instant the lead car reaches it. `fire-show.ts`
+evaluates particle positions from elapsed ride time on the GPU so the show
+pauses and restarts with the train. Eco and Balanced reduce particle counts.
+Six local lights follow fires, jets and bursts, tinting the track and town.
+
+Each world shares one ground
 lightmap across its districts. The camera and local lighting follow the
 train in both horizontal axes, keeping the whole layout available for
 return passes. The next world replaces it inside the covered station.
@@ -144,7 +159,7 @@ iris transition covers the change between the coaster and sleigh.
 The default fast renderer starts with live lighting. Workers download the
 current world's indirect light and shadow data in parallel. The indirect
 light fades in over 450 ms. The next world loads during the final 15 seconds
-of the ride. Both sets of textures are reused on later visits. Missing or
+of the ride. These textures are reused on later visits. Missing or
 incompatible data falls back to live rendering.
 
 For comparison, append `?lighting=hybrid` for the previous renderer with
@@ -153,7 +168,8 @@ to skip the downloads entirely. The fairground accepts the same options,
 for example `?start=fairground&lighting=hybrid`.
 
 Run `npm run bake:tours` after editing the track, fixed scenery, steady
-lights or train. This requires Node 24 and a C++17 compiler (`CXX` defaults
+lights or train. To update only Bonfire Night use `npm run bake:tours -- --bonfire`.
+This requires Node 24 and a C++17 compiler (`CXX` defaults
 to `c++`). Commit both `src/gi/tour-*.bin` and `src/gi/visibility-*.bin`.
 Use `npm run bake:fast` to rebuild just the shadows and lamp profiles when
 changing the direct light model. GitHub Pages serves the generated files
@@ -165,8 +181,8 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   illumination for the models. It excludes moving attractions and staged
   lighting cues from the stationary scene.
 - The browser blends adjacent train volumes in linear light using distance
-  along the open route. There are 512 poses in Lapland and 288 in the
-  fairground. Both endpoint poses are independent. Eco keeps the ground
+  along the open route. There are 512 poses in Lapland and 288 each in the
+  fairground and Bonfire Night. Both endpoint poses are independent. Eco keeps the ground
   map and moving train light but skips the scenery volume lookup.
 - The fast renderer projects the stationary scenery into a moon shadow
   map and ray traces headlamp depth at each train pose offline. During
@@ -179,7 +195,8 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   joint and accumulates it in a directional grid. Tree activation, ride
   chases, glitter, smoke, lanterns and answer boosts remain live. Small
   pools and highlights can merge when bulbs are close together.
-- The new maps add 1.04 MB for Lapland and 0.56 MB for the fairground.
+- The visibility maps add 1.04 MB for Lapland, 0.56 MB for the fairground
+  and 1.00 MB for Bonfire Night.
   Camera, geometry and output resolution are unchanged. See the
   [benchmark](docs/renderer-history.md#compiled-shadows-and-direct-light)
   for measurements and instructions to reproduce them.

@@ -7,7 +7,7 @@ const {smoothstep}=T.MathUtils
 
 // Bake a seamless turbulence tile once. Each expanding puff samples it
 // at a different angle and speed instead of evaluating noise per fragment.
-function turbulence(){
+export function turbulence(){
   const size=128,data=new Uint8Array(size*size),field=new Float32Array(size*size)
   let seed=319
   for(let n=4;n<=64;n*=2){

@@ -27,6 +27,22 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   x-=.51*Math.sign(worldX)*Math.max(0,Math.abs(worldX)-21)
   z+=.64*Math.max(0,-worldZ-29)
   z-=.36*Math.max(0,worldZ-18)
+  if(piece.cues){
+    const c=piece.cues
+    // Ahead of the train leave room for the descending stars. Bring the
+    // camera down on the ridge and again for the last lakeside volley.
+    x=.72*x+.28*p.x
+    z=.72*z+.28*(p.z-6)
+    y=5.3+.53*p.y
+    const around=smoothstep(d,c.spiral-32,c.spiral)*smoothstep(c.village-d,-25,0)
+    hold(-24+(p.x+24)*.29,8.2,8+(p.z-9)*.22,1.09,around)
+    const wheel=smoothstep(d,c.wheel-28,c.wheel)*smoothstep(c.ridge-d,-26,0)
+    hold(-6,8,-39,1.02,wheel)
+    sky=Math.max(smoothstep(d,c.ridge+8,c.ridge+38)*smoothstep(c.forge-d,4,28),
+      smoothstep(d,c.finale-24,c.finale+7)*smoothstep(length-d,4,21))
+    y+=sky*3.4
+    zoom+=.13*sky
+  }
   if(piece.district==='midway'){
     // Let the train cross the foreground and round the slide while
     // keeping both of the family rides in the same view.
