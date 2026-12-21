@@ -45,9 +45,16 @@ done
 
 By default, rides start in the Christmas village. The sleigh waits at the
 station until you answer the first sum correctly. Keep
-answering to boost the train or sleigh. The yellow momentum bar turns red
-when you have less than three seconds left to coast.
+answering to boost the train or sleigh. Build up speed before a climb.
+Gravity pulls you down the drops and can take you above the powered
+speed limit. The yellow momentum bar turns red when the track ahead
+would bring you to a stop in less than three seconds.
 
+- Answer again in under **2.5 seconds** to chain quick answers. Each
+  extra answer adds 20% to the energy of the boost, up to +80%, and
+  raises the powered speed limit from 23 m/s to as much as 28 m/s.
+  The chime keeps rising for the entire chain. A slower answer starts
+  a new chain without breaking your accuracy streak.
 - The **Settings** cog opens the times tables picker. Tables 2–12 are
   selected by default. Only selecting the 1 table allows 1 in either
   position. A single table starts with its lowest multiplier (for
@@ -65,7 +72,7 @@ when you have less than three seconds left to coast.
 
 On a phone or tablet the keypad sits below the track in portrait and
 beside it in landscape. You can rotate mid-answer. An amber underline
-warns when momentum is low. The solved count stays beside the railway.
+warns when momentum is low. Speed and the solved count stay beside the railway.
 Choose **Settings → Display settings** to adjust lighting quality
 and background light. Auto starts at Balanced on touch devices and
 High on desktop, then adapts to frame time.

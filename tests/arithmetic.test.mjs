@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {MathsRide,allTables,levels,questions,tablesFor} from '../src/arithmetic.ts'
+import {MathsRide,allTables,chimePitch,levels,questions,tablesFor} from '../src/arithmetic.ts'
 import {Journey,randomFor,stationTime,tourSeed,tourStats} from '../src/journey.ts'
 
 // A fixed shuffle starts with 12 × 12, 11 × 12, 10 × 12.
@@ -66,7 +66,7 @@ test('the first correct answer launches, stays visible for 350 ms and never swal
   type(g,'32')
   assert.equal(g.correct,2)
   assert.equal(g.score,210)
-  assert.equal(g.momentum,1)
+  assert.ok(g.speed>16.5&&g.momentum<1)
   g.advance(.36)
   assert.equal(g.digits,'')
   assert.deepEqual(g.shown,[10,12])
@@ -87,6 +87,7 @@ test('typos can be edited, explicit wrong guesses reset the streak and retry the
   type(g,'99')
   assert.equal(g.input('Enter'),'retry')
   assert.equal(g.streak,0)
+  assert.equal(g.quick,0)
   assert.equal(g.bestStreak,2)
   assert.equal(g.momentum,charge)
   assert.equal(g.digits,'')
@@ -101,17 +102,17 @@ test('difficulty changes coasting time, pausing freezes answers and momentum, an
   for(const i of levels.keys()){
     const g=fixedRide(i)
     type(g,'144')
-    const coast=g.remaining
+    const coast=g.coastingTime()
     assert.ok(coast<previous)
     previous=coast
     g.pause()
     type(g,'132')
     assert.equal(g.advance(20),0)
-    assert.equal(g.remaining,coast)
+    assert.equal(g.coastingTime(),coast)
     assert.equal(g.correct,1)
     g.resume()
     g.advance(coast-1)
-    assert.ok(g.remaining<3)
+    assert.ok(g.coastingTime()<3)
     assert.equal(g.state,'riding')
     assert.ok(g.advance(2)>0)
     assert.equal(g.momentum,0)
@@ -126,12 +127,12 @@ test('boosting changes actual travel, with the same stopping point independent o
   function coast(hz,boost){
     const g=fixedRide()
     type(g,'144')
-    let time=0
+    let distance=0
     for(let i=0;i<hz*20;i++){
       if(i===hz*4&&boost)type(g,'132')
-      time+=g.advance(1/hz)
+      distance+=g.advance(1/hz)
     }
-    return time
+    return distance
   }
   const slow=coast(15,true)
   assert.ok(Math.abs(coast(144,true)-slow)<1e-8)
@@ -145,5 +146,90 @@ test('tour distance excludes the initial station and remains continuous at both 
     assert.equal(route.at(stationTime).metres,start)
     assert.ok(Math.abs(route.at(duration-.0001).metres-length)<.01)
     assert.equal(new Journey(tourSeed,snow,true).at(0).metres,0)
+  }
+})
+
+function solve(game){
+  type(game,String(game.shown[0]*game.shown[1]))
+}
+
+test('quick answers add energy and keep raising pitch beyond the fifth note',()=>{
+  const g=fixedRide()
+  for(let i=1;i<=12;i++){
+    if(i>1)g.advance(1)
+    const before=g.speed
+    solve(g)
+    assert.equal(g.quick,i)
+    assert.equal(g.bonus,Math.min(80,(i-1)*20))
+    if(i===2)assert.ok(Math.abs((g.speed**2-before**2)/2-110*1.2)<1e-8)
+  }
+  assert.equal(g.speed,28)
+  for(let i=2;i<=1000;i++)assert.ok(chimePitch(i)>chimePitch(i-1))
+  g.advance(2.5)
+  assert.equal(g.quick,0)
+  assert.equal(g.bonus,0)
+  const before=g.speed
+  solve(g)
+  assert.equal(g.quick,1)
+  assert.equal(g.streak,13)
+  assert.ok(g.speed>=before)
+})
+
+test('the quick window counts active time including slow frames and survives a pause',()=>{
+  const g=fixedRide()
+  solve(g)
+  g.advance(2.4)
+  g.pause()
+  g.advance(30)
+  g.resume()
+  g.advance(.09)
+  solve(g)
+  assert.equal(g.quick,2)
+  g.advance(.1,undefined,2.6)
+  solve(g)
+  assert.equal(g.quick,1)
+  assert.equal(g.streak,3)
+})
+
+test('the stopping warning anticipates hills and a drop can exceed powered top speed',()=>{
+  const uphill=()=>.75,downhill=()=>-.75
+  const g=fixedRide()
+  solve(g)
+  assert.ok(g.coastingTime(uphill,3)<3)
+  assert.equal(g.coastingTime(downhill,3),3)
+  const launch=g.speed
+  g.advance(1)
+  assert.ok(g.speed<launch)
+  g.advance(3,downhill)
+  assert.ok(g.speed>28)
+  const fast=g.speed
+  solve(g)
+  assert.equal(g.speed,fast)
+  g.advance(1,uphill)
+  assert.ok(g.speed<fast)
+  assert.equal(g.peakSpeed,fast)
+  assert.ok(g.advance(10,uphill)>0)
+  assert.equal(g.state,'over')
+  assert.equal(g.advance(2,downhill),0)
+})
+
+test('a steady three-second cadence clears each route, with cues and motion independent of frame rate',()=>{
+  for(const [snow,seed] of [[true,tourSeed],[false,tourSeed],[false,'bonfire']]){
+    const track=tourStats(snow,seed)
+    const route=new Journey(seed,!snow,true)
+    function run(hz){
+      const g=fixedRide()
+      let position=track.start
+      const grade=ahead=>track.grade(position+ahead)
+      for(let frame=0;frame<hz*90&&position<track.length;frame++){
+        if(frame%(hz*3)===0)solve(g)
+        if(frame%hz===0)assert.ok(Math.abs(route.at(track.timeAt(position)).metres-position)<1e-6)
+        position+=g.advance(1/hz,grade)
+        assert.equal(g.state,'riding')
+      }
+      assert.ok(position>=track.length)
+      return g.peakSpeed
+    }
+    assert.ok(Math.abs(run(15)-run(144))<1e-6)
   }
 })

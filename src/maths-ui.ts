@@ -1,4 +1,4 @@
-import {allTables,levels,MathsRide,tablesFor} from './arithmetic.ts'
+import {allTables,chimePitch,type Grade,levels,MathsRide,tablesFor} from './arithmetic.ts'
 import './maths.css'
 
 const find=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
@@ -10,7 +10,7 @@ function write(key:string,value:unknown){
   try{localStorage.setItem(key,JSON.stringify(value))}catch{/* Private browsing. */}
 }
 
-export function mathsUI(resetTrack:()=>void){
+export function mathsUI(resetTrack:()=>void,grade:Grade){
   const saved=read(setupKey)
   let tables=tablesFor(saved?.tables)
   let level=Number.isInteger(saved?.level)&&levels[saved.level]?Number(saved.level):2
@@ -26,12 +26,12 @@ export function mathsUI(resetTrack:()=>void){
     if(!sound||!window.AudioContext)return
     const ctx=audio??=new AudioContext()
     if(ctx.state==='suspended')void ctx.resume()
-    const pitch=523.25*2**([0,2,4,7,9][(ride.streak-1)%5]/12)
+    const pitch=chimePitch(ride.quick)
     for(const [i,hz] of (success?[pitch,pitch*1.5]:[246,196]).entries()){
       const osc=ctx.createOscillator(),amp=ctx.createGain(),t=ctx.currentTime+i*.078
       osc.frequency.value=hz
       amp.gain.setValueAtTime(0,t)
-      amp.gain.linearRampToValueAtTime(.064,t+.012)
+      amp.gain.linearRampToValueAtTime(.064*Math.min(1,Math.sqrt(880/hz)),t+.012)
       amp.gain.exponentialRampToValueAtTime(.0001,t+.35)
       osc.connect(amp).connect(ctx.destination)
       osc.start(t);osc.stop(t+.38)
@@ -51,7 +51,8 @@ export function mathsUI(resetTrack:()=>void){
     find('answer').textContent=ride.digits||'?'
     challenge.dataset.feedback=ride.feedback
     const hint=pad.hidden?'Type the answer to start':'Tap the answer to start'
-    prompt.textContent=ride.feedback==='correct'?'⚡ Boost!':ride.feedback==='retry'?'Try again':
+    const boost=ride.bonus?'⚡ Quick ×'+ride.quick+' · +'+ride.bonus+'% boost':'⚡ Boost!'
+    prompt.textContent=ride.feedback==='correct'?boost:ride.feedback==='retry'?'Try again':
       ride.state==='ready'?hint:ride.answer.length===3?'Check your answer':''
     find('solved').textContent=String(ride.correct)
     find('streak').textContent=String(ride.streak)
@@ -162,6 +163,7 @@ export function mathsUI(resetTrack:()=>void){
     const [a,b]=ride.shown
     find('summary').textContent=over?'The train stopped. '+a+' × '+b+' = '+a*b+'.':
       levels[level]+' · '+distance.toLocaleString()+' m'
+    find('summary').textContent+=' · Top speed '+Math.round(ride.peakSpeed*3.6)+' km/h'
     find('total').textContent=String(ride.correct)
     find('bestStreak').textContent=String(ride.bestStreak)
     find('score').textContent=ride.score.toLocaleString()
@@ -206,7 +208,8 @@ export function mathsUI(resetTrack:()=>void){
   })
   function advance(dt:number){
     const feedback=ride.feedback,fact=ride.shown
-    const delta=ride.advance(dt)
+    // A slow frame should not teleport the train or extend a quick run.
+    const delta=ride.advance(Math.min(.1,dt),grade,dt)
     if(feedback!==ride.feedback||fact!==ride.shown)question()
     return delta
   }
@@ -220,12 +223,14 @@ export function mathsUI(resetTrack:()=>void){
       rail.setAttribute('aria-valuenow',percent)
       meter.style.transform='scaleX('+ride.momentum+')'
     }
-    const low=ride.remaining<3
+    const low=ride.coastingTime(grade,3)<3
     if(power.classList.contains('low')!==low){
       power.classList.toggle('low',low)
       challenge.classList.toggle('low',low)
-      find('powerLabel').textContent=low?'Boost now!':'Momentum'
     }
+    const label=find('powerLabel')
+    const speed=low?'Boost now!':Math.round(ride.speed*3.6)+' km/h'
+    if(label.textContent!==speed)label.textContent=speed
     if(ride.state==='over'&&!card.open)report(travelled)
   }
   return {advance,update,get boost(){return ride.boost},

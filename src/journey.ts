@@ -396,21 +396,49 @@ export function section(seed:string,id:number,fairground=false,tour=false){
 }
 export type Section=ReturnType<typeof section>
 
-// World boundaries use the same arc-length clock as the train. Keep the
-// small timetable, leaving scenery and lighting in the streaming window.
+// The train travels in metres. Convert back to the authored clock only for
+// rendering, so lighting, camera and ride cues still follow the same rails.
 export const tourSeed='tour'
-const timetable=new Map<string,{duration:number,length:number,start:number}>()
 export const stationTime=.87
+function buildTourStats(snow:boolean,seed:string){
+  const parts=districts(snow,seed).map((_,i)=>section(seed,i,!snow,true))
+  const length=parts.reduce((n,p)=>n+p.length,0)
+  const duration=parts.reduce((n,p)=>n+p.duration,0)
+  const start=parts[0].distance(stationTime)
+  function timeAt(d:number){
+    let elapsed=0
+    for(const part of parts){
+      if(d<=part.length)return elapsed+part.timeAt(d)
+      d-=part.length
+      elapsed+=part.duration
+    }
+    return duration
+  }
+
+  // Sample every 25 cm once, including inversions and section joins. The
+  // average grade under the whole train is the height difference between
+  // its ends divided by its length along the rails.
+  const steps=Math.ceil(length*4),scale=steps/length
+  const heights=new Float32Array(steps+1)
+  let part=0,offset=0
+  for(let i=0;i<=steps;i++){
+    const d=i/scale
+    while(part+1<parts.length&&d>offset+parts[part].length)offset+=parts[part++].length
+    heights[i]=parts[part].point(d-offset).y+parts[part].origin.y
+  }
+  function height(d:number){
+    const k=Math.max(0,Math.min(steps,d*scale)),i=Math.min(steps-1,Math.floor(k))
+    return heights[i]+(heights[i+1]-heights[i])*(k-i)
+  }
+  function grade(d:number){
+    return (height(d+leadOffset)-height(d-leadOffset))/(2*leadOffset)
+  }
+  return {duration,length,start,timeAt,grade}
+}
+const timetable=new Map<string,ReturnType<typeof buildTourStats>>()
 export function tourStats(snow:boolean,seed=tourSeed){
   const key=districts(snow,seed)[0]
-  if(!timetable.has(key)){
-    const parts=districts(snow,seed).map((_,i)=>section(seed,i,!snow,true))
-    timetable.set(key,{
-      duration:parts.reduce((n,p)=>n+p.duration,0),
-      length:parts.reduce((n,p)=>n+p.length,0),
-      start:parts[0].distance(stationTime)
-    })
-  }
+  if(!timetable.has(key))timetable.set(key,buildTourStats(snow,seed))
   return timetable.get(key)!
 }
 export function tourDuration(snow:boolean){return tourStats(snow).duration}

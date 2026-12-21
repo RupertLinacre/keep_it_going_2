@@ -120,9 +120,13 @@ body[data-ride=ready] :is(#dashboard,#hold){display:none}
 .touch #tools svg{width:21px;height:21px}
 .touch #dashboard{
   left:auto;right:9px;bottom:9px;transform:none;padding:6px 12px;
-  background:#151036dd;pointer-events:none
+  background:#151036dd;pointer-events:none;gap:10px
 }
-.touch #dashboard>:not(#count){display:none}
+.touch #dashboard>:not(#count,#power),.touch #power :is(svg,.rail){display:none}
+.touch #powerLabel{
+  font-size:13px;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;
+  border-right:1px solid #ffffff40;padding-right:10px;color:inherit
+}
 .touch #count{flex-direction:row;align-items:baseline;gap:4px}
 .touch #count strong,.touch #count span{font-size:13px;letter-spacing:0;text-transform:none}
 .touch #controlPanel{

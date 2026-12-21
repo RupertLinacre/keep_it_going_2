@@ -30,6 +30,19 @@ export function questions(tables:number[],random=Math.random){
   }
 }
 
+export type Grade=(ahead:number)=>number
+const flat:Grade=()=>0
+const quickWindow=2.5
+const step=1/120
+const openingNotes=[0,2,4,7,9]
+export function chimePitch(quick:number){
+  // Keep the first five notes, then make the intervals progressively
+  // smaller so even a very long run keeps rising within a gentle range.
+  if(quick<=5)return 523.25*2**(openingNotes[Math.max(0,quick-1)]/12)
+  const extra=quick-5
+  return 880+2200*extra/(extra+16)
+}
+
 export class MathsRide {
   private next:()=>Fact
   private drag:number
@@ -42,17 +55,22 @@ export class MathsRide {
   score=0
   streak=0
   bestStreak=0
-  momentum=0
+  speed=0
+  peakSpeed=0
+  quick=0
+  private quickLeft=0
+  private carry=0
+  get bonus(){return 20*Math.min(4,Math.max(0,this.quick-1))}
+  get momentum(){return Math.min(1,this.speed/32)}
   feedback:'correct'|'retry'|''=''
   constructor(tables:number[],level:number,random=Math.random){
     this.next=questions(tables,random)
     this.fact=this.next()
-    this.drag=.075*(resistance[level]??1)
+    this.drag=resistance[level]??1
   }
   get shown(){return this.accepted??this.fact}
   get digits(){return this.accepted?String(this.accepted[0]*this.accepted[1]):this.answer}
   get boost(){return this.feedback==='correct'?(this.feedbackTime/.72)**2:0}
-  get remaining(){return Math.log1p(this.momentum/.6)/this.drag}
   pause(){if(this.state==='riding')this.state='paused'}
   resume(){if(this.state==='paused')this.state='riding'}
 
@@ -67,7 +85,15 @@ export class MathsRide {
     this.feedback=''
     if(!this.answer)return
     if(Number(this.answer)===this.fact[0]*this.fact[1]){
-      this.momentum=this.state==='ready'?.72:Math.min(1,this.momentum+.34)
+      this.quick++
+      this.quickLeft=quickWindow
+      // Add kinetic energy. A quick run raises both the energy per answer
+      // and the powered speed limit. A descent can carry us faster still.
+      const energy=110*(1+this.bonus/100)
+      const limit=23+this.bonus*.0625
+      const boosted=Math.min(limit,Math.sqrt(this.speed**2+2*energy))
+      this.speed=this.state==='ready'?16.5:Math.max(this.speed,boosted)
+      this.peakSpeed=Math.max(this.peakSpeed,this.speed)
       this.state='riding'
       this.streak++
       this.correct++
@@ -77,6 +103,7 @@ export class MathsRide {
       this.fact=this.next()
       this.feedback='correct'
     }else if(key==='Enter'){
+      this.quick=this.quickLeft=0
       this.streak=0
       this.feedback='retry'
     }else return
@@ -85,23 +112,43 @@ export class MathsRide {
     return this.feedback
   }
 
-  // Integrate rolling resistance plus speed-dependent drag exactly.
-  // Return seconds on the railway's own clock, preserving the speed
-  // profile through hills, inversions, the lanterns and flight cues.
-  advance(dt:number){
+  // Integrate along the rail in metres and seconds. Use the same model for
+  // the warning, so a nearby summit or drop can change the time to a stop.
+  private coast(steps:number,h:number,grade:Grade){
+    let speed=this.speed,peak=speed,distance=0,seconds=0
+    for(let i=0;i<steps&&speed>0;i++){
+      const gravity=-9.81*grade(distance+speed*h*.5)
+      // Keep the original high-speed drag coefficient, with a rolling
+      // resistance floor so a nearly stationary train stops cleanly.
+      const acceleration=gravity-this.drag*(1+.0016*speed*speed)
+      const dt=acceleration*h<=-speed?-speed/acceleration:h
+      const next=dt<h?0:Math.max(0,speed+acceleration*h)
+      distance+=(speed+next)*.5*dt
+      seconds+=dt
+      speed=next
+      peak=Math.max(peak,speed)
+    }
+    return {distance,speed,peak,seconds}
+  }
+  coastingTime(grade=flat,limit=90){
+    return this.coast(Math.ceil(limit*32),1/32,grade).seconds
+  }
+  advance(dt:number,grade=flat,elapsed=dt){
     if(this.state==='over'||this.state==='paused'||dt<=0)return 0
-    this.feedbackTime=Math.max(0,this.feedbackTime-dt)
+    this.feedbackTime=Math.max(0,this.feedbackTime-elapsed)
     if(this.feedbackTime<=.37)this.accepted=undefined
     if(!this.feedbackTime)this.feedback=''
     if(this.state==='ready')return 0
-    const remaining=this.remaining
-    const t=Math.min(dt,remaining)
-    const loss=-(this.momentum+.6)*Math.expm1(-this.drag*t)
-    this.momentum=Math.max(0,this.momentum-loss)
-    if(dt>=remaining){
-      this.momentum=0
-      this.state='over'
-    }
-    return 2*(loss/this.drag-.6*t)
+    this.quickLeft=Math.max(0,this.quickLeft-elapsed)
+    if(this.quickLeft<1e-9)this.quick=0
+    // Fixed substeps make coasting independent of display refresh rate.
+    this.carry+=dt
+    const steps=Math.floor((this.carry+1e-10)/step)
+    this.carry-=steps*step
+    const result=this.coast(steps,step,grade)
+    this.speed=result.speed
+    this.peakSpeed=Math.max(this.peakSpeed,result.peak)
+    if(!this.speed)this.state='over'
+    return result.distance
   }
 }

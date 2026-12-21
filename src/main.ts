@@ -1,7 +1,7 @@
 import './style.css'
 import {Quality} from './quality'
 import {bonfireSeed} from './tour'
-import {tourStats,stationTime,tourSeed} from './journey'
+import {tourStats,tourSeed} from './journey'
 import {mathsUI} from './maths-ui'
 import {createRenderer} from './renderer'
 import {loadTourLighting,type TourLighting} from './tour-light'
@@ -25,20 +25,24 @@ const next=()=>(index+1)%worlds.length
 const seed=(i:number)=>worlds[i].id===bonfireSeed?bonfireSeed:tourSeed
 const snowy=(i:number)=>worlds[i].id==='lapland'
 const stats=(i:number)=>tourStats(snowy(i),seed(i))
-let time=stationTime,previousMetres=0,last=0,dirty=true
+let position=0,previousMetres=0,last=0,dirty=true
 function syncWorld(){
   document.title='Keep it going! · '+worlds[index].name
   canvas.setAttribute('aria-label',worlds[index].label)
 }
 function resetTrack(){
   index=first
-  time=stationTime
-  previousMetres=-stats(index).start
+  position=stats(index).start
+  previousMetres=-position
   last=0
   dirty=true
   syncWorld()
 }
-const maths=mathsUI(resetTrack)
+function grade(ahead:number){
+  const world=stats(index),d=position+ahead
+  return d<world.length?world.grade(d):stats(next()).grade(d-world.length)
+}
+const maths=mathsUI(resetTrack,grade)
 resetTrack()
 
 const full=find<HTMLButtonElement>('full')
@@ -100,16 +104,16 @@ try{
   }).observe(canvas)
   function tick(now:number){
     if(!maths.waiting){
-      const dt=last?Math.min(.1,(now-last)/1000):0
+      const dt=last?(now-last)/1000:0
       const delta=maths.advance(dt)
       if(delta>0){
         if(quality.value==='auto')adaptive.observe(now-last)
-        time+=delta
+        position+=delta
         const world=stats(index)
-        if(time>=world.duration-15)prepare(next())
-        if(time>=world.duration){
+        if(position>=world.length-250)prepare(next())
+        if(position>=world.length){
           previousMetres+=world.length
-          time-=world.duration
+          position-=world.length
           index=next()
           syncWorld()
         }
@@ -121,8 +125,8 @@ try{
       scene.boost.value=maths.boost
       const data=compiled.get(index)
       const blend=data?Math.max(0,Math.min(1,(now-data.ready)/450)):0
-      const pass=scene.render(time,snowy(index),2,undefined,seed(index),adaptive.level,true,data?.light,blend)!
-      maths.update(previousMetres+pass.metres)
+      scene.render(stats(index).timeAt(position),snowy(index),2,undefined,seed(index),adaptive.level,true,data?.light,blend)
+      maths.update(previousMetres+position)
       const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
       if(quality.options[0].text!==label)quality.options[0].text=label
       status.hidden=true
