@@ -149,11 +149,21 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   // Reuse the original flight cues in the shorter foreground valley.
   const flightPhase=(x:number)=>x*width/span+(flight==='takeoff'?-28:28)
   const flightSteps=560
+  function traceInsert(route:ReturnType<typeof openingCircuit>){
+    const {before,after,sample,kind,center,right}=route
+    line(Math.ceil(before.metres*9),before)
+    const enter=points.length-1
+    line(480,sample)
+    const leave=points.length-1
+    line(Math.ceil(after.metres*9),after)
+    return {kind,center,right,enter,leave}
+  }
+  let insert:ReturnType<typeof traceInsert>|undefined
   const markers=fire?fireRoute(points):null
   if(markers){
     stunts.push({first:markers.wheel,last:markers.ridge,x:-6})
   }else if(circuit){
-    line(1800,openingCircuit(!fairground))
+    insert=traceInsert(openingCircuit(!fairground))
   }else if(district==='tunnel'){
     line(56,u=>new Vector3(width*(u-.5),base,6))
   }else if(flight){
@@ -169,7 +179,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     points.push(...custom.points)
     stunts.push(...custom.holds)
   }else if(christmas){
-    if(tour)line(1450,treeApproach())
+    if(tour)insert=traceInsert(treeApproach())
     else line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
     wind(0,480*fir.turns,spiral)
     if(tour)line(920,treeDescent())
@@ -187,7 +197,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
       const z=center-side*lane
       return new Vector3(side*28*u,base+1.95*Math.sin(Math.PI*bend)**2,z+(6-z)*bend)
     }
-    if(tour)line(680,wheelApproach())
+    if(tour)insert=traceInsert(wheelApproach())
     else line(210,u=>approach(1-u,-1))
     wind(0,520,u=>{
       const a=tau*u
@@ -287,6 +297,8 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return lo
   }
   const length=lengths.at(-1)!,duration=times.at(-1)!
+  const inversion=insert?{kind:insert.kind,center:insert.center,right:insert.right,
+    entry:lengths[insert.enter],exit:lengths[insert.leave]}:null
   const cues=markers?Object.fromEntries(fireStops.map(name=>[name,lengths[markers[name]]])) as Record<FireStop,number>:null
   function timeAt(s:number){
     const i=locate(lengths,s)
@@ -309,6 +321,10 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     const p=point(s)
     const t=s<=0?new Vector3(startDir,0,0):s>=length?new Vector3(endDir,0,0):point(s+.12).sub(point(s-.12)).normalize()
     // The usual yaw/pitch frame flips at a vertical tangent.
+    if(inversion?.kind==='loop'&&s>=inversion.entry&&s<=inversion.exit){
+      const right=inversion.right.clone().addScaledVector(t,-t.dot(inversion.right)).normalize()
+      return {p,t,right,up:right.clone().cross(t)}
+    }
     const westLoop=cues&&s>=cues.lakeLoop&&s<=cues.returnBend
     const inverted=district==='wheel'||fire?westLoop||s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
       custom||kind==='loop'||kind==='double'
@@ -325,6 +341,14 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   function frame(s:number){
     const {p,t,right,up}=reference(s)
     let bank=roll(s)
+    if(inversion?.kind==='corkscrew'){
+      const edge=Math.max(inversion.entry-s,s-inversion.exit)
+      if(edge<=0){
+        const radial=inversion.center.clone().sub(p)
+        radial.x=0
+        bank=Math.atan2(radial.dot(right),radial.dot(up))
+      }else bank*=ease(Math.min(1,edge/4))
+    }
     if(cues&&s>cues.roll&&s<cues.shore){
       const u=(s-cues.roll)/(cues.shore-cues.roll)
       bank=tau*u-Math.sin(tau*u)
@@ -392,7 +416,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     cave:crossing(cave.x,cave.z),globe:crossing(globe.x,globe.z+globe.railZ)
   }:null
   const tree=christmas?treeClimb():null
-  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,follow,crossings,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,inversion,follow,crossings,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 

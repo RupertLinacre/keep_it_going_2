@@ -99,7 +99,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     lamp(-39,-20)
     lamp(-22,-16)
     tree(-41,-17,5)
-    for(const [x,z] of [[-29,-20],[-15,-21],[-37,-12],[-46,-23],[18,-31],[22,-14]]){
+    for(const [x,z] of [[-29,-20],[-15,-21],[-37,-12],[-46,-23],[19,-27],[22,-14]]){
       tree(x,z,4.3+.7*Math.cos(x))
     }
     for(let i=0;i<7;i++)village.gift(k,-24+i*1.12,-21+.7*Math.cos(i*3),.7+.19*Math.sin(4*i),[0xd03845,aqua,plum][i%3])

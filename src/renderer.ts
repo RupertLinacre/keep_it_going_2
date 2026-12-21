@@ -450,8 +450,8 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
     u.lanternSky.value=skyward
     const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
     const twist=pass?.view?.twist??0
-    const tilt=48+17*twist-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+36*grotto+54*festival-70*twist
+    const tilt=48+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)

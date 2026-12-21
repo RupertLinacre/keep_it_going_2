@@ -15,7 +15,7 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const q=point(d+1.6*i)
     x+=q.x/17;z+=q.z/17;y+=q.y/17
   }
-  let zoom=1.065,festival=0,sky=0,twist=0
+  let zoom=1.065,festival=0,sky=0,twist=0,sideOffset=0,rollView=0
   y=3+.42*y
   z-=4
   function hold(cx:number,cy:number,cz:number,size:number,mix:number){
@@ -89,10 +89,24 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)
     hold(0,8.7+2.74*climb,fir.z,1.04,smoothstep(Math.min(d-tree.entry,tree.exit+9-d),-24,0))
   }
+  if(piece.inversion){
+    const {entry,exit,center,kind}=piece.inversion
+    // Keep the horizon still across the loop. Slide alongside the
+    // corkscrew so its far rail and near rail visibly exchange places.
+    const mix=smoothstep(d,Math.max(0,entry-24),entry)*smoothstep(exit-d,Math.max(exit-length,-24),0)
+    if(kind==='loop'){
+      sideOffset=-68*piece.inversion.right.x*mix
+      hold(center.x,center.y,center.z,1.01,mix)
+    }else{
+      rollView=smoothstep(d,entry-36,entry+14)*smoothstep(exit-d,Math.max(exit-length,-36),14)
+      sideOffset=(piece.district==='village'?62:-86)*rollView
+      hold(lerp(center.x,p.x,.65),center.y,center.z-2,.9,mix)
+    }
+  }
   if(piece.flight){
     const edge=Math.abs(piece.flightPhase(p.x))
     const air=1-smoothstep(edge,36,56)
     hold(p.x+4,p.y+2.1,p.z,.69,air)
   }
-  return {x,z:z+8,y,zoom,festival,sky,twist}
+  return {x,z:z+8,y,zoom,festival,sky,twist,sideOffset,rollView}
 }

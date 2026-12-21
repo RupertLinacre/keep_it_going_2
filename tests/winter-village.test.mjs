@@ -76,13 +76,14 @@ test('lanterns lift in waves, carry their lights across the snow and reset on re
       return {x,y:point.getY(j),z,r}
     })
   }
-  const wave=sample(85),later=sample(85.5)
+  const seam=route.journey.get(0).duration+route.journey.get(1).duration
+  const festival=seam-10
+  const wave=sample(festival),later=sample(festival+.5)
   assert.equal(wave.length,256)
   assert.ok(wave.some(l=>l.r===0))
   assert.ok(wave.filter(l=>l.y>3).length>40)
   assert.ok(wave.filter(({x,y,z,r},i)=>r>.5&&y<3&&later[i].y>y&&
     Math.hypot(x-later[i].x,z-later[i].z)>.1).length>20)
-  const seam=route.journey.get(0).duration+route.journey.get(1).duration
   const before=sample(seam-.001),after=sample(seam+.001)
   assert.equal(after.length,256)
   for(const [i,l] of after.entries()){
@@ -91,11 +92,11 @@ test('lanterns lift in waves, carry their lights across the snow and reset on re
     assert.ok(Math.hypot(l.x-before[i].x,l.z-before[i].z)<.01)
   }
   // Switch quality mid-flight and rewind both buffers independently.
-  assert.deepEqual(sample(85,true),wave)
+  assert.deepEqual(sample(festival,true),wave)
   assert.deepEqual(sample(5),[])
   assert.deepEqual(sample(5,true),[])
-  assert.deepEqual(sample(85),wave)
-  assert.deepEqual(sample(85,true),wave)
+  assert.deepEqual(sample(festival),wave)
+  assert.deepEqual(sample(festival,true),wave)
 })
 
 test('both dials reach midnight together and the bell swings independently of the pendulum',()=>{

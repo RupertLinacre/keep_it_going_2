@@ -43,6 +43,33 @@ for(const snow of [false,true]){
       assert.equal(tour.get(3).flight,'landing')
     }
   })
+  test(world+' rolls through a corkscrew and a vertical loop with continuous carriage orientation',()=>{
+    const route=new Journey(tourSeed,!snow,true)
+    for(const [id,kind] of ['corkscrew','loop'].entries()){
+      const part=route.get(id)
+      const {entry,exit}=part.inversion
+      assert.equal(part.inversion.kind,kind)
+      const a=part.frame(entry),b=part.frame(exit),top=part.frame((entry+exit)/2)
+      assert.ok(a.up.y>.99&&b.up.y>.99&&top.up.y<-.99)
+      assert.ok(a.t.dot(b.t)>.999)
+      if(kind==='loop'){
+        assert.ok(top.t.dot(a.t)<-.95&&top.p.y-a.p.y>13)
+        assert.ok(a.p.distanceTo(b.p)>3)
+        if(snow)assert.ok(part.crossings.cave<entry&&exit<part.crossings.globe)
+        else assert.ok(exit<part.feature.entry)
+      }else{
+        assert.ok(top.t.dot(a.t)>0&&top.p.y-a.p.y>7)
+        assert.ok(b.p.x-a.p.x>20)
+      }
+      let last=part.frame(entry-1)
+      for(let d=entry-1;d<=exit+1;d+=.1){
+        const f=part.frame(d)
+        assert.ok(last.right.dot(f.right)>.99&&last.up.dot(f.up)>.99&&last.t.dot(f.t)>.99)
+        last=f
+      }
+    }
+  })
+
   test(world+' uses the full depth of the model and clears tracks in other districts',()=>{
     const route=new Journey(tourSeed,!snow,true)
     const previous=[],bounds=new T.Box3()

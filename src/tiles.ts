@@ -71,11 +71,13 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
   const first=feature?Math.round(steps*feature.entry/part.length):0
   const last=feature?Math.round(steps*feature.exit/part.length):0
   const stripe=snow?[0xff3953,0xffd26d]:[0xff439d,0x2bebfc]
-  if(part.element){
+  if(part.element||part.inversion){
     // A deeper lattice under the free spans and two differently coloured
     // edges make the roll visible even when looking along the sleepers.
     const chord=(i:number)=>rail(i,0,.34+.5*T.MathUtils.smoothstep(frames[i].p.y,2,6))
     for(let i=0;i<steps;i+=3){
+      const d=part.length*i/steps
+      if(part.inversion&&(d<part.inversion.entry||d>part.inversion.exit))continue
       if(frames[i].p.y>2||frames[i+3].p.y>2){
         k.bar(snow?0xb54351:0x6651b9,chord(i),chord(i+3),.069,.24)
         k.bar(gold,chord(i),rail(i+1,0,.34),.031,.22)
@@ -161,11 +163,13 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
   }
   for(let i=0;i<steps;i++){
     const special=i>=first&&i<last
-    const turn=tree?.turn(part.length*i/steps)
+    const d=part.length*i/steps
+    const insert=part.inversion&&d>=part.inversion.entry&&d<=part.inversion.exit?part.inversion:null
+    const turn=tree?.turn(d)
     const climbing=turn!==undefined&&turn>=0&&turn<fir.turns
     const crossing=part.crossings
-    const ice=crossing?part.length*i/steps-crossing.cave:Infinity
-    const glass=crossing?part.length*i/steps-crossing.globe:Infinity
+    const ice=crossing?d-crossing.cave:Infinity
+    const glass=crossing?d-crossing.globe:Infinity
     const frozen=Math.abs(ice)<13,inside=Math.abs(glass)<11
     if((frozen||inside)&&i%3===0){
       k.zone=4
@@ -175,7 +179,7 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }
     const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
     for(const side of [-.338,.338]){
-      const colour=part.element?stripe[side>0?1:0]:enamel
+      const colour=part.element||insert?stripe[side>0?1:0]:enamel
       k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,part.cues?.21:snow&&!part.element?.13:.49)
     }
     k.bar(climbing&&i%4<2?cream:snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
@@ -190,16 +194,15 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }
     if(i%6)continue
     const {p,up}=frames[i]
-    if(!special&&!climbing&&!part.element&&!frozen&&!inside&&(i%12===0||p.y>4)){
+    if(!special&&!insert&&!climbing&&!part.element&&!frozen&&!inside&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }
-    if(up.y<0)continue
+    if(up.y<0||insert&&p.y>insert.center.y-2)continue
     if(part.element&&p.y>5&&i%18)continue
     // Bridge the pedestrian crossings without putting columns
     // through the walking lanes or across the loading queues.
     if(part.cues){
-      const d=part.length*i/steps
       const c=part.cues
       if(((d>c.wheel&&d<c.ridge)||(d>c.lakeLoop&&d<c.returnBend))&&p.y>3)continue
       if(d>c.corkscrew&&d<c.finale&&p.y>4.5)continue
