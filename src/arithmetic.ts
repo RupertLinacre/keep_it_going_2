@@ -34,6 +34,18 @@ export type Grade=(ahead:number)=>number|'lift'
 const flat:Grade=()=>0
 const quickWindow=2.5
 const step=1/120
+const launchSpeed=14,cruiseSpeed=19,quickSpeed=23
+const gravity=6.5,maxBonus=80
+
+function acceleration(speed:number,slope:number|'lift',drag:number){
+  // Reindeer carry the whole climb and preserve any extra speed.
+  if(slope==='lift')return Math.min(6,Math.max(0,launchSpeed-speed)*2)
+  // Ease the pull on a struggling climb below 11 m/s. Even on a vertical
+  // loop there is time for another sum, but an unanswered train still stops.
+  const pull=slope>0 ? .25+.75*Math.min(1,speed/11) : 1
+  return -gravity*slope*pull-drag*(1+.0016*speed*speed)
+}
+
 const openingNotes=[0,2,4,7,9]
 export function chimePitch(quick:number){
   // Keep the first five notes, then make the intervals progressively
@@ -60,8 +72,8 @@ export class MathsRide {
   quick=0
   private quickLeft=0
   private carry=0
-  get bonus(){return 20*Math.min(4,Math.max(0,this.quick-1))}
-  get momentum(){return Math.min(1,this.speed/32)}
+  get bonus(){return Math.min(maxBonus,20*Math.max(0,this.quick-1))}
+  get momentum(){return Math.min(1,this.speed/27)}
   feedback:'correct'|'retry'|''=''
   constructor(tables:number[],level:number,random=Math.random){
     this.next=questions(tables,random)
@@ -89,10 +101,10 @@ export class MathsRide {
       this.quickLeft=quickWindow
       // Add kinetic energy. A quick run raises both the energy per answer
       // and the powered speed limit. A descent can carry us faster still.
-      const energy=110*(1+this.bonus/100)
-      const limit=23+this.bonus*.0625
+      const energy=90*(1+this.bonus/100)
+      const limit=cruiseSpeed+(quickSpeed-cruiseSpeed)*this.bonus/maxBonus
       const boosted=Math.min(limit,Math.sqrt(this.speed**2+2*energy))
-      this.speed=this.state==='ready'?16.5:Math.max(this.speed,boosted)
+      this.speed=this.state==='ready'?launchSpeed:Math.max(this.speed,boosted)
       this.peakSpeed=Math.max(this.peakSpeed,this.speed)
       this.state='riding'
       this.streak++
@@ -118,12 +130,9 @@ export class MathsRide {
     let speed=this.speed,peak=speed,distance=0,seconds=0
     for(let i=0;i<steps&&speed>0;i++){
       const slope=grade(distance+speed*h*.5)
-      // Reindeer cover gravity and drag on the way up. Pull a slow sleigh
-      // up to cruising speed without taking away any earned speed.
-      const acceleration=slope==='lift'?Math.min(6,Math.max(0,14-speed)*2):
-        -9.81*slope-this.drag*(1+.0016*speed*speed)
-      const dt=acceleration*h<=-speed?-speed/acceleration:h
-      const next=dt<h?0:Math.max(0,speed+acceleration*h)
+      const a=acceleration(speed,slope,this.drag)
+      const dt=a*h<=-speed?-speed/a:h
+      const next=dt<h?0:Math.max(0,speed+a*h)
       distance+=(speed+next)*.5*dt
       seconds+=dt
       speed=next

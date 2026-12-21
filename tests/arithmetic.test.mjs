@@ -56,6 +56,7 @@ test('the first correct answer launches, stays visible for 350 ms and never swal
   assert.equal(g.digits,'144')
   assert.deepEqual(g.shown,[12,12])
   assert.equal(g.score,100)
+  const launch=g.speed
   g.advance(.34)
   assert.equal(g.digits,'144')
   g.input('Enter')
@@ -66,7 +67,7 @@ test('the first correct answer launches, stays visible for 350 ms and never swal
   type(g,'32')
   assert.equal(g.correct,2)
   assert.equal(g.score,210)
-  assert.ok(g.speed>16.5&&g.momentum<1)
+  assert.ok(g.speed>launch&&g.momentum<1)
   g.advance(.36)
   assert.equal(g.digits,'')
   assert.deepEqual(g.shown,[10,12])
@@ -161,9 +162,9 @@ test('quick answers add energy and keep raising pitch beyond the fifth note',()=
     solve(g)
     assert.equal(g.quick,i)
     assert.equal(g.bonus,Math.min(80,(i-1)*20))
-    if(i===2)assert.ok(Math.abs((g.speed**2-before**2)/2-110*1.2)<1e-8)
+    if(i===2)assert.ok(Math.abs((g.speed**2-before**2)/2-90*1.2)<1e-8)
   }
-  assert.equal(g.speed,28)
+  assert.equal(g.speed,23)
   for(let i=2;i<=1000;i++)assert.ok(chimePitch(i)>chimePitch(i-1))
   g.advance(2.5)
   assert.equal(g.quick,0)
@@ -195,13 +196,14 @@ test('the stopping warning anticipates hills and a drop can exceed powered top s
   const uphill=()=>.75,downhill=()=>-.75
   const g=fixedRide()
   solve(g)
-  assert.ok(g.coastingTime(uphill,3)<3)
+  assert.equal(g.coastingTime(uphill,3),3)
   assert.equal(g.coastingTime(downhill,3),3)
   const launch=g.speed
-  g.advance(1)
+  g.advance(1,uphill)
   assert.ok(g.speed<launch)
-  g.advance(3,downhill)
-  assert.ok(g.speed>28)
+  assert.ok(g.coastingTime(uphill,3)<3)
+  g.advance(6,downhill)
+  assert.ok(g.speed>23)
   const fast=g.speed
   solve(g)
   assert.equal(g.speed,fast)
@@ -258,4 +260,30 @@ test('reindeer carry even a nearly stopped sleigh to the crest without another a
     assert.equal(g.correct,1)
     assert.equal(g.state,'riding')
   }
+})
+
+test('Medium gives time for uneven four-second answers across a full tour, but long gaps still cost the ride',()=>{
+  const tracks=[tourStats(true),tourStats(false),tourStats(false,'bonfire')]
+  function completes(seconds,trial){
+    const timing=randomFor('play',trial,'timing')
+    const g=fixedRide()
+    let position=tracks[0].start
+    for(const [i,track] of tracks.entries()){
+      const grade=ahead=>{
+        const d=position+ahead
+        return d<track.length?track.grade(d):tracks[(i+1)%tracks.length].grade(d-track.length)
+      }
+      while(position<track.length){
+        solve(g)
+        // Vary the gaps by ±40% and carry unused distance across stations.
+        position+=g.advance(seconds*(.6+.8*timing()),grade)
+        if(g.state==='over')return false
+      }
+      position-=track.length
+    }
+    return true
+  }
+  const runs=Array.from({length:50},(_,i)=>i)
+  assert.ok(runs.filter(i=>completes(4,i)).length>=48)
+  assert.ok(runs.filter(i=>completes(8,i)).length<10)
 })

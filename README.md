@@ -46,13 +46,14 @@ done
 By default, rides start in the Christmas village. The sleigh waits at the
 station until you answer the first sum correctly. Keep
 answering to boost the train or sleigh. Build up speed before a climb.
-Gravity pulls you down the drops and can take you above the powered
-speed limit. The yellow momentum bar turns red when the track ahead
-would bring you to a stop in less than three seconds.
+Gravity eases as you slow down on a climb, giving you time for another
+answer. A drop can still carry you above the powered speed limit. The
+yellow momentum bar turns red when the track ahead would bring you to
+a stop in less than three seconds.
 
 - Answer again in under **2.5 seconds** to chain quick answers. Each
   extra answer adds 20% to the energy of the boost, up to +80%, and
-  raises the powered speed limit from 23 m/s to as much as 28 m/s.
+  raises the powered speed limit from 19 m/s to as much as 23 m/s.
   The chime keeps rising for the entire chain. A slower answer starts
   a new chain without breaking your accuracy streak.
 - The **Settings** cog opens the times tables picker. Tables 2–12 are
