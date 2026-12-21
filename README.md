@@ -99,7 +99,9 @@ Distance and streak continue through the station. Your answers set the pace.
   passes through a giant snow globe, stirring a snowstorm above
   a miniature bell tower. After the Christmas tree spiral and summit
   fireworks, the sleigh sweeps through the lantern festival
-  before meeting the reindeer for a flight over the village.
+  before meeting the reindeer for a flight over the village. The team
+  carries the sleigh up for free, preserving any extra speed you earned.
+  Gravity and friction resume at the summit.
 - **[Bonfire Night](https://rupertlinacre.com/keep_it_going_2/?start=bonfire)**
   starts in firelight. The lead car triggers the first rail-mounted rocket
   on the approach to the bonfire spiral. The train loops around a Catherine

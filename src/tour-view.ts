@@ -89,7 +89,8 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)
     hold(0,8.7+2.74*climb,fir.z,1.04,smoothstep(Math.min(d-tree.entry,tree.exit+9-d),-24,0))
   }
-  if(piece.inversion){
+  // The midway uses the same wide view from the Sizzler to the slide.
+  if(piece.inversion&&piece.district!=='midway'){
     const {entry,exit,center,kind}=piece.inversion
     // Keep the horizon still across the loop. Slide alongside the
     // corkscrew so its far rail and near rail visibly exchange places.
@@ -99,7 +100,7 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
       hold(center.x,center.y,center.z,1.01,mix)
     }else{
       rollView=smoothstep(d,entry-36,entry+14)*smoothstep(exit-d,Math.max(exit-length,-36),14)
-      sideOffset=(piece.district==='village'?62:-86)*rollView
+      sideOffset=62*rollView
       hold(lerp(center.x,p.x,.65),center.y,center.z-2,.9,mix)
     }
   }

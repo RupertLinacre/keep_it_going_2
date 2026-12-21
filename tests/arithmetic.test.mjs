@@ -233,3 +233,29 @@ test('a steady three-second cadence clears each route, with cues and motion inde
     assert.ok(Math.abs(run(15)-run(144))<1e-6)
   }
 })
+
+test('reindeer carry even a nearly stopped sleigh to the crest without another answer',()=>{
+  const route=new Journey(tourSeed,false,true),track=tourStats(true)
+  const runway=route.get(0).length+route.get(1).length
+  const summit=runway+route.get(2).length
+  assert.equal(typeof track.grade(runway-.1),'number')
+  assert.equal(typeof track.grade(summit),'number')
+  assert.ok(track.grade(summit+10)<0)
+  for(const initialSpeed of [.2,26]){
+    const g=fixedRide(levels.length-1)
+    solve(g)
+    g.speed=initialSpeed
+    let position=runway
+    const grade=ahead=>track.grade(position+ahead)
+    assert.equal(g.coastingTime(grade,3),3)
+    for(let i=0;i<60*8&&position<summit;i++){
+      assert.equal(grade(0),'lift')
+      assert.ok(g.speed>=initialSpeed)
+      position+=g.advance(1/60,grade)
+    }
+    assert.ok(position>=summit)
+    assert.ok(g.speed>13)
+    assert.equal(g.correct,1)
+    assert.equal(g.state,'riding')
+  }
+})

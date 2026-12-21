@@ -231,3 +231,16 @@ test('the Lapland train returns to the same village and the team clears the exit
   assert.ok(overhead)
   route.dispose()
 })
+
+test('the midway corkscrew keeps the helter-skelter camera angle and zoom',()=>{
+  const route=new Journey(tourSeed,true,true)
+  const part=route.get(0)
+  const {entry,exit}=part.inversion
+  const slide=route.at(part.timeAt(exit+20)).view
+  for(let d=0;d<=exit+16;d+=.5){
+    const view=route.at(part.timeAt(d)).view
+    assert.equal(view.sideOffset,0)
+    assert.equal(view.rollView,0)
+    assert.equal(view.zoom,slide.zoom)
+  }
+})

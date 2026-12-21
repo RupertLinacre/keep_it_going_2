@@ -30,7 +30,7 @@ export function questions(tables:number[],random=Math.random){
   }
 }
 
-export type Grade=(ahead:number)=>number
+export type Grade=(ahead:number)=>number|'lift'
 const flat:Grade=()=>0
 const quickWindow=2.5
 const step=1/120
@@ -117,10 +117,11 @@ export class MathsRide {
   private coast(steps:number,h:number,grade:Grade){
     let speed=this.speed,peak=speed,distance=0,seconds=0
     for(let i=0;i<steps&&speed>0;i++){
-      const gravity=-9.81*grade(distance+speed*h*.5)
-      // Keep the original high-speed drag coefficient, with a rolling
-      // resistance floor so a nearly stationary train stops cleanly.
-      const acceleration=gravity-this.drag*(1+.0016*speed*speed)
+      const slope=grade(distance+speed*h*.5)
+      // Reindeer cover gravity and drag on the way up. Pull a slow sleigh
+      // up to cruising speed without taking away any earned speed.
+      const acceleration=slope==='lift'?Math.min(6,Math.max(0,14-speed)*2):
+        -9.81*slope-this.drag*(1+.0016*speed*speed)
       const dt=acceleration*h<=-speed?-speed/acceleration:h
       const next=dt<h?0:Math.max(0,speed+acceleration*h)
       distance+=(speed+next)*.5*dt

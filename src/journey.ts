@@ -454,7 +454,13 @@ function buildTourStats(snow:boolean,seed:string){
     const k=Math.max(0,Math.min(steps,d*scale)),i=Math.min(steps-1,Math.floor(k))
     return heights[i]+(heights[i+1]-heights[i])*(k-i)
   }
-  function grade(d:number){
+  // Reindeer pull from the runway approach to the summit. Use the
+  // section boundaries so the assist follows the flight if the route moves.
+  const takeoff=parts.findIndex(p=>p.flight==='takeoff')
+  const liftStart=takeoff<0?Infinity:parts.slice(0,takeoff).reduce((n,p)=>n+p.length,0)
+  const liftEnd=liftStart+(parts[takeoff]?.length??0)
+  function grade(d:number):number|'lift'{
+    if(d>=liftStart&&d<liftEnd)return 'lift'
     return (height(d+leadOffset)-height(d-leadOffset))/(2*leadOffset)
   }
   return {duration,length,start,timeAt,grade}
