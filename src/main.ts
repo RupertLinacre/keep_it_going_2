@@ -1,17 +1,18 @@
 import './style.css'
-import {Quality} from './quality'
+import {Quality,SceneFrames} from './quality'
 import {bonfireSeed} from './tour'
 import {tourStats,tourSeed} from './journey'
 import {mathsUI} from './maths-ui'
-import {createRenderer} from './renderer'
-import {loadTourLighting,type TourLighting} from './tour-light'
+import {viewport} from './viewport'
+import type {Frame,Start} from './game-render'
 
 const find=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
-const canvas=document.querySelector('canvas')!
+let canvas=document.querySelector('canvas')!
 const status=find('status')
 const ambient=find<HTMLInputElement>('ambient')
 const quality=find<HTMLSelectElement>('quality')
 const adaptive=new Quality()
+const frames=new SceneFrames()
 
 const params=new URLSearchParams(location.search)
 const worlds=[
@@ -25,7 +26,8 @@ const next=()=>(index+1)%worlds.length
 const seed=(i:number)=>worlds[i].id===bonfireSeed?bonfireSeed:tourSeed
 const snowy=(i:number)=>worlds[i].id==='lapland'
 const stats=(i:number)=>tourStats(snowy(i),seed(i))
-let position=0,previousMetres=0,last=0,dirty=true
+const tours=worlds.map((_,i)=>({snow:snowy(i),seed:seed(i)}))
+let position=0,previousMetres=0,last=0
 function syncWorld(){
   document.title='Keep it going! · '+worlds[index].name
   canvas.setAttribute('aria-label',worlds[index].label)
@@ -35,7 +37,7 @@ function resetTrack(){
   position=stats(index).start
   previousMetres=-position
   last=0
-  dirty=true
+  frames.request()
   syncWorld()
 }
 function grade(ahead:number){
@@ -60,82 +62,127 @@ document.onfullscreenchange=()=>{
 window.addEventListener('keydown',e=>{
   if(!maths.waiting&&e.code==='KeyF'&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.repeat)void fullscreen()
 })
-document.onvisibilitychange=()=>{last=0}
+const lighting=params.get('lighting')
+let resize=true,local=false
+let draw:((frame:Frame)=>void)|undefined
+function redraw(){frames.request()}
+function drawn(end=0,cost=0){
+  frames.finish(end,cost)
+  status.hidden=true
+}
+function resetClock(){last=0;frames.resetClock()}
+function measure(){
+  resetClock()
+  resize=true
+  redraw()
+}
+const observer=new ResizeObserver(measure)
+observer.observe(canvas)
+document.onvisibilitychange=resetClock
 
-try{
-  const lighting=params.get('lighting')
-  const fast=lighting!=='live'&&lighting!=='hybrid'
-  const scene=createRenderer(canvas,fast)
-  // Render immediately with live lighting. Fetch each tour at most once,
-  // and prepare the next one as we approach the covered station.
-  const compiled=new Map<number,{light:TourLighting,ready:number}>()
-  const requested=new Set<number>()
-  function prepare(world:number){
-    if(requested.has(world)||lighting==='live')return
-    requested.add(world)
-    loadTourLighting(snowy(world),stats(world).length,fast,seed(world)).then(light=>{
-      compiled.set(world,{light,ready:performance.now()})
-      if(index===world)dirty=true
-    }).catch(error=>console.warn('Using live lighting for this tour.',error))
-  }
-  prepare(index)
-  function setQuality(){
-    adaptive.reset(quality.value==='auto'?(document.body.classList.contains('touch')?1:2):Number(quality.value))
-    dirty=true
-  }
-  setQuality()
-  quality.onchange=setQuality
-  function setAmbient(){
-    scene.ambient.value=ambient.valueAsNumber/100
-    const text=ambient.value+'%'
-    find<HTMLOutputElement>('level').value=text
-    ambient.setAttribute('aria-valuetext',text)
-    dirty=true
-  }
-  ambient.oninput=setAmbient
-  setAmbient()
-
-  // Mobile controls occupy their own part of the viewport. Resizing the
-  // stage must also refresh a stationary train, without changing its clock.
-  new ResizeObserver(()=>{
-    scene.resize()
-    last=0
-    dirty=true
-  }).observe(canvas)
-  function tick(now:number){
-    if(!maths.waiting){
-      const dt=last?(now-last)/1000:0
-      const delta=maths.advance(dt)
-      if(delta>0){
-        if(quality.value==='auto')adaptive.observe(now-last)
-        position+=delta
-        const world=stats(index)
-        if(position>=world.length-250)prepare(next())
-        if(position>=world.length){
-          previousMetres+=world.length
-          position-=world.length
-          index=next()
-          syncWorld()
-        }
-        dirty=true
-      }
-    }
-    last=maths.waiting?0:now
-    if(dirty){
-      scene.boost.value=maths.boost
-      const data=compiled.get(index)
-      const blend=data?Math.max(0,Math.min(1,(now-data.ready)/450)):0
-      scene.render(stats(index).timeAt(position),snowy(index),2,undefined,seed(index),adaptive.level,true,data?.light,blend)
-      maths.update(previousMetres+position)
-      const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
-      if(quality.options[0].text!==label)quality.options[0].text=label
-      status.hidden=true
-      dirty=!!data&&blend<1
-    }
-    requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-}catch(error){
+function failure(error:unknown){
+  draw=undefined
+  status.hidden=false
   status.textContent='This game needs WebGL 2 with HDR. Enable graphics acceleration and reload.'
   console.error(error)
 }
+
+async function localRenderer(){
+  // A canvas transferred to a failed worker cannot be reclaimed.
+  if(transferred){
+    observer.disconnect()
+    const replacement=canvas.cloneNode(false) as HTMLCanvasElement
+    canvas.replaceWith(replacement)
+    canvas=replacement
+    observer.observe(canvas)
+  }
+  local=true
+  frames.finish()
+  draw=undefined
+  measure()
+  try{
+    const {gameRenderer}=await import('./game-render')
+    const render=gameRenderer(canvas,lighting,redraw)
+    draw=frame=>{
+      try{
+        const start=performance.now()
+        render(frame)
+        const end=performance.now()
+        drawn(end,end-start)
+      }catch(error){failure(error)}
+    }
+  }catch(error){failure(error)}
+}
+
+let transferred=false
+function startRenderer(){
+  if(!canvas.transferControlToOffscreen||typeof Worker==='undefined')return void localRenderer()
+  let worker:Worker|undefined
+  function fallback(error:unknown){
+    console.warn('Using the in-page renderer.',error)
+    worker?.terminate()
+    void localRenderer()
+  }
+  try{
+    worker=new Worker(new URL('./render-worker.ts',import.meta.url),{type:'module'})
+    worker.onerror=e=>{e.preventDefault();fallback(e.message)}
+    worker.onmessage=({data})=>{if(data==='drawn')drawn();else redraw()}
+    const surface=canvas.transferControlToOffscreen()
+    transferred=true
+    worker.postMessage({canvas:surface,lighting} satisfies Start,[surface])
+    draw=frame=>worker!.postMessage(frame)
+  }catch(error){fallback(error)}
+}
+startRenderer()
+
+function setQuality(){
+  adaptive.reset(quality.value==='auto'?(document.body.classList.contains('touch')?1:2):Number(quality.value))
+  redraw()
+}
+quality.onchange=setQuality
+setQuality()
+function setAmbient(){
+  const text=ambient.value+'%'
+  find<HTMLOutputElement>('level').value=text
+  ambient.setAttribute('aria-valuetext',text)
+  redraw()
+}
+ambient.oninput=setAmbient
+setAmbient()
+
+function tick(now:number){
+  if(!maths.waiting){
+    const dt=last?(now-last)/1000:0
+    const delta=maths.advance(dt)
+    if(delta>0){
+      position+=delta
+      const world=stats(index)
+      if(position>=world.length){
+        previousMetres+=world.length
+        position-=world.length
+        index=next()
+        syncWorld()
+      }
+      maths.update(previousMetres+position)
+      redraw()
+    }
+  }
+  last=maths.waiting?0:now
+  const elapsed=draw?frames.begin(now,maths.consumeInput()&&local):null
+  if(draw&&elapsed!==null){
+    if(quality.value==='auto')adaptive.observe(elapsed)
+    const world=stats(index)
+    const frame:Frame={
+      ...tours[index],time:world.timeAt(position),quality:adaptive.level,
+      boost:maths.boost,ambient:ambient.valueAsNumber/100,
+      resize:resize?viewport(canvas):undefined,
+      next:position>=world.length-250?tours[next()]:undefined
+    }
+    resize=false
+    draw(frame)
+    const label='Auto · '+['Eco','Balanced','High'][adaptive.level]
+    if(quality.options[0].text!==label)quality.options[0].text=label
+  }
+  requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)

@@ -71,7 +71,8 @@ a stop in less than three seconds.
   When momentum runs out you can see the missed fact and play again.
   Best distance is tracked separately for each difficulty and table set.
 
-On a phone or tablet the keypad sits below the track in portrait and
+On a phone or tablet digits register on touch-down. The keypad sits
+below the track in portrait and
 beside it in landscape. You can rotate mid-answer. An amber underline
 warns when momentum is low. Speed and the solved count stay beside the railway.
 Choose **Settings → Display settings** to adjust lighting quality
@@ -174,6 +175,17 @@ train in both horizontal axes, keeping the whole layout available for
 return passes. The next world replaces it inside the covered station.
 Each station matches the next one in gauge, direction and speed. A short
 iris transition covers the change between the coaster and sleigh.
+
+## Keeping the keypad responsive
+
+The page handles taps, questions, audio and ride physics. Where available,
+a worker draws the 3D scene on an OffscreenCanvas. Only one frame can be
+in flight. If drawing falls behind, the next frame uses the latest train
+position. Auto quality measures the scene's drawing rate.
+
+Browsers without worker WebGL draw on the page. After a tap the board
+gets a chance to paint first, with extra time for the next digit when
+drawing is slow.
 
 ## Tour lighting
 

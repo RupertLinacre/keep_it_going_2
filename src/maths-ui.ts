@@ -21,6 +21,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   const meter=find('charge'),rail=meter.parentElement!,power=find('power')
   const metres=find('metres'),prompt=find('prompt')
   let ride=new MathsRide(tables,level)
+  let inputPending=false
   let audio:AudioContext|undefined
   function chime(success:boolean){
     if(!sound||!window.AudioContext)return
@@ -68,7 +69,25 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     const button=document.createElement('button')
     button.textContent=key==='Backspace'?'⌫':key==='Enter'?'✓':key
     button.setAttribute('aria-label',key==='Enter'?'Submit answer':key==='Backspace'?'Delete digit':key)
-    button.onclick=()=>{answer(key);button.blur()}
+    // Accept each finger immediately, including overlapping taps. The
+    // subsequent click must not repeat the digit. Keyboard and assistive
+    // clicks (detail 0) and ordinary mouse clicks still use the button.
+    let pressed=false
+    button.onpointerdown=e=>{
+      pressed=e.button===0&&(e.pointerType==='touch'||e.pointerType==='pen')
+      if(pressed){
+        e.preventDefault()
+        answer(key)
+      }
+    }
+    button.onpointerup=()=>{
+      // Some browsers only grant audio activation when the finger lifts.
+      if(audio?.state==='suspended')void audio.resume()
+    }
+    button.onclick=e=>{
+      if(!pressed||e.detail===0)answer(key)
+      button.blur()
+    }
     pad.append(button)
   }
   const touch=matchMedia('(pointer: coarse), (max-width: 800px), (max-height: 540px) and (max-width: 1000px)')
@@ -83,6 +102,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   function answer(key:string){
     if(card.open||setup.open)return
     if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
+    inputPending=true
     const first=ride.state==='ready'
     const result=ride.input(key)
     if(result==='correct'&&first){
@@ -233,6 +253,12 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(label.textContent!==speed)label.textContent=speed
     if(ride.state==='over'&&!card.open)report(travelled)
   }
-  return {advance,update,get boost(){return ride.boost},
+  // Give the changed board a paint before starting more 3D work.
+  function consumeInput(){
+    const pending=inputPending
+    inputPending=false
+    return pending
+  }
+  return {advance,update,consumeInput,get boost(){return ride.boost},
     get waiting(){return setup.open||card.open}}
 }

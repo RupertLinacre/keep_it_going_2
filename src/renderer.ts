@@ -1,3 +1,4 @@
+import {viewport,type Viewport} from './viewport'
 import {fireShow,flashUniforms} from './fire-show'
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
@@ -43,7 +44,7 @@ export type LightingStudy={
   look?:Look
   zoom:number
 }
-export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:LightingStudy){
+export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=true,study?:LightingStudy,size?:Viewport){
   // These targets contain positive RGB radiance only. Pack it into 32
   // bits per texel, keeping the full exponent range for bright glints.
   const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,fast
@@ -199,12 +200,13 @@ export function createRenderer(canvas:HTMLCanvasElement,fast=true,study?:Lightin
   if(study)for(const material of [resolve,floor.material])material.defines.GALLERY=1
   if(fast)for(const material of [surface,resolve,focus,final])material.defines.COMPACT=1
   let mobile=false,portrait=false
-  function resize(){
-    mobile=document.body.classList.contains('touch')
-    // Match the keypad layout. The canvas itself can be wider than tall
-    // even in portrait because the keys sit underneath it.
-    portrait=mobile&&matchMedia('(orientation: portrait)').matches
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
+  function resize(next?:Viewport){
+    if(next)size=next
+    const view=size??('clientWidth' in canvas?viewport(canvas):null)
+    if(!view)throw Error('Missing canvas dimensions')
+    mobile=view.mobile
+    portrait=view.portrait
+    const {width:w,height:h,density:devicePixelRatio}=view
     // Spend fewer pixels on supersampling on dense phone screens. High
     // keeps the full resolution budget for devices that can sustain it.
     const density=mobile&&u.quality.value<2
