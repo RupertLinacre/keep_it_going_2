@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {randomFor,type Passage} from './journey.ts'
 import type {flashUniforms} from './fire-show'
+import {fairyWings,samples,wandPaths,wandRibbons} from './fairy-flight.ts'
+import {guides} from './fairy-train.ts'
+import type {Kit} from './kit.ts'
 import {leadOffset} from './train.ts'
 
 // One batch of HDR sprites. Everything can be reconstructed at any track
@@ -10,8 +13,9 @@ export function fairyDust(u:ReturnType<typeof flashUniforms>&Record<string,T.IUn
   const geo=new T.BufferGeometry()
   const particles=[]
   // Interleave the families so reducing draw range preserves every effect.
+  const families=[0,0,0,0,1,1,1,2,2,2,3,3,4,4,5,6,6,6,8,8,8,9,9,10,11,11,12,12]
   for(let i=0;i<180;i++){
-    for(const family of [0,0,0,0,1,1,1,2,2,2,3,3,4,4,5,6]){
+    for(const family of families){
       particles.push(random(),random(),random(),family)
     }
   }
@@ -19,16 +23,17 @@ export function fairyDust(u:ReturnType<typeof flashUniforms>&Record<string,T.IUn
   geo.setAttribute('seed',data)
   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(data.count*3),3))
   const tail=Array.from({length:32},()=>new T.Vector3())
+  const wand=Array.from({length:guides.length*samples},()=>new T.Vector3())
   const cue=new T.Vector2()
   const material=new T.ShaderMaterial({
     transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-    uniforms:{...u,tail:{value:tail},gardenCue:{value:cue}},
+    uniforms:{...u,wand:{value:wand},tail:{value:tail},gardenCue:{value:cue}},
     vertexShader:/* glsl */`
       attribute vec4 seed;
       uniform vec2 size,scroll,enchant,gardenCue;
       uniform float cycle,villageDistance,answerBoost;
       uniform vec3 tail[32],coach[5];
-      uniform vec4 flashPos[6];
+      uniform vec3 wand[${samples*guides.length}];
       varying vec3 tint;
       varying vec3 style;
       const float tau=6.2831853;
@@ -53,18 +58,20 @@ export function fairyDust(u:ReturnType<typeof flashUniforms>&Record<string,T.IUn
           float spiral=age*10.+t*4.+(y>.5?3.14159:0.);
           float width=.3+age*(.64+2.*z);
           p+=vec3(cos(a)*width*age,.6+width*sin(spiral)+age*age*1.25,width*cos(spiral)+sin(a)*age);
-          strength=(.47+answerBoost*.68)*(1.-smoothstep(.25,1.,age));
+          strength=(.47+answerBoost*.27)*(1.-smoothstep(.25,1.,age));
           hue=mix(hue,honey,.36*(1.-age));
-          radius*=.98;
+          float glimmer=.5+.5*cos(spiral*2.-t*3.);
+          hue=mix(hue,mix(mint,rose,glimmer),age*.8);
+          radius*=.86+.74*answerBoost;
         }else if(f==1.){
           // Pollen turns into a shower of cherry blossom at the crown.
           float fall=fract(x+cycle*3.);
-          float open=smoothstep(.42,1.,enchant.x);
+          float open=smoothstep(.24,.94,enchant.x);
           a+=.42*sin(fall*tau+z*33.);
           float r=4.+7.*z;
           p=vec3(-27.+r*sin(a),.44+(1.-fall)*20.,5.+r*cos(a));
           p.xz-=scroll;
-          strength=(.12+1.72*open)*sin(fall*3.14159);
+          strength=open*(1.35+.84*(1.-smoothstep(1.04,1.2,enchant.x)))*sin(fall*3.14159);
           hue=mix(rose,vec3(1.,.65,.46),z);
           radius*=1.65;
           wing=step(.52,z)*.45;
@@ -102,13 +109,66 @@ export function fairyDust(u:ReturnType<typeof flashUniforms>&Record<string,T.IUn
           wing=1.;
           radius=.76+.39*z;
           strength=.79*(1.-smoothstep(14.,38.,abs(p.z+8.)));
-        }else{
-          // Orbit the three real coloured lights racing the train.
+        }else if(f==6.){
           int j=int(y*3.);
-          a+=t*(5.+floor(4.*z));
-          p=flashPos[j].xyz+(.16+1.1*x)*vec3(sin(a),cos(a),sin(a*3.));
+          float age=fract(x+villageDistance/9.);
+          float q=age*${samples-1}.;
+          int k=j*${samples}+int(q);
+          p=mix(wand[k],wand[k+1],fract(q));
+          a+=age*11.+z*53.;
+          p+=vec3(cos(a),sin(a)-age*.81,sin(a*.91))*(.12+age*(.31+1.42*z));
           hue=j==0?honey:j==1?mint:rose;
-          strength=.61-.54*x;
+          strength=(.84+.38*answerBoost)*sin(3.14159*age);
+          radius*=.73+.6*z;
+        }else if(f==8.){
+          // Starlight coils along the growing tips, splitting into
+          // smaller eddies that climb the trunk after each turn.
+          float b=enchant.x,age=b-x;
+          float h=3.5+17.*x;
+          float r=2.9+4.9*sin(x*2.65)+1.1*z;
+          float turn=15.71*x+3.14*step(.5,y)+age*4.+.39*sin(a*5.);
+          p=vec3(-27.+r*sin(turn),h+2.*sin(a)*z,5.+r*cos(turn));
+          p.xz-=scroll;
+          strength=smoothstep(0.,.045,age)*(1.-smoothstep(.075,.25,age))*1.3;
+          hue=mix(honey,rose,z);
+          radius*=1.57;
+        }else if(f==9.){
+          // A ring of petal fountains scatters from the last flower.
+          float age=clamp((enchant.x-.925-.048*x)*3.76,0.,1.);
+          float reach=(6.+10.*z)*sqrt(age);
+          float turn=a+.67*age;
+          p=vec3(-27.+reach*sin(turn),19.+(5.+12.*x)*age-24.*age*age,5.+reach*cos(turn));
+          p.xz-=scroll;
+          hue=mix(rose,vec3(1.,.87,.27),y);
+          strength=smoothstep(0.,.1,age)*(1.-smoothstep(.51,1.,age))*1.72;
+          radius*=2.12;
+          wing=step(.65,x)*.45;
+        }else if(f==11.){
+          // The wands answer a correct sum with three curving streams
+          // of stars, travelling to the front carriage over 720 ms.
+          float age=1.-sqrt(max(answerBoost,0.));
+          int j=int(y*3.);
+          float u=clamp(1.52*age-.5*x,0.,1.);
+          p=mix(wand[j*${samples}],coach[0],u);
+          p.y+=sin(u*3.14159)*(1.95+1.56*z);
+          p.xz+=vec2(cos(a*5.),sin(a*5.))*(.14+.62*x);
+          hue=j==0?honey:j==1?mint:rose;
+          strength=max(0.,sin(3.14159*u))*(.25+.61*z);
+          radius*=1.18;
+        }else if(f==12.){
+          // Small slow glints suspended in the shafts of light.
+          p=vec3(106.*x-53.+cos(t+a),.5+17.*z+sin(t*2.+a),84.*y-44.+sin(t+x*81.));
+          p.xz-=scroll;
+          hue=mix(honey,mint,z);
+          strength=(.24+pulse)*(1.-smoothstep(16.,39.,abs(p.z+8.)));
+          radius=.23+.53*pulse;
+        }else{
+          // Answering sends a wave of sparks out from the cars.
+          float age=1.-answerBoost;
+          float r=.61+(2.+1.94*x)*age;
+          p=coach[int(z*4.99)]+vec3(r*sin(a),.28+r*cos(a)+age,r*sin(a*3.));
+          strength=answerBoost*.62;
+          radius*=1.38;
         }
         vec4 eye=viewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*eye;
@@ -156,30 +216,28 @@ export function fairyDust(u:ReturnType<typeof flashUniforms>&Record<string,T.IUn
     depthFunc:T.GreaterDepth,depthWrite:false,transparent:true,blending:T.AdditiveBlending
   }))
   beacon.frustumCulled=false
-  mesh.add(beacon)
+  const wings=fairyWings(material.uniforms)
+  wings.renderOrder=-1
+  mesh.add(beacon,wings,wandRibbons(material.uniforms))
   const light=new T.Vector3()
-  function update(p:Passage,quality:number){
+  function update(p:Passage,quality:number,kit?:Kit){
+    wandPaths(p,wand,kit)
     const c=p.piece.magic!
     beacon.visible=p.d>12&&p.d<p.piece.length-12
     cue.set(p.d+leadOffset-c.crystals-3,p.d-c.lotus)
     light.set(p.x,0,p.z)
     for(let i=0;i<tail.length;i++)tail[i].copy(p.piece.point(p.d-leadOffset-.49*i)).sub(light)
     for(let j=0;j<6;j++){
-      const a=p.d*.33+2.4*j
-      if(j<3){
-        light.copy(p.piece.point(p.d+3-j*3))
-        light.x+=1.6*Math.sin(a)
-        light.y+=1.35+1.25*Math.sin(a*1.3)
-        light.z+=1.9*Math.cos(a)
-      }else light.set(p.x,1,p.z).add(tail[(j-3)*9+3])
-      u.flashPos.value[j].set(light.x-p.x,light.y,light.z-p.z,1/(j<3?32:16))
+      if(j<3)light.copy(wand[j*samples])
+      else light.set(0,1,0).add(tail[(j-3)*9+3])
+      u.flashPos.value[j].set(light.x,light.y,light.z,1/(j<3?53:23))
       const flux=u.flashFlux.value[j]
       if(j%3===0)flux.set(1,.57,.055)
       else if(j%3===1)flux.set(.028,1,.8)
       else flux.set(1,.036,.48)
-      flux.multiplyScalar((j<3?1.42:.77)*(1+.52*u.answerBoost.value))
+      flux.multiplyScalar((j<3?1.85:1.02)*(1+.78*u.answerBoost.value))
     }
-    geo.setDrawRange(0,quality===0?1152:quality===1?2016:data.count)
+    geo.setDrawRange(0,families.length*[72,126,180][quality])
   }
   return {mesh,update}
 }

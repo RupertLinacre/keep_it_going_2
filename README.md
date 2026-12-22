@@ -113,7 +113,7 @@ Distance and streak continue through the station. Your answers set the pace.
   of the fireworks on the water.
 - **[Fairyglow Hollow](https://rupertlinacre.com/keep_it_going_2/?start=fairy)**
   carries five fairies through a village of toadstool cottages. The train
-  lights the blossom tree as it climbs, loops around a crescent moon in
+  grows a canopy of blossom as it climbs, loops around a crescent moon in
   front of the palace and dives through crystal gates. After a corkscrew
   above the pond, the low pass opens a giant water lily. Seven rainbow
   arches light up on the way to the station.
@@ -175,11 +175,17 @@ evaluates particle positions from elapsed ride time on the GPU so the show
 pauses and restarts with the train. Eco and Balanced reduce particle counts.
 Six local lights follow fires, jets and bursts, tinting the track and town.
 
-In Fairyglow Hollow, `fairy-route.ts` marks the track distances for
-`fairy-garden.ts` and `fairy-dust.ts`. The GPU draws pollen, petals,
-butterflies and a glitter trail along the last 15 metres of track.
-Six lights travel with the train and trail. When scenery hides a car,
-a glowing butterfly marks its position until it emerges.
+In Fairyglow Hollow, `fairy-tree.ts` builds three generations of flowering
+shoots. The lead car starts their growth on entering the spiral. The
+fractional phase in zone 8 controls the geometry, glints and illumination.
+The compiler excludes those shoots so their shadows don't appear early.
+
+`fairy-flight.ts` choreographs three flying guides. Their wing colours shift
+with the viewing angle as the wings flex. The wands cast coloured light
+and leave ribbons along their recent paths. Three more lights follow the
+train's glitter trail. Each correct answer sends streams of stars from
+the wands to the lead car. When scenery hides a carriage, a glowing
+butterfly marks its position until it emerges.
 
 Each world shares one ground
 lightmap across its districts. The camera and local lighting follow the

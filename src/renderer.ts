@@ -261,7 +261,6 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     if(pass?.piece.magic){
       const c=pass.piece.magic,d=pass.d+leadOffset
       dust??=fairyDust(u)
-      dust.update(pass,quality)
       u.enchant.value.set((d-c.blossom)/(c.hollow-c.blossom),(d-c.moon)/(c.ridge-c.moon))
     }
     if(fire&&pass){
@@ -270,6 +269,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     }
     const fixed=snow?winter:fair
     const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    if(pass?.piece.magic)dust!.update(pass,quality,kit)
     u.loopTravel.value=pass?.piece.feature?.name==='wheel'?pass.d+leadOffset-pass.piece.feature.entry:-1
     const course=pass??fixed
     const {point}=course
@@ -451,7 +451,12 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       aimY=T.MathUtils.lerp(aimY,(point(x-3).y+point(x+12).y)*.5+1,flight)
       zoom*=T.MathUtils.lerp(1,T.MathUtils.clamp(camera.aspect*1.18,1.35,1.9),flight)
     }
-    if(fairy&&mobile)zoom*=1.09
+    if(fairy&&mobile){
+      // Pull back just enough to see the canopy form above the riders.
+      const blossom=T.MathUtils.smoothstep(u.enchant.value.x,-.17,.24)*(1-T.MathUtils.smoothstep(u.enchant.value.x,1,1.25))
+      zoom*=1.09+.24*blossom
+      aimY+=2.65*blossom
+    }
     if(fire&&mobile){
       zoom*=1.19+.24*(pass?.view?.sky??0)
       aimY+=1.65

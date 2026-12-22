@@ -9,6 +9,11 @@ import {fairyDust} from '../src/fairy-dust.ts'
 import {openLily} from '../src/fairy-garden.ts'
 import {flashUniforms} from '../src/fire-show.ts'
 import {Kit} from '../src/kit.ts'
+import {fairyTree} from '../src/fairy-tree.ts'
+import {guideJoint,guides} from '../src/fairy-train.ts'
+import {guidePose,samples} from '../src/fairy-flight.ts'
+import {Lightmap} from '../src/lightmap.ts'
+import {Group,Matrix4,ShaderMaterial,Vector3} from 'three'
 
 const route=new Journey(fairySeed,true,true)
 const part=route.get(0),c=part.magic
@@ -78,5 +83,51 @@ test('both fairy lighting atlases match the open track',()=>{
     const data=gunzipSync(readFileSync(new URL('../src/gi/'+name+'-fairy.bin',import.meta.url)))
     assert.throws(()=>decode(data,false,tourStats(false,bonfireSeed).length),/route/)
     assert.ok(decode(data,false,part.length).some(value=>value>0))
+  }
+})
+
+test('blossom sprays start bare and open in successive waves up the tree',()=>{
+  const k=new Kit(),group=new Group()
+  fairyTree(k,new Lightmap(144,10,128))
+  k.finish(group,new ShaderMaterial())
+  const flowers=[]
+  const matrix=new Matrix4()
+  for(const mesh of group.children){
+    const {info}=mesh.geometry.attributes
+    for(let i=0;i<mesh.count;i++){
+      if(info.getW(i)!==8||info.getZ(i)<4)continue
+      mesh.getMatrixAt(i,matrix)
+      flowers.push({birth:info.getZ(i)-4,height:matrix.elements[13]})
+    }
+  }
+  assert.ok(flowers.length>500)
+  assert.ok(flowers.every(f=>f.birth>=0&&f.birth<1))
+  const band=t=>flowers.filter(f=>f.birth>=t&&f.birth<t+.2)
+  const mean=wave=>wave.reduce((sum,f)=>sum+f.height,0)/wave.length
+  for(let i=0;i<5;i++)assert.ok(band(i/5).length>20)
+  assert.ok(mean(band(.8))>mean(band(0))+5)
+})
+
+test('winged guides clear the rails and each trail starts at its own moving wand',()=>{
+  const kit=new Kit(),u={...flashUniforms(),answerBoost:{value:0}}
+  const dust=fairyDust(u),tip=new Vector3(),matrix=new Matrix4()
+  const rail=Array.from({length:Math.floor(part.length*3)},(_,i)=>part.point(i/3))
+  for(let d=5;d<part.length-5;d+=.5){
+    const pass=at(d)
+    for(const i of guides.keys()){
+      guidePose(pass,d,i,matrix)
+      const centre=tip.set(0,.75,0).applyMatrix4(matrix)
+      centre.x+=pass.x;centre.z+=pass.z
+      assert.ok(!rail.some(v=>v.distanceToSquared(centre)<.75**2),'rail contact at '+d)
+    }
+  }
+  for(const d of [c.blossom,c.moon,c.crystals,c.lotus+45,c.blossom]){
+    dust.update(at(d),2,kit)
+    const path=dust.mesh.material.uniforms.wand.value
+    for(const [i,style] of guides.entries()){
+      tip.set(.447,1.274,style%2?.655:-.655).applyMatrix4(kit.joints[guideJoint+i])
+      assert.ok(tip.distanceTo(path[i*samples])<1e-5)
+      assert.deepEqual(u.flashPos.value[i].toArray().slice(0,3),tip.toArray())
+    }
   }
 })

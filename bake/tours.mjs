@@ -38,7 +38,7 @@ for(const name of selected.length?selected:worlds){
   const count=triangles(path,models.children.flatMap(group=>group.children),(info,i,mat)=>{
     const joint=info.getX(i),glow=info.getY(i),phase=info.getZ(i),zone=info.getW(i)
     if(joint>=5&&joint<=9)return {joint,emission:glow>=.5?glow:0}
-    if(!fixed.has(joint)||(zone===5&&name!=='fairy'))return {joint:-1}
+    if(!fixed.has(joint)||(name==='fairy'?zone===8:zone===5))return {joint:-1}
     mat.premultiply(kit.joints[joint]).premultiply(origin)
     // Bake the steady part only. No ghost illumination from the staged
     // tree, cave, clock, ride chases or strings that wake up on approach.

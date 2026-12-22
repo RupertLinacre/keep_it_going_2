@@ -81,16 +81,22 @@ function head(k:Kit,i:number){
   })
 }
 
-export function fairy(k:Kit,p:V,yaw:number,scale:number,style:number){
+export function fairy(k:Kit,p:V,yaw:number,scale:number,style:number,flying=false){
   const i=style%styles.length
   const {skin,bloom,edge}=styles[i]
   k.local(p,[0,yaw,0],()=>{
     k.base.scale(new Vector3(scale,scale,scale))
-    wings(k,i)
+    if(!flying){
+      const zone=k.zone
+      k.zone=9
+      wings(k,i)
+      k.zone=zone
+    }
     for(const s of [-1,1]){
-      k.bar(skin,[0,.38,.073*s],[.027,.073,.119*s],.061)
-      k.part('bead',bloom,[.064,.061,.12*s],[.119,.061,.078])
-      k.dot(lemon,[.146,.092,.12*s],.032,.45)
+      const kick=flying ? .26+.12*s : 0
+      k.bar(skin,[0,.38,.073*s],[.027-kick,.073+kick*.37,.119*s],.061)
+      k.part('bead',bloom,[.064-kick,.061+kick*.37,.12*s],[.119,.061,.078])
+      k.dot(lemon,[.146-kick,.092+kick*.37,.12*s],.032,.45)
       const wand=s===(i%2?1:-1)
       const hand:V=wand?[.32,.839,.468*s]:[.083,i%3?.534:.864,.47*s]
       k.bar(skin,[0,.696,.132*s],hand,.051)
@@ -151,7 +157,13 @@ function carriage(k:Kit,i:number){
   k.spill([0,.073,0],edge,.89)
 }
 
+export const guideJoint=32
+export const guides=[0,2,1]
 export function fairyTrain(k:Kit){
+  guides.forEach((style,i)=>{
+    k.joint=guideJoint+i
+    fairy(k,origin,0,1,style,true)
+  })
   for(let i=0;i<cars.length;i++){
     k.joint=5+i
     carriage(k,i)

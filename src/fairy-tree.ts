@@ -38,35 +38,52 @@ function limb(path:V[],r:number,end:number,steps=13,sides=9){
   return mesh
 }
 
-function flowers(k:Kit,p:V,size:number,colour:number,cue:number){
+// Every fork makes three smaller copies. Put the time of the split on
+// each stem and the time of arrival on its buds. The vertex shader can
+// then replay the entire canopy from just the distance round the spiral.
+function flowers(k:Kit,p:V,size:number,colour:number,start:number){
   const [shadow,mid,light,petal]=palettes[colour]
-  k.local(p,[0,p[1],.13*Math.sin(p[1])],()=>{
-    k.base.scale(new T.Vector3(size,size,size))
-    k.part(puff,shadow,origin,[1.83,1.09,1.68],origin,.12)
-    for(let i=0;i<7;i++){
-      const a=tau*i/7,h=.25*Math.sin(3*a)
-      k.part('bulb',i%2?jade:0x0a785e,radial(a,1.55,h-.57),[.61,.29,1.07],[.35,a,.3],.13)
-      k.part(puff,i%3?mid:light,radial(a,1.37,h),[1.03,.85,.93],[.13,a,i],.2)
-      k.part(blossom,petal,radial(a,2.19,h+.19),[.61,.61,.65],[-.29,a,i],.35)
-      k.zone=5
-      k.dot(amber,radial(a,2.31,h+.22),.102,3.6,cue)
-      k.zone=0
-      k.part('bulb',light,radial(a+.36,2.03,h-.1),[.34,.42,.36],[a,i,0],.27)
+  const zone=k.zone
+  k.zone=8
+  const seed=p[0]*2.7+p[2]
+  function fork(base:V,angle:number,spread:number,level:number,birth:number,split=true){
+    const [x,y,z]=base
+    const elevation=.41+.42*Math.sin(seed+angle*1.71)
+    const tip:V=[x+spread*Math.sin(angle),y+spread*elevation,z+spread*Math.cos(angle)]
+    const open=birth+.032
+    const r=spread*(level===0?.091:.073)
+    k.bar(0xeb8495,base,tip,r,.32,2+birth)
+    const s=spread*(level===0?.85:1.04)
+    const yaw=angle+.34*Math.cos(seed+angle)
+    // A cupped rosette opens out from the end of the twig. The golden
+    // centre and the light cast on adjacent petals appear together.
+    const pitch=-.54-.4*Math.sin(angle*3+seed)
+    const rotation:V=[pitch,yaw,angle*3]
+    const face=new T.Vector3(0,0,1).applyEuler(new T.Euler(...rotation,'YXZ'))
+    const at=(h:number):V=>[tip[0]+h*face.x,tip[1]+h*face.y,tip[2]+h*face.z]
+    if(level<2)k.part(puff,level?mid:shadow,tip,[s*.73,s*.67,s*.56],rotation,.13,open)
+    k.part(blossom,level===2?cream:level?petal:light,at(s*.5),[s,s,s],rotation,.2,4+open+.006)
+    if(level<2)k.dot(level?0xffcc46:0xff7942,at(s*.81),level?.103:.162,level?2.3:3.4,open+.022)
+    if(!level){
+      k.spill(at(s*.63),mid,.52)
+      k.part('bulb',jade,[x,y-.22,z],[s*.35,s*.19,s*.88],[.53,angle,.2],.18,birth)
+      for(let i=-1;i<=1;i++)
+        fork(tip,angle+i*1.17+.23,spread*(i?.59:.71),1,open+.011*(i+1),i===0)
+    }else if(level===1&&split){
+      for(const sign of [-1,1])fork(tip,angle+.93*sign,spread*.54,2,open+.004)
     }
-    for(let i=0;i<4;i++){
-      const a=i*tau/4+.52
-      k.part(puff,i%2?mid:light,radial(a,.82,.77),[1.05,.84,1.04],[0,a,i],.22)
-      k.part(blossom,petal,radial(a,1.1,1.46),[.67,.67,.76],[-1.18,a,i],.43)
-      k.part('bulb',gold,radial(a,1.15,1.59),[.17,.17,.17],origin,.49)
-    }
-    k.zone=5
-    k.lightCue=cue
-    k.spill([0,2.4,0],light,3.3)
-    k.lightCue=-1
-    k.zone=0
-  })
+  }
+  // Smaller branchlets spiral out in a second generation. Vary the
+  // starting azimuth, so neighbouring sprays don't share a silhouette.
+  k.part(puff,shadow,p,[1.16*size,.95*size,1.06*size],origin,.17,start)
+  for(let i=0;i<5;i++){
+    const a=seed+tau*i/5
+    k.lightCue=start+.032
+    fork(p,a,size*(1.12+.12*Math.sin(seed+i)),0,start+.006*i)
+  }
+  k.lightCue=-1
+  k.zone=zone
 }
-
 // Tiny turrets rest on the ends of the lower forks.
 function turret(k:Kit,p:V,a:number,roof:number){
   k.local(p,[0,a,0],()=>{
@@ -120,7 +137,7 @@ export function fairyTree(k:Kit,map:Lightmap){
     const spine=(y:number,r=0,a=0):V=>[
       r*Math.sin(a)+.89*Math.sin(y*.55)*Math.min(1,y/7),y,
       r*Math.cos(a)+.55*Math.sin(y*.7)]
-    limbs.push(limb(Array.from({length:12},(_,i)=>spine(1.92*i-.8)),2.97,.37,47,34))
+    limbs.push(limb(Array.from({length:12},(_,i)=>spine(1.92*i-.8)),2.97,.21,47,34))
     entrance(k)
 
     for(let i=0;i<9;i++){
@@ -131,7 +148,9 @@ export function fairyTree(k:Kit,map:Lightmap){
         const q=radial(a+.38,4.27+.69*j,.27)
         k.part(puff,j%2?0x119877:0x076654,q,[.6,.47,.94],[0,a,j*.26])
         q[1]+=.39
-        k.part(blossom,j%2?0xf87ca6:cream,q,[.43,.43,.45],[-1,a+.38,j],.24)
+        k.zone=8
+        k.part(blossom,j%2?0xf87ca6:cream,q,[.43,.43,.45],[-1,a+.38,j],.24,4+.009*i+.014*j)
+        k.zone=0
       }
     }
     for(const [a,y,roof] of [[1.23,5.7,0x0b958f],[3.15,8.2,0xbe326c],[-1.12,7.1,0x6852c3]]){
@@ -147,23 +166,49 @@ export function fairyTree(k:Kit,map:Lightmap){
     vine.forEach((p,i)=>k.dot(i%3?amber:0x56ffda,p,.128,5,i/53))
     k.zone=0
 
+    // Forked, tapering tips and gilded curls are visible long before
+    // the flowers open. A bead of light traces each fork into its buds.
+    function twig(p:V,a:number,size:number,when:number){
+      const [x,y,z]=p
+      for(const side of [-1,1]){
+        const line:V[]=[p]
+        for(let j=1;j<=7;j++){
+          const t=j/7,turn=a+side*(.48+1.24*t*t)
+          const v:V=[x+size*t*Math.sin(turn),y+size*(.87*t+.32*t*t),z+size*t*Math.cos(turn)]
+          line.push(v)
+          if(j===3||j===7){
+            k.zone=5
+            k.dot(side<0?0x74ffee:0xffb3d8,v,.082,4.6,when-.11+.015*j)
+            k.zone=0
+          }
+        }
+        ridges.push(limb(line,.17*size,.027,10,6))
+        const q=line[4]
+        ridges.push(limb([q,[q[0],q[1]+.32*size,q[2]],
+          [q[0]+.29*size*Math.sin(a),q[1]+.64*size,q[2]+.29*size*Math.cos(a)]],.079,.016,4,5))
+      }
+    }
     const clasps:V[]=[]
     for(let i=0;i<8;i++){
       const a=(i+.53)*tau/8,r=6.77+.47*Math.sin(2*i),y=17.7+.43*Math.sin(i*2.32)
       const tip=radial(a,r,y),fork=radial(a-.23,4.52,y-3.45)
       limbs.push(limb([spine(y-8),radial(a-.5,2.87,y-5.54),fork,radial(a,6.17,y-2.3),tip],1.08,.23,18))
-      flowers(k,tip,1.05,i%4,.82+i*.018)
+      flowers(k,tip,1.02,i%4,.43+i*.047)
       clasps.push(radial(a,6.17,y-2.3))
       const small=radial(a-.38,6.03,i%2?13.68:15.2)
       ridges.push(limb([radial(a-.5,2.87,y-5.54),radial(a-.54,5.02,small[1]-1.27),small],.49,.16))
-      flowers(k,small,.74,(i+2)%4,.57+i*.032)
+      flowers(k,small,.76,(i+2)%4,.055+i*.049)
+      twig(tip,a,1.09,.43+i*.047)
+      twig(small,a-.38,.83,.055+i*.049)
     }
     for(let i=0;i<5;i++){
       const a=i*tau/5+.21,p=radial(a,3.45,19.1+.59*Math.sin(2*i))
       limbs.push(limb([spine(13.37),radial(a+.45,2.38,16.18),p],.79,.19))
-      flowers(k,p,1.14,(i+1)%4,.91+i*.02)
+      twig(p,a,1.32,.71+i*.032)
+      flowers(k,p,1.12,(i+1)%4,.71+i*.032)
     }
-    flowers(k,spine(20.36),1.02,0,1)
+    twig(spine(20.32),.96,1.44,.854)
+    flowers(k,spine(20.36),1.06,0,.854)
     k.part(mergeGeometries(limbs),bark,origin,[1,1,1])
     k.part(mergeGeometries(ridges),0xa55756,origin,[1,1,1])
 
