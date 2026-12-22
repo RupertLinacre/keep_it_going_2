@@ -11,7 +11,8 @@ const int mode=1;
 #else
 uniform int mode;
 #endif
-uniform bool clustered;
+uniform bool clustered,fairy;
+uniform vec2 enchant;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 // Active spotlight zone and per-stage (motion phase, light power).
 uniform float midway;
@@ -35,6 +36,13 @@ uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
+  if(fairy&&zone>=5.&&zone<=7.){
+    // One advancing crest and a steady afterglow shared by the paint,
+    // glints, volume probes and the individual point-light kernels.
+    float delta=zone==7.?(villageDistance+2.55-phase)*.12:(zone==5.?enchant.x:enchant.y)-phase;
+    float wake=smoothstep(-.085,.018,delta);
+    return g*(.046+wake*(.86+1.66*(1.-smoothstep(.018,.156,delta))));
+  }
   if(zone==5.&&phase!=-1.){
     float gap=villageDistance+2.55-abs(phase);
     if(phase<0.)return g*(.06+smoothstep(-4.,0.,gap));

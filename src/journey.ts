@@ -1,3 +1,4 @@
+import {fairyRoute,fairyStops,type FairyStop} from './fairy-route.ts'
 import {fireRoute,fireStops,type FireStop} from './bonfire-route.ts'
 import {rideFor,railBase,wheelLoop,swingClimb} from './midway-layout.ts'
 import {Vector3} from 'three'
@@ -104,7 +105,8 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   const joint=district==='landing'?10:slot(id)
   const origin=tour?centre(!fairground,id,seed):new Vector3(id*width,0,0)
   const fire=district==='bonfire'
-  const circuit=fire||district==='midway'||district==='village'
+  const fairy=district==='fairy'
+  const circuit=fire||fairy||district==='midway'||district==='village'
   // The flight spans one pair of regular plots. For its preview swap
   // the first two pairs, leaving the shared element slots untouched.
   const preview=!fairground&&seed==='flight'&&id>=0&&id<5&&id!==2
@@ -118,7 +120,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   const flight=district?(district==='takeoff'||district==='landing'?district:null):
     !fairground&&!element&&(pair===2||pair===3||pair===10||pair===11)
     ?(plot%2===0?'takeoff':'landing'):null
-  const boost=fire||!!flight||christmas||feature?.name==='wheel'||element==='topHat'
+  const boost=fire||fairy||!!flight||christmas||feature?.name==='wheel'||element==='topHat'
   const ordinary=feature?.name==='wheel'?'loop':feature||christmas||circuit?'helix':sectionKind(plot,rand)
   const kind=element??(flight?'flight':circuit?'circuit':district==='tunnel'?'tunnel':ordinary)
   const radius=4.35+rand()*.73+Math.min(1.25,Math.max(0,plot-2)*.13)
@@ -160,7 +162,10 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }
   let insert:ReturnType<typeof traceInsert>|undefined
   const markers=fire?fireRoute(points):null
-  if(markers){
+  const garden=fairy?fairyRoute(points):null
+  if(garden){
+    stunts.push({first:garden.moon,last:garden.ridge,x:-6})
+  }else if(markers){
     stunts.push({first:markers.wheel,last:markers.ridge,x:-6})
   }else if(circuit){
     insert=traceInsert(openingCircuit(!fairground))
@@ -254,7 +259,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   }
   function speed(p:Vector3){
     const v=Math.sqrt(speedSquared(p.y,boost))
-    if(fire){
+    if(fire||fairy){
       const gate=Math.min(p.x+56,56-p.x)
       return v*(1-.36*ease(Math.min(1,Math.max(0,gate/9))))
     }
@@ -299,6 +304,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   const length=lengths.at(-1)!,duration=times.at(-1)!
   const inversion=insert?{kind:insert.kind,center:insert.center,right:insert.right,
     entry:lengths[insert.enter],exit:lengths[insert.leave]}:null
+  const magic=garden?Object.fromEntries(fairyStops.map(name=>[name,lengths[garden[name]]])) as Record<FairyStop,number>:null
   const cues=markers?Object.fromEntries(fireStops.map(name=>[name,lengths[markers[name]]])) as Record<FireStop,number>:null
   function timeAt(s:number){
     const i=locate(lengths,s)
@@ -326,7 +332,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
       return {p,t,right,up:right.clone().cross(t)}
     }
     const westLoop=cues&&s>=cues.lakeLoop&&s<=cues.returnBend
-    const inverted=district==='wheel'||fire?westLoop||s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
+    const inverted=district==='wheel'||fire||fairy?westLoop||s>=lengths[stunts[0].first]&&s<=lengths[stunts[0].last]:
       custom||kind==='loop'||kind==='double'
     const right=inverted?
       new Vector3(0,0,1).addScaledVector(t,-t.z).normalize().multiplyScalar(westLoop?-1:1):
@@ -348,6 +354,13 @@ export function section(seed:string,id:number,fairground=false,tour=false){
         radial.x=0
         bank=Math.atan2(radial.dot(right),radial.dot(up))
       }else bank*=ease(Math.min(1,edge/4))
+    }
+    if(magic){
+      const edge=Math.max(magic.roll-s,s-magic.lotus)
+      if(edge<=0){
+        const radial=new Vector3(0,7.2-p.y,5-p.z)
+        bank=Math.atan2(radial.dot(right),radial.dot(up))
+      }else bank*=ease(Math.min(1,edge/5))
     }
     if(cues&&s>cues.roll&&s<cues.shore){
       const u=(s-cues.roll)/(cues.shore-cues.roll)
@@ -416,7 +429,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     cave:crossing(cave.x,cave.z),globe:crossing(globe.x,globe.z+globe.railZ)
   }:null
   const tree=christmas?treeClimb():null
-  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,inversion,follow,crossings,feature:orbit,tree,flight,speed,boost}
+  return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,magic,inversion,follow,crossings,feature:orbit,tree,flight,speed,boost}
 }
 export type Section=ReturnType<typeof section>
 

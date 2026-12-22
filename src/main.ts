@@ -1,6 +1,6 @@
 import './style.css'
 import {Quality,SceneFrames} from './quality'
-import {bonfireSeed} from './tour'
+import {bonfireSeed,fairySeed} from './tour'
 import {tourStats,tourSeed} from './journey'
 import {mathsUI} from './maths-ui'
 import {viewport} from './viewport'
@@ -16,17 +16,16 @@ const frames=new SceneFrames()
 
 const params=new URLSearchParams(location.search)
 const worlds=[
-  {id:'lapland',name:'Twilight Lapland',label:'A Christmas sleigh coaster in a snowy village'},
-  {id:'fairground',name:'Midnight Midway',label:'A toy rollercoaster at a night fairground'},
-  {id:bonfireSeed,name:'Bonfire Night',label:'A toy train setting off fireworks above a lakeside bonfire festival'}
+  {id:'lapland',seed:tourSeed,name:'Twilight Lapland',label:'A Christmas sleigh coaster in a snowy village'},
+  {id:'fairground',seed:tourSeed,name:'Midnight Midway',label:'A toy rollercoaster at a night fairground'},
+  {id:bonfireSeed,seed:bonfireSeed,name:'Bonfire Night',label:'A toy train setting off fireworks above a lakeside bonfire festival'},
+  {id:fairySeed,seed:fairySeed,name:'Fairyglow Hollow',label:'A fairy train trailing magic dust through a blossoming woodland kingdom'}
 ]
 const first=Math.max(0,worlds.findIndex(w=>w.id===params.get('start')))
 let index=first
 const next=()=>(index+1)%worlds.length
-const seed=(i:number)=>worlds[i].id===bonfireSeed?bonfireSeed:tourSeed
-const snowy=(i:number)=>worlds[i].id==='lapland'
-const stats=(i:number)=>tourStats(snowy(i),seed(i))
-const tours=worlds.map((_,i)=>({snow:snowy(i),seed:seed(i)}))
+const tours=worlds.map(({id,seed})=>({snow:id==='lapland',seed}))
+const stats=(i:number)=>tourStats(tours[i].snow,tours[i].seed)
 let position=0,previousMetres=0,last=0
 function syncWorld(){
   document.title='Keep it going! · '+worlds[index].name

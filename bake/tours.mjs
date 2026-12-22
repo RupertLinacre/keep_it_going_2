@@ -18,8 +18,11 @@ const fastOnly=process.argv.includes('--fast-only')
 for(const target of fastOnly?['visibility']:['tours','visibility']){
   run(process.env.CXX||'c++',['-std=c++17','-O3','-ffp-contract=off','bake/'+target+'.cpp','-o','output/bake/'+target])
 }
-for(const name of process.argv.includes('--bonfire')?['bonfire']:['lapland','fairground','bonfire']){
-  const snow=name==='lapland',seed=name==='bonfire'?name:tourSeed,path='output/bake/tour-'+name
+const worlds=['lapland','fairground','bonfire','fairy']
+const selected=worlds.filter(name=>process.argv.includes('--'+name))
+for(const name of selected.length?selected:worlds){
+  const single=name==='bonfire'||name==='fairy'
+  const snow=name==='lapland',seed=single?name:tourSeed,path='output/bake/tour-'+name
   const vector=()=>({value:new T.Vector2()})
   const route=stream(seed,snow,new T.ShaderMaterial(),{
     stacks:{value:[]},rideCenter:vector(),swingCenter:vector()
@@ -31,11 +34,11 @@ for(const name of process.argv.includes('--bonfire')?['bonfire']:['lapland','fai
   const origin=new T.Matrix4().makeTranslation(p.piece.origin.x+p.x,0,p.piece.origin.z+p.z)
   // Include stationary architecture, track, ride frames and platforms.
   // Leave rotating parts, skaters and reindeer out of the static BVH.
-  const fixed=new Set(name==='bonfire'?[23]:snow?[10,23,24,25]:[11,23,24,25,26,27,28,31,43])
+  const fixed=new Set(single?[23]:snow?[10,23,24,25]:[11,23,24,25,26,27,28,31,43])
   const count=triangles(path,models.children.flatMap(group=>group.children),(info,i,mat)=>{
     const joint=info.getX(i),glow=info.getY(i),phase=info.getZ(i),zone=info.getW(i)
     if(joint>=5&&joint<=9)return {joint,emission:glow>=.5?glow:0}
-    if(!fixed.has(joint)||zone===5)return {joint:-1}
+    if(!fixed.has(joint)||(zone===5&&name!=='fairy'))return {joint:-1}
     mat.premultiply(kit.joints[joint]).premultiply(origin)
     // Bake the steady part only. No ghost illumination from the staged
     // tree, cave, clock, ride chases or strings that wake up on approach.

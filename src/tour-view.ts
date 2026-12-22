@@ -27,6 +27,19 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   x-=.51*Math.sign(worldX)*Math.max(0,Math.abs(worldX)-21)
   z+=.64*Math.max(0,-worldZ-29)
   z-=.36*Math.max(0,worldZ-18)
+  if(piece.magic){
+    const c=piece.magic
+    x=lerp(x,p.x,.32)
+    z=lerp(z,p.z-4,.32)
+    y=4+.55*p.y
+    const around=smoothstep(d,c.blossom-25,c.blossom)*smoothstep(c.hollow-d,-24,0)
+    hold(-27+(p.x+27)*.34,8.7,4+(p.z-5)*.27,1.04,around)
+    const loop=smoothstep(d,c.moon-23,c.moon)*smoothstep(c.ridge-d,-25,0)
+    hold(-6,9,-38,1.02,loop)
+    const roll=smoothstep(d,c.roll-19,c.roll)*smoothstep(c.lotus-d,-17,0)
+    hold(17+(p.x-17)*.68,6.1,3,.94,roll)
+    rollView=.55*loop+.35*roll
+  }
   if(piece.cues){
     const c=piece.cues
     // Ahead of the train leave room for the descending stars. Bring the

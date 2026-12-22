@@ -70,7 +70,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     wire(x,z,()=>stacks.push(house(k,map,x,z,angle,size,color,style)))
   }
   k.zone=snow?4:0
-  if(district==='bonfire'){
+  if(district==='bonfire'||district==='fairy'){
     for(const side of [-1,1]){
       const shift=side<0?16:26
       map.offset.z+=shift

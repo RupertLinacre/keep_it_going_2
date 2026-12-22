@@ -16,6 +16,9 @@ import {loopFountains} from './loop-sparks.ts'
 import {smokeLights} from './ride-smoke.ts'
 import {waltzer,poseWaltzer} from './waltzer.ts'
 import {helter,poseHelter} from './helter.ts'
+import {openLily} from './fairy-garden.ts'
+import {fairyTrain} from './fairy-train.ts'
+import {fairySeed} from './tour.ts'
 import {pinwheel} from './bonfire-route.ts'
 import {wheelAngle} from './fire-score.ts'
 import {train,leadOffset} from './train.ts'
@@ -110,6 +113,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
   const actors=new Kit(),group=new T.Group()
   actors.zone=2
   if(snow)christmasTrain(actors)
+  else if(tour&&seed===fairySeed)fairyTrain(actors)
   else train(actors)
   const bounds=tour?new SceneBounds():undefined
   // Called before Three builds the draw list for each shadow, reflection
@@ -147,6 +151,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const offset=origin.x-p.piece.origin.x-p.x
       const depth=origin.z-p.piece.origin.z-p.z
       k.joints[part.section.joint].makeTranslation(offset,0,depth)
+      if(part.section.magic)openLily(k,p)
       if(part.section.cues){
         const age=p.seconds-part.section.timeAt(part.section.cues.wheel-12-leadOffset)
         k.joints[12].makeRotationZ(wheelAngle(age)).setPosition(pinwheel.x+offset,pinwheel.y,pinwheel.z+depth)

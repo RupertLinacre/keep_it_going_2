@@ -1,4 +1,4 @@
-import {bonfireSeed} from './tour.ts'
+import {bonfireSeed,fairySeed} from './tour.ts'
 import * as T from 'three'
 import {moonSize,beamSize,kernelSize,profileCount,groundSize,scenerySize,poseSize,poseColumns,poseCount,texels,payloadSize} from './tour-format.ts'
 import {volume} from './transport.ts'
@@ -29,10 +29,17 @@ export function tourTextures(data:Uint8Array,snow:boolean,length:number){
 }
 export type TourLighting=ReturnType<typeof tourTextures>
 
+// Keep each pair of URLs explicit so the static build fingerprints both
+// files. Only the current world and its approaching neighbour are fetched.
+const maps={
+  lapland:[new URL('./gi/tour-lapland.bin',import.meta.url),new URL('./gi/visibility-lapland.bin',import.meta.url)],
+  fairground:[new URL('./gi/tour-fairground.bin',import.meta.url),new URL('./gi/visibility-fairground.bin',import.meta.url)],
+  [bonfireSeed]:[new URL('./gi/tour-bonfire.bin',import.meta.url),new URL('./gi/visibility-bonfire.bin',import.meta.url)],
+  [fairySeed]:[new URL('./gi/tour-fairy.bin',import.meta.url),new URL('./gi/visibility-fairy.bin',import.meta.url)]
+}
 export async function loadTourLighting(snow:boolean,length:number,fast=true,seed?:string){
-  const fire=!snow&&seed===bonfireSeed
-  const url=fire?new URL('./gi/tour-bonfire.bin',import.meta.url):snow?new URL('./gi/tour-lapland.bin',import.meta.url):new URL('./gi/tour-fairground.bin',import.meta.url)
-  const extra=fire?new URL('./gi/visibility-bonfire.bin',import.meta.url):snow?new URL('./gi/visibility-lapland.bin',import.meta.url):new URL('./gi/visibility-fairground.bin',import.meta.url)
+  const name=snow?'lapland':seed===bonfireSeed||seed===fairySeed?seed:'fairground'
+  const [url,extra]=maps[name]
   const [base,shadows]=await Promise.all([
     load(url,snow,length,false),
     fast?load(extra,snow,length,true).catch(error=>{console.warn('Using live shadows.',error)}):undefined,
