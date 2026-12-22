@@ -6,11 +6,7 @@ layout(location=0) out vec4 blurred;
 layout(location=1) out vec4 scatter;
 uniform sampler2D src,depthMap,b1,b2,b3,b4,b5;
 uniform float aspect,fov,focusDepth;
-uniform bool defocus,lighting,winter,bonfire,fairy;
-uniform vec2 surfaceOrigin;
-uniform vec4 flashPos[6];
-uniform vec3 flashFlux[6];
-uniform float ambient;
+uniform bool defocus,lighting,winter,bonfire;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
 uniform vec2 treeCue;
@@ -41,35 +37,10 @@ float coc(float d,vec2 p){
 vec3 shafts(vec3 ray,float d){
   vec3 eye=viewToWorld[3].xyz;
   vec3 total=vec3(0.);
-  if(fairy){
-    // Sunlight pouring through the high canopy. Integrate a band of
-    // illuminated pollen only up to the nearest surface on this ray.
-    float top=max(0.,(eye.y-27.)/max(.08,-ray.y));
-    float span=clamp(d-top,0.,48.);
-    vec3 start=eye+vec3(surfaceOrigin.x,0.,surfaceOrigin.y)+ray*top;
-    vec2 uv=start.xz-start.y*vec2(.7,.84);
-    vec2 du=ray.xz-ray.y*vec2(.7,.84);
-    float light=0.;
-    for(int i=0;i<5;i++){
-      vec2 q=uv+du*span*((float(i)+.5)*.2);
-      float gap=sin(dot(q,vec2(.34,.49)))+.55*cos(dot(q,vec2(1.15,1.38)));
-      light+=smoothstep(.27,1.4,gap);
-    }
-    total+=ambient*span*.00063*light*vec3(1.,.74,.47);
-    // The guides' wands tint the air as they pass. Depth masks a
-    // hidden wand and shortens the scattering against nearby leaves.
-    for(int j=0;j<3;j++){
-      vec3 delta=flashPos[j].xyz-eye;
-      float t=dot(delta,ray)/dot(ray,ray);
-      vec3 miss=delta-ray*t;
-      float r2=dot(miss,miss);
-      total+=flashFlux[j]*smoothstep(-1.5,1.5,d-t)*.092/(1.+r2*(1.5+.13*r2));
-    }
-  }
   // Integrate a soft Gaussian cone along each viewing ray. Evaluate its
   // width at the point of closest approach, then clip against scene depth.
   for(int i=0;i<3;i++){
-    if(i>0&&(winter||fairy))break;
+    if(i>0&&winter)break;
     vec3 axis=spotDir[i],o=eye-spotPos[i];
     float a=dot(ray,axis), b=dot(o,axis);
     vec3 q=ray-axis*a, r=o-axis*b;
@@ -95,11 +66,7 @@ vec3 shafts(vec3 ray,float d){
 // differences larger than the toy-scale search radius do not cast a shadow.
 float contact(float d){
   if(d>175.)return 1.;
-  // Match positions to the actual depth texel centres. A subpixel
-  // discrepancy otherwise produces bands across the sunlit meadow.
-  vec2 resolution=vec2(textureSize(depthMap,0));
-  vec2 centreUV=fairy?(floor(st*resolution)+.5)/resolution:st;
-  vec3 center=rayAt(centreUV)*d;
+  vec3 center=rayAt(st)*d;
   vec3 normal=normalize(cross(dFdx(center),dFdy(center)));
   vec2 disk=vec2(.71,.71);
   float occlusion=0.;
@@ -107,7 +74,6 @@ float contact(float d){
     disk=mat2(-.73737,-.67549,.67549,-.73737)*disk;
     float t=(float(i)+1.)/12.;
     vec2 uv=st+vec2(1./aspect,1.)*disk*(.049+.77*t*t)/(d*fov);
-    if(fairy)uv=(floor(uv*resolution)+.5)/resolution;
     vec3 delta=rayAt(uv)*depth(uv)-center;
     float len=length(delta);
     occlusion+=max(0.,dot(normal,delta)/(len+.0001)-.12)*(1.-smoothstep(.08,1.1,len));

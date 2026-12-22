@@ -9,7 +9,6 @@ import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
 import {frostPhase,glassPhase} from './winter-landmarks.ts'
-import {fairyGarden} from './fairy-garden.ts'
 import {festival} from './bonfire.ts'
 import {tourScenery,type VillageFir} from './tour-scenery.ts'
 
@@ -178,23 +177,14 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
         frozen?frostPhase(ice):glassPhase(glass))
       k.zone=1
     }
-    const magic=part.magic
-    const enchanted=magic&&((d>magic.moon&&d<magic.ridge)||(d>magic.roll&&d<magic.lotus))
-    if(enchanted&&i%3===0){
-      const a=rail(i,0,.82)
-      k.bar(0xb15acd,a,rail(i+3,0,.82),.075,.27)
-      k.bar(gold,a,rail(i+1,0,.34),.035,.3)
-      k.bar(gold,rail(i+1,0,.34),rail(i+3,0,.82),.035,.3)
-      k.dot(i%6?0xff90de:0x65ffee,a,.133,5)
-    }
-    const enamel=magic?0xffca57:frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
+    const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
     for(const side of [-.338,.338]){
       const colour=part.element||insert?stripe[side>0?1:0]:enamel
-      k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,(part.cues||magic) ? .21 : snow&&!part.element?.13:.49)
+      k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,part.cues?.21:snow&&!part.element?.13:.49)
     }
     k.bar(climbing&&i%4<2?cream:snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
-    k.bar(magic?0x88509c:snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
+    k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
     if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
     if(climbing&&i%3===0){
       k.zone=6
@@ -206,15 +196,13 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     const {p,up}=frames[i]
     if(!special&&!insert&&!climbing&&!part.element&&!frozen&&!inside&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
-      k.dot(magic?(i%24?0xff72bc:0x9affed):snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
+      k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }
     if(up.y<0||insert&&p.y>insert.center.y-2)continue
     if(part.element&&p.y>5&&i%18)continue
     // Bridge the pedestrian crossings without putting columns
     // through the walking lanes or across the loading queues.
-    if(magic){
-      if(enchanted&&p.y>3.5)continue
-    }else if(part.cues){
+    if(part.cues){
       const c=part.cues
       if(((d>c.wheel&&d<c.ridge)||(d>c.lakeLoop&&d<c.returnBend))&&p.y>3)continue
       if(d>c.corkscrew&&d<c.finale&&p.y>4.5)continue
@@ -296,7 +284,6 @@ export function landscape(seed:string,part:Section,snow:boolean,map=new Lightmap
   if(part.district){
     const stacks=tourScenery(k,map,part.district,snow,part.id,others,decorate)
     if(part.cues)festival(k,map,part)
-    if(part.magic)fairyGarden(k,map,part)
     if(part.tree)evergreen(k,map)
     return {k,map,stacks}
   }

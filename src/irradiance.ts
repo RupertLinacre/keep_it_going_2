@@ -11,8 +11,7 @@ const int mode=1;
 #else
 uniform int mode;
 #endif
-uniform bool clustered,fairy;
-uniform vec2 enchant;
+uniform bool clustered;
 uniform float power,travel,cycle,rideAngle,swingPower,swingAngle;
 // Active spotlight zone and per-stage (motion phase, light power).
 uniform float midway;
@@ -36,21 +35,6 @@ uniform vec3 trainPos;
 float intensity(vec3 p,vec3 data){
   float g=data.x, phase=data.y, zone=data.z;
   if(g==0.)return 0.;
-  if(fairy&&zone==8.){
-    // Zone 8 in the hollow stores growth time in the fractional part.
-    float age=enchant.x-fract(phase);
-    float flare=1.-smoothstep(.018,.114,age);
-    float wave=1.-smoothstep(0.,.094,abs(enchant.x-1.-.065*fract(phase)));
-    float glow=g>=.5?.64:.88;
-    return g*smoothstep(0.,.034,age)*glow*(1.+flare*1.37+wave*.53);
-  }
-  if(fairy&&zone>=5.&&zone<=7.){
-    // One advancing crest and a steady afterglow shared by the paint,
-    // glints, volume probes and the individual point-light kernels.
-    float delta=zone==7.?(villageDistance+2.55-phase)*.12:(zone==5.?enchant.x:enchant.y)-phase;
-    float wake=smoothstep(-.085,.018,delta);
-    return g*(.046+wake*(.86+1.66*(1.-smoothstep(.018,.156,delta))));
-  }
   if(zone==5.&&phase!=-1.){
     float gap=villageDistance+2.55-abs(phase);
     if(phase<0.)return g*(.06+smoothstep(-4.,0.,gap));
@@ -170,7 +154,7 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
     flash*=.13+.87*swingPower;
     float chase=.23+1.66*pulse*pulse;
     return rgb*(.12+swingPower*chase*sparkle+flash*2.45);
-  }else if(zone==8.&&!fairy){
+  }else if(zone==8.){
     // Phase is the azimuth of a stationary bulb. Three coloured crests
     // rotate in step with the actual hubs, with a short trailing ripple.
     float a=phase-rideAngle-.3;

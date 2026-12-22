@@ -1,4 +1,3 @@
-import {pond} from './fairy-route.ts'
 import {readSurfaces} from './surfaces.ts'
 import {moonSurface,moonGrade} from './moonlight.ts'
 import {enchantedIce} from './winter-effects'
@@ -17,25 +16,6 @@ varying vec3 emission;
 void main(){
   mat4 m=joints[int(info.x)]*instanceMatrix;
   vec4 p=m*vec4(position,1.);
-  if(fairy&&info.w==8.){
-    float age=enchant.x-fract(info.z);
-    if(age<=0.){
-      gl_Position=vec4(2.,2.,2.,1.);
-      return;
-    }
-    float grown=smoothstep(0.,.032,age);
-    vec3 bud=position;
-    if(info.z>=4.){
-      // Unfold each flower about the centre of its cup. The petal
-      // tips rise first, then spread out and settle after a small bounce.
-      bud.xy*=grown*(1.+.14*sin(3.14159*smoothstep(.02,.08,age)));
-      bud.z=bud.z*grown+.75*length(position.xy)*sin(3.14159*grown);
-    }else if(info.z>=2.){
-      bud.y=(position.y+.5)*grown-.5;
-      bud.xz*=sqrt(grown);
-    }else bud*=grown;
-    p=m*vec4(bud,1.);
-  }
   if(info.w==4.&&info.z>=firePhase){
     float seed=info.z-firePhase;
     if(seed>=100.){
@@ -52,11 +32,6 @@ void main(){
   N=normalize(b*(normal/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
   float flash;
   albedo=bulbLight(paint,info,bulb,flash);
-  if(fairy&&info.w==9.){
-    float pearl=abs(dot(N,normalize(cameraPosition-p.xyz)));
-    vec3 sheen=.5+.5*cos(vec3(0.,2.1,4.2)+pearl*7.+cycle*18.8496+position.y*2.5);
-    albedo=mix(albedo,sheen,.51)+.18;
-  }
   if(info.w==4.&&info.z>=buildingPhase&&info.z<firePhase){
     albedo=mix(vec3(.036,.075,.17),albedo,smoothstep(0.,2.8,villageDistance-(info.z-buildingPhase)));
   }
@@ -230,10 +205,10 @@ vec3 sleighLight(vec3 p,vec3 n,vec3 base){
   return auroraLight*sum*(base*vec3(.76,1.06,1.82)+.075)*1.48*(1.+.45*answerBoost);
 }
 #endif
-#if defined(TOUR) && (TOUR==2 || TOUR==3)
+#if defined(TOUR) && TOUR==2
 uniform vec4 flashPos[6];
 uniform vec3 flashFlux[6];
-vec3 movingLight(vec3 p,vec3 n,vec3 base){
+vec3 firelight(vec3 p,vec3 n,vec3 base){
   vec3 c=vec3(0.);
   for(int i=0;i<6;i++){
     vec3 d=flashPos[i].xyz-p;
@@ -250,8 +225,8 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(!lighting)return vec3(0.);
   float sweep=mode==0?.83:(clustered?.28:.41)+.145*cos(rideAngle*7.);
   vec3 c=field(p,n,v,base)*(winter?.59:1.55);
-  #if defined(TOUR) && (TOUR==2 || TOUR==3)
-  c+=movingLight(p,n,base);
+  #if defined(TOUR) && TOUR==2
+  c+=firelight(p,n,base);
   #endif
   if(power>0.)c+=sweep*power*(
     localLight(p,n,v,lamps[0],vec3(1.,.027,.18),base,34.)+
@@ -260,7 +235,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
   if(clustered)c+=pointLights(p,n,v,base);
   if(power>.01 && p.y<.4 && length(p.xz-rideCenter)<10.55)
     c+=power*(clustered?.19:.37)*(trail(p,lamps[0],0.,vec3(1.,.017,.28))+trail(p,lamps[1],2.094395,vec3(.008,.84,1.))+trail(p,lamps[2],4.18879,vec3(1.,.45,.013)));
-  if(!clustered && !winter && !fairy && p.y<.34 && length(p.xz-swingCenter)<7.18)
+  if(!clustered && !winter && p.y<.34 && length(p.xz-swingCenter)<7.18)
     c+=chairLights(p);
   #ifdef SLEIGH_LIGHT
   c+=sleighLight(p,n,base);
@@ -341,11 +316,6 @@ vec3 fogged(vec3 rgb,vec3 p){
   if(bulbOnly)return rgb;
   #if defined(TOUR) && TOUR==1
   if(moonlitActive)return moonlitHaze(rgb,p,ambient);
-  #endif
-  #if defined(TOUR) && TOUR==3
-  float mist=1.-smoothstep(-55.,-10.,p.z);
-  vec3 dawn=mix(vec3(.26,.38,.64),vec3(1.09,.51,.84),smoothstep(-1.,22.,p.y));
-  return mix(rgb,dawn*ambient,.92*mist*mist);
   #endif
   float haze=1.-smoothstep(-55.,-23.,p.z);
   return mix(rgb,ambient*(winter?vec3(.054,.099,.214):vec3(.048,.021,.074)),haze*.92);
@@ -460,12 +430,6 @@ void main(){
     col=albedo*skyLight+moonlitRim*fres*(.36+.64*light)+.21*spec;
   }
   #endif
-  #if defined(TOUR) && TOUR==3
-  // Peach sunlight, cool shade and a lavender rim along the canopy.
-  vec3 shade=mix(vec3(.38,.26,.73),vec3(.63,.84,1.29),.5+.5*n.y);
-  vec3 dawn=vec3(1.98,1.36,.82)*max(0.,dot(n,key))*light;
-  col=albedo*(shade+dawn)+.46*spec+fres*vec3(.4,.26,.54)*(.55+.45*n.y);
-  #endif
   // Scale the sky, moon, rim and studio highlights in linear space before
   // local lamps, traced light, reflections and emissive materials are added.
   col*=ambient;
@@ -491,10 +455,6 @@ void main(){
   vec3 lampsHere=.74*illuminate(world,n,v,albedo);
   #if defined(TOUR) && TOUR==1
   if(moonlitActive)lampsHere*=moonlitLamps;
-  #endif
-  #if defined(TOUR) && TOUR==3
-  // Preserve the colour of the petals where many small lamps overlap.
-  if(zone==8.)lampsHere*=.54/(1.+.46*max(lampsHere.r,max(lampsHere.g,lampsHere.b)));
   #endif
   col+=lampsHere;
 
@@ -685,19 +645,6 @@ void main(){
     float pond=1.-smoothstep(.97,1.035,length((a+surfaceOrigin-vec2(18.,22.))/vec2(19.,8.5)));
     base=mix(base*vec3(.85,.74,.91),vec3(.021,.102,.158),pond);
     #endif
-    #if defined(TOUR) && TOUR==3
-    vec2 meadow=a+surfaceOrigin;
-    float shade=.5+.24*sin(meadow.x*.48+sin(meadow.y*.46))+.26*cos(meadow.y*.56);
-    vec3 grass=mix(vec3(.067,.197,.37),vec3(.16,.57,.33),shade);
-    float path=texture2D(pavement,lightUV).r;
-    base=mix(grass,vec3(.74,.396,.291),smoothstep(.38,.62,path+.08*sin(meadow.y*4.)));
-    float canopy=sin(dot(meadow,vec2(.34,.49)))+.55*cos(dot(meadow,vec2(1.15,1.38)));
-    base*=.94+.12*hash(floor(meadow*6.));
-    base+=vec3(.27,.23,.079)*smoothstep(.27,1.4,canopy);
-    float radius=length((meadow-vec2(${pond.x}.,${pond.z}.))/vec2(${pond.rx}.,${pond.rz}.));
-    float pool=1.-smoothstep(.98,1.013,radius);
-    base=mix(base,vec3(.017,.28,.51),pool);
-    #endif
     if(bulbOnly){
       gl_FragColor=vec4(.82*pointLights(world,vec3(0,1,0),v,base*1.94)*mix(.34,1.,lightmap.a)*mix(.3,1.,traced.a),1.);
       return;
@@ -707,12 +654,6 @@ void main(){
     if(endless)col+=lightmap.rgb*.58;
     #if defined(TOUR) && TOUR==2
     col+=pond*(.53*reflected+vec3(.012,.043,.087))*(.64+.6*ripple);
-    #endif
-    #if defined(TOUR) && TOUR==3
-    float wave=sin(39.*radius-cycle*37.699+sin(2.*meadow.x)+.48*ripple);
-    float foam=smoothstep(.52,.98,radius)*(.55+.45*wave);
-    col+=pool*(.81*reflected+vec3(.016,.135,.195)*(.73+1.78*foam))*(.57+.74*ripple);
-    col+=vec3(.07,.34,.21)*(1.-smoothstep(.0,.052,abs(1.-radius)));
     #endif
     col+=reflected*(.019+.063*pow(1.-v.y,3.))*(.74+.26*ripple);
     // Stretched highlights of the two footlights on the wet paving.

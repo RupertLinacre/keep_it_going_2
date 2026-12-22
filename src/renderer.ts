@@ -1,5 +1,4 @@
 import {viewport,type Viewport} from './viewport'
-import {fairyDust} from './fairy-dust'
 import {fireShow,flashUniforms} from './fire-show'
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
@@ -26,7 +25,7 @@ import {drive,fair,winter} from './motion'
 import {width,tourSeed,tourStats} from './journey'
 import {midnight} from './clock-tower'
 import {caveGlitter,globeEffects} from './winter-effects'
-import {bonfireSeed,fairySeed,cave,globe,districts} from './tour'
+import {bonfireSeed,cave,globe,districts} from './tour'
 import {wheelHeight,wheelZ,swingZ as spiralZ} from './midway-layout'
 import {waveswinger,swingDrive,poseSwing,seats,chain} from './waveswinger'
 import {turn,marquee} from './sizzler'
@@ -75,10 +74,9 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
   neutral.needsUpdate=true
   let running:ReturnType<typeof stream>|undefined
   const moon=moonlight()
-  let dust:ReturnType<typeof fairyDust>|undefined
   let show:ReturnType<typeof fireShow>|undefined
   const u={
-    ...flashUniforms(),bonfire:{value:false},fairy:{value:false},enchant:{value:new T.Vector2()},
+    ...flashUniforms(),bonfire:{value:false},
     lanternSky:{value:0},passage:{value:1},flightX:{value:-56},
     endless:{value:false},tour:{value:false},scroll:{value:new T.Vector2()},surfaceOrigin:{value:new T.Vector2()},quality:{value:2},
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
@@ -240,14 +238,11 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
   resize()
   function render(time:number,snow:boolean,mode:number,transport?:Transport,seed?:string,quality=2,tour=false,compiled?:TourLighting,blend=1){
     const fire=tour&&!snow&&seed===bonfireSeed
-    const fairy=tour&&!snow&&seed===fairySeed
-    const midway=!snow&&!fire&&!fairy
-    u.fairy.value=fairy
     u.bonfire.value=fire
-    if(tour&&!fire&&!fairy)seed=tourSeed
+    if(tour&&!fire)seed=tourSeed
     if(compiled&&tour&&compiled.length!==tourStats(snow,seed).length)compiled=undefined
     moon.select(tour&&snow?(study?study.look:sapphire):undefined)
-    const variant=tour?(fairy?3:fire?2:Number(snow)):undefined
+    const variant=tour?(fire?2:Number(snow)):undefined
     const atlas=fast&&tour&&compiled?.snow===snow&&mode!==4&&u.lighting.value?compiled.visibility:undefined
     u.shadowTex.value=atlas?.moon??shadow.depthTexture!
     u.beamShadow.value=atlas?.beam??beamShadow.depthTexture!
@@ -258,18 +253,12 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     }
     if(seed!==undefined&&!running)running=stream(seed,snow,surface,u,tour,study?.decorate)
     const pass=running?.journey.at(time)
-    if(pass?.piece.magic){
-      const c=pass.piece.magic,d=pass.d+leadOffset
-      dust??=fairyDust(u)
-      u.enchant.value.set((d-c.blossom)/(c.hollow-c.blossom),(d-c.moon)/(c.ridge-c.moon))
-    }
     if(fire&&pass){
       show??=fireShow(u,pass.piece)
       show.update(pass,quality)
     }
     const fixed=snow?winter:fair
     const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
-    if(pass?.piece.magic)dust!.update(pass,quality,kit)
     u.loopTravel.value=pass?.piece.feature?.name==='wheel'?pass.d+leadOffset-pass.piece.feature.entry:-1
     const course=pass??fixed
     const {point}=course
@@ -337,13 +326,13 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     }else if(transport)sampleTransport(u,transport,fixed,x)
     u.travel.value=pass?(pass.metres%(Math.PI*40)):x
     u.trainPos.value.copy(point(x))
-    const driven=pass&&midway?running!.animate(pass,kit):null
+    const driven=pass&&!snow&&!fire?running!.animate(pass,kit):null
     u.midway.value=driven?.current.zone??0
     if(driven)u.shows.value=driven.shows
     if(driven)u.riders.value.copy(driven.riders)
     u.rideAngle.value=snow?0:driven?.angle??drive(x).angle
-    u.power.value=!midway?0:driven?.power??turn(kit,x)
-    const swing=!midway?null:driven?.swing??swingDrive(x)
+    u.power.value=snow||fire?0:driven?.power??turn(kit,x)
+    const swing=snow||fire?null:driven?.swing??swingDrive(x)
     u.swingPower.value=swing?.power??0
     u.swingAngle.value=swing?.angle??0
     if(swing){
@@ -433,7 +422,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     // The wide shots hold the landmarks while the train crosses the
     // frame. Follow the smoothed train position more closely on phones,
     // keeping the lead room for the reindeer during the flight.
-    const follow=mobile ? ((fire||fairy) ? .78 : .66)*(1-flight) : 0
+    const follow=mobile ? (fire?.78:.66)*(1-flight) : 0
     const lookX=pass?.view?focusPoint.x*follow:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
     let zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
@@ -450,12 +439,6 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       // Shorter viewports need more headroom over the crest.
       aimY=T.MathUtils.lerp(aimY,(point(x-3).y+point(x+12).y)*.5+1,flight)
       zoom*=T.MathUtils.lerp(1,T.MathUtils.clamp(camera.aspect*1.18,1.35,1.9),flight)
-    }
-    if(fairy&&mobile){
-      // Pull back just enough to see the canopy form above the riders.
-      const blossom=T.MathUtils.smoothstep(u.enchant.value.x,-.17,.24)*(1-T.MathUtils.smoothstep(u.enchant.value.x,1,1.25))
-      zoom*=1.09+.24*blossom
-      aimY+=2.65*blossom
     }
     if(fire&&mobile){
       zoom*=1.19+.24*(pass?.view?.sky??0)
@@ -544,12 +527,12 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     }
     // Prepare the noise tile and shader during the covered station change,
     // so the first burst doesn't compile a new material in mid-ride.
-    if(!mist&&tour&&midway){
+    if(!mist&&tour&&!snow&&!fire){
       mist=rideSmoke(u,gbuffer.depthTexture??gbuffer.textures[0],fast)
       gpu.compile(mist.mesh,camera)
       gpu.compile(sparks.mesh,camera)
     }
-    if(mist&&tour&&midway&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
+    if(mist&&tour&&!snow&&!fire&&pass&&u.lighting.value&&mist.update(pass.metres,quality,viewVolume)){
       gpu.render(mist.mesh,camera)
     }
     if(snow&&tour&&!study){
@@ -566,7 +549,6 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       gpu.render(show.rockets,camera)
       gpu.render(show.shells,camera)
     }
-    if(fairy&&dust)gpu.render(dust.mesh,camera)
     if(lanterns)gpu.render(lanterns.mesh,camera)
     if(u.mode.value)gpu.render(stars,camera)
     if(magic&&u.mode.value)gpu.render(magic.mesh,camera)

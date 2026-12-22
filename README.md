@@ -1,7 +1,7 @@
 # Keep it going! · Miniature railways
 
 Practise times tables on a miniature rollercoaster through a Christmas village,
-a night fairground, a lakeside fireworks festival and a fairy kingdom. Works on desktop, tablet and phone browsers with
+a night fairground and a lakeside fireworks festival. Works on desktop, tablet and phone browsers with
 WebGL 2 and floating-point colour buffers.
 
 ## Running locally
@@ -81,8 +81,8 @@ High on desktop, then adapts to frame time.
 
 ## World tour
 
-Twilight Lapland leads into Midnight Midway, Bonfire Night and Fairyglow
-Hollow before returning to Lapland. Each world has a fixed open track.
+Twilight Lapland leads into Midnight Midway, then Bonfire Night, then back
+to Lapland. Each world has a fixed open track.
 It folds back through the scenery before reaching a covered station. The
 train goes through the station into the next world, repeating the tour indefinitely.
 Distance and streak continue through the station. Your answers set the pace.
@@ -111,12 +111,6 @@ Distance and streak continue through the station. Your answers set the pace.
   A second loop fires rockets out over the lake. The promenade corkscrew
   launches opposing pairs before the finale. High quality adds reflections
   of the fireworks on the water.
-- **[Fairyglow Hollow](https://rupertlinacre.com/keep_it_going_2/?start=fairy)**
-  carries five fairies through a village of toadstool cottages. The train
-  grows a canopy of blossom as it climbs, loops around a crescent moon in
-  front of the palace and dives through crystal gates. After a corkscrew
-  above the pond, the low pass opens a giant water lily. Seven rainbow
-  arches light up on the way to the station.
 
 The bonfire spiral opens with copper chrysanthemums. The Catherine wheel
 has gold palms, the ridge has weeping willows, and the lake loop has blue
@@ -175,18 +169,6 @@ evaluates particle positions from elapsed ride time on the GPU so the show
 pauses and restarts with the train. Eco and Balanced reduce particle counts.
 Six local lights follow fires, jets and bursts, tinting the track and town.
 
-In Fairyglow Hollow, `fairy-tree.ts` builds three generations of flowering
-shoots. The lead car starts their growth on entering the spiral. The
-fractional phase in zone 8 controls the geometry, glints and illumination.
-The compiler excludes those shoots so their shadows don't appear early.
-
-`fairy-flight.ts` choreographs three flying guides. Their wing colours shift
-with the viewing angle as the wings flex. The wands cast coloured light
-and leave ribbons along their recent paths. Three more lights follow the
-train's glitter trail. Each correct answer sends streams of stars from
-the wands to the lead car. When scenery hides a carriage, a glowing
-butterfly marks its position until it emerges.
-
 Each world shares one ground
 lightmap across its districts. The camera and local lighting follow the
 train in both horizontal axes, keeping the whole layout available for
@@ -219,8 +201,7 @@ to skip the downloads entirely. The fairground accepts the same options,
 for example `?start=fairground&lighting=hybrid`.
 
 Run `npm run bake:tours` after editing the track, fixed scenery, steady
-lights or train. To update one world, pass its name as a flag, for example
-`npm run bake:tours -- --fairy` or `npm run bake:tours -- --bonfire`.
+lights or train. To update only Bonfire Night use `npm run bake:tours -- --bonfire`.
 This requires Node 24 and a C++17 compiler (`CXX` defaults
 to `c++`). Commit both `src/gi/tour-*.bin` and `src/gi/visibility-*.bin`.
 Use `npm run bake:fast` to rebuild just the shadows and lamp profiles when
@@ -234,7 +215,7 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   lighting cues from the stationary scene.
 - The browser blends adjacent train volumes in linear light using distance
   along the open route. There are 512 poses in Lapland and 288 each in the
-  fairground, Bonfire Night and Fairyglow Hollow. Both endpoint poses are independent. Eco keeps the ground
+  fairground and Bonfire Night. Both endpoint poses are independent. Eco keeps the ground
   map and moving train light but skips the scenery volume lookup.
 - The fast renderer projects the stationary scenery into a moon shadow
   map and ray traces headlamp depth at each train pose offline. During
@@ -247,8 +228,8 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   joint and accumulates it in a directional grid. Tree activation, ride
   chases, glitter, smoke, lanterns and answer boosts remain live. Small
   pools and highlights can merge when bulbs are close together.
-- The visibility maps add 1.04 MB for Lapland, 0.56 MB for the fairground,
-  1.01 MB for Bonfire Night and 1.05 MB for Fairyglow Hollow.
+- The visibility maps add 1.04 MB for Lapland, 0.56 MB for the fairground
+  and 1.01 MB for Bonfire Night.
   Camera, geometry and output resolution are unchanged. See the
   [benchmark](docs/renderer-history.md#compiled-shadows-and-direct-light)
   for measurements and instructions to reproduce them.

@@ -216,7 +216,7 @@ test('the stopping warning anticipates hills and a drop can exceed powered top s
 })
 
 test('a steady three-second cadence clears each route, with cues and motion independent of frame rate',()=>{
-  for(const [snow,seed] of [[true,tourSeed],[false,tourSeed],[false,'bonfire'],[false,'fairy']]){
+  for(const [snow,seed] of [[true,tourSeed],[false,tourSeed],[false,'bonfire']]){
     const track=tourStats(snow,seed)
     const route=new Journey(seed,!snow,true)
     function run(hz){
@@ -263,7 +263,7 @@ test('reindeer carry even a nearly stopped sleigh to the crest without another a
 })
 
 test('Medium gives time for uneven four-second answers across a full tour, but long gaps still cost the ride',()=>{
-  const tracks=[tourStats(true),tourStats(false),tourStats(false,'bonfire'),tourStats(false,'fairy')]
+  const tracks=[tourStats(true),tourStats(false),tourStats(false,'bonfire')]
   function completes(seconds,trial){
     const timing=randomFor('play',trial,'timing')
     const g=fixedRide()
