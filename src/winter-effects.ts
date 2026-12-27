@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {leadOffset} from './train.ts'
 import {globe,cave} from './tour.ts'
 
 // Reflect the vault in a long ribbon of ice under the track. Fine veins
@@ -82,16 +83,32 @@ export function globeEffects(u:Record<string,T.IUniform>,background:T.Texture){
   const snowGeometry=new T.BufferGeometry()
   const seeds=[]
   for(let i=1;i<=780;i++)seeds.push(i*.618034%1,i*.7548777%1,i*.41421356%1)
+  // A short spray of powder under Santa's runners and hooves. Keep it
+  // in the same point batch as the swirling snow, tagged by a negative Z.
+  for(let i=1;i<=88;i++)seeds.push(i*.618034%1,i*.7548777%1,-(i*.41421356%1))
   snowGeometry.boundingSphere=new T.Sphere(new T.Vector3(),globe.radius)
   snowGeometry.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
   const flakes=new T.Points(snowGeometry,new T.ShaderMaterial({
     uniforms,depthWrite:false,transparent:true,blending:T.AdditiveBlending,
     vertexShader:/* glsl */`
     uniform vec2 winterCue,size;
+    uniform float globeExit;
     varying vec3 light;
     void main(){
+      if(position.z<0.){
+        float age=(globeExit-${leadOffset}+1.1-2.*position.x)/7.;
+        if(age<=0.||age>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        float drift=age*(position.y-.5);
+        float h=4.*age*(1.-age)*(.18-position.z*.82);
+        vec3 puff=vec3(-3.55+6.25*position.x+drift,${globe.deck-globe.y}+.04+h,2.93+1.7*drift);
+        vec4 eye=modelViewMatrix*vec4(puff,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=max(1.,size.y*(.59-.53*position.z)/-eye.z);
+        light=vec3(.63,.89,1.)*(1.-age)*3.5;
+        return;
+      }
       float d=winterCue.y;
-      float shake=smoothstep(-11.,1.,d)*(1.-smoothstep(9.,41.,d));
+      float shake=smoothstep(-11.,1.,d)*(1.-smoothstep(-13.,17.,globeExit));
       float rise=fract(position.x+.026*d);
       float star=step(.944,position.y);
       float y=-6.7+(15.9*rise)*(.18+.82*shake);
@@ -132,7 +149,6 @@ export function globeEffects(u:Record<string,T.IUniform>,background:T.Texture){
     varying vec3 local,n,ray;
     void main(){
       if(local.y<${globe.deck-globe.y})discard;
-      if(length(local.yz-vec2(${globe.railY+globe.portalHeight-globe.y},${globe.railZ}))<${globe.portalRadius})discard;
       vec3 normal=normalize(n),v=normalize(-ray);
       float face=clamp(dot(normal,v),0.,1.);
       float edge=pow(1.-face,2.5);

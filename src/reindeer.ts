@@ -147,10 +147,12 @@ function harness(k:Kit,i:number,phase:number,sockets:T.Vector3[],amount:number){
 export function modelTeam(k:Kit,radius:number){
   reindeer(k)
   const sockets=sides.map(s=>new T.Vector3(.64,.66,s*.27))
+  // The lowest hoof in each stride lands level with the sleigh runners.
+  const heights=[.159,.207,.21]
   for(let i=0;i<3;i++){
     const a=(1.78+i*1.43)/radius
     k.joints[body(i)].makeRotationY(a).scale(new T.Vector3().setScalar(.545))
-      .setPosition(radius*Math.sin(a),.48+.08*i,radius*(Math.cos(a)-1))
+      .setPosition(radius*Math.sin(a),heights[i],radius*(Math.cos(a)-1))
     harness(k,i,1.34-i*1.63,sockets,1)
   }
 }

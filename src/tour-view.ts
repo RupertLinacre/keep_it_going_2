@@ -69,13 +69,13 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
   }
   if(tree){
     if(piece.crossings){
-      const ice=d-piece.crossings.cave,glass=d-piece.crossings.globe
+      const ice=d-piece.crossings.cave,glass=d-piece.crossings.globe,exit=d-piece.crossings.globeExit
       // Carry a single pan over the ridge between the two crossings.
       const between=smoothstep(ice,0,ice-glass)
       const a=cave.x-piece.origin.x,b=globe.x-piece.origin.x
       const c=cave.z-piece.origin.z,e=globe.z-piece.origin.z
-      const w=smoothstep(ice,-41,-8)*smoothstep(-glass,-42,-8)
-      hold(-31,5.7,-13,1.12,smoothstep(glass,12,35)*smoothstep(-glass,-71,-40))
+      const w=smoothstep(ice,-41,-8)*smoothstep(-exit,-42,-8)
+      hold(-31,5.7,-13,1.12,smoothstep(exit,4,25)*smoothstep(-exit,-62,-38))
       hold(lerp(lerp(a,b,between),p.x,.39),5.4+2.1*between,
         lerp(lerp(c,e,between),p.z-1.5,.33),.86+.16*between,w)
     }

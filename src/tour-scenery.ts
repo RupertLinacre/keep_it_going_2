@@ -99,7 +99,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     lamp(-39,-20)
     lamp(-22,-16)
     tree(-41,-17,5)
-    for(const [x,z] of [[-29,-20],[-15,-21],[-37,-12],[-46,-23],[19,-27],[22,-14]]){
+    for(const [x,z] of [[-29,-18],[-14,-19],[-37,-12],[-46,-23],[19,-27],[22,-14]]){
       tree(x,z,4.3+.7*Math.cos(x))
     }
     for(let i=0;i<7;i++)village.gift(k,-24+i*1.12,-21+.7*Math.cos(i*3),.7+.19*Math.sin(4*i),[0xd03845,aqua,plum][i%3])
@@ -114,14 +114,14 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
     for(const [x,z] of [[-39,-34],[-8,-35],[13,-29],[23,-38],[29,-26],[39,-15],[54,-13],[59,9],[39,17],[31,4]]){
       tree(x,z,5.4,true)
     }
-    for(const [x,z] of [[-33,-24],[14,-26],[31,7],[59,-4],[55,17]])lamp(x,z)
+    for(const [x,z] of [[-33,-20],[14,-26],[31,7],[59,-4],[55,17]])lamp(x,z)
     for(let j=0;j<14;j++)if(j%4!==0)tree(67+3*Math.cos(4*j),-32+3.6*j,5.8+Math.cos(j))
     for(let j=0;j<6;j++)tree(43+3.7*j,-21+Math.sin(j),5.4)
     hut(60,5,-1.08,.94,0xb21738,'gable',[56,-21])
     hut(51,-14,-.51,.95,0x128170,'inn',[49,-36])
     village.snowman(k,map,56,13)
     village.snowman(k,map,14,-27)
-    for(const x of [-34,-12,-6,7,12,16])tree(x,x>0?-24.8:-22.4,4+Math.cos(x),true)
+    for(const x of [-34,-10,-6,7,12,16])tree(x,x>0?-24.8:x===-34?-26.3:-22.4,4+Math.cos(x),true)
     for(const [x,z] of [[-36.5,-11.6],[-29,-.9],[-34.5,9],[21,-6],[27.6,4],[23,18]])tree(x,z,6,true)
     return stacks
   }

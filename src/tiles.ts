@@ -8,6 +8,7 @@ import * as fair from './midway.ts'
 import {tau} from './motion.ts'
 import {evergreen} from './evergreen.ts'
 import {fir} from './tree-climb.ts'
+import {globe} from './tour.ts'
 import {frostPhase,glassPhase} from './winter-landmarks.ts'
 import {festival} from './bonfire.ts'
 import {tourScenery,type VillageFir} from './tour-scenery.ts'
@@ -170,21 +171,21 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     const crossing=part.crossings
     const ice=crossing?d-crossing.cave:Infinity
     const glass=crossing?d-crossing.globe:Infinity
-    const frozen=Math.abs(ice)<13,inside=Math.abs(glass)<11
-    if((frozen||inside)&&i%3===0){
+    const frozen=Math.abs(ice)<13,around=crossing&&glass>=-6&&d<crossing.globeExit+4
+    if((frozen||around)&&i%3===0){
       k.zone=4
-      for(const side of [-1,1])k.dot(frozen?0x74faff:lemon,rail(i,.43*side,.15),.091,frozen?4.5:2.3,
+      for(const side of [-1,1])k.dot(frozen?0x74faff:side<0?lemon:0xff6b32,rail(i,.43*side,.15),.091,frozen?4.5:2.8,
         frozen?frostPhase(ice):glassPhase(glass))
       k.zone=1
     }
-    const enamel=frozen?0x9edfff:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
+    const enamel=frozen?0x9edfff:around?gold:climbing?0xffbe40:special?(wheel?0xff4982:0x20ecdb):snow?0xe7b674:part.cues?0xff9e41:0xff8257
     for(const side of [-.338,.338]){
       const colour=part.element||insert?stripe[side>0?1:0]:enamel
       k.bar(colour,rail(i,side,.05),rail(i+1,side,.05),.056,part.cues?.21:snow&&!part.element?.13:.49)
     }
     k.bar(climbing&&i%4<2?cream:snow?0xbf5f47:0x82d4ca,rail(i,-.415,.14),rail(i,.415,.14),.042,.13)
     // A tubular backbone and saddles make the twist readable edge-on.
-    k.bar(snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
+    k.bar(around?0xbe1536:snow?0x854450:0x337c98,rail(i,0,.34),rail(i+1,0,.34),.093,.10)
     if(i%2===0)k.bar(snow?0xc97850:0x65b9bd,rail(i,0,.14),rail(i,0,.34),.064,.13)
     if(climbing&&i%3===0){
       k.zone=6
@@ -194,7 +195,18 @@ function railway(k:Kit,map:Lightmap,part:Section,snow:boolean,others:Section[]){
     }
     if(i%6)continue
     const {p,up}=frames[i]
-    if(!special&&!insert&&!climbing&&!part.element&&!frozen&&!inside&&(i%12===0||p.y>4)){
+    if(around){
+      // Short radial brass stays instead of pillars through the town.
+      if(i%18===0){
+        const centre=new T.Vector3(globe.x,globe.y,globe.z).sub(part.origin)
+        const anchor=new T.Vector3(...rail(i,0,.34))
+        const foot=anchor.clone().sub(centre).setLength(globe.radius).add(centre)
+        k.bar(gold,anchor.toArray(),foot.toArray(),.052,.21)
+        k.dot(gold,foot.toArray(),.139,.41)
+      }
+      continue
+    }
+    if(!special&&!insert&&!climbing&&!part.element&&!frozen&&(i%12===0||p.y>4)){
       k.bar(0xe29259,rail(i,.41,.13),rail(i,.41,.43),.029)
       k.dot(snow?0xffb548:lemon,rail(i,.41,.43),.109,snow?5:8)
     }

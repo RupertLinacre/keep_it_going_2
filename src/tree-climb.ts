@@ -6,9 +6,13 @@ export const fir={z:-6,turns:3,radius:12,inner:5.35,rise:15.6,starY:20.35}
 
 // Keep a constant pitch and taper except where the spiral meets a straight.
 // At those two tangencies both derivatives ease to zero.
-export function spiral(u:number){
+export function spiralPitch(u:number){
   const ramp=(v:number)=>v<.05?v*v/.1:v-.025
-  const h=u<.5?ramp(u)/.95:1-ramp(1-u)/.95
+  return u<.5?ramp(u)/.95:1-ramp(1-u)/.95
+}
+
+export function spiral(u:number){
+  const h=spiralPitch(u)
   const r=fir.radius-(fir.radius-fir.inner)*h,a=u*fir.turns*tau
   return new Vector3(r*Math.sin(a),railBase+fir.rise*h,fir.z+r*Math.cos(a))
 }

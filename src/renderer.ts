@@ -84,7 +84,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     rideCenter:{value:new T.Vector2(8,-9)},swingCenter:{value:new T.Vector2(-31.9,-7.7)},
     midway:{value:0},shows:{value:Array.from({length:5},()=>new T.Vector2())},riders:{value:new T.Vector4()},
     waltzerGain:{value:0},
-    clockCue:{value:0},winterCue:{value:new T.Vector2()},iceMirror:{value:false},
+    clockCue:{value:0},winterCue:{value:new T.Vector2()},globeExit:{value:0},iceMirror:{value:false},
     treeCue:{value:new T.Vector2(-1,-10)},loopTravel:{value:-1},
     stacks:{value:Array.from({length:24},()=>new T.Vector3())},
     kernels:{value:neutral},
@@ -190,7 +190,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     // The moon sets behind the hills. The aurora washes over them
     // as the sleigh climbs away from the village.
     if(u.lanternSky.value>0)blit(aurora,hdr)
-    if(u.tour.value&&u.winter.value)gpu.render(hills??=fells(u),camera)
+    if(u.tour.value&&u.winter.value)gpu.render(hills??=fells(u,ground.texture),camera)
     if(Math.abs(u.flightX.value)<56)blit(aurora,hdr)
   }
   const downs=bloom.map((_,i)=>quad(shader.down,{
@@ -279,6 +279,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     else u.surfaceOrigin.value.set(0,0)
     u.clockCue.value=(pass?.metres??0)-midnight
     const afterGlobe=pass?.piece.flight?100:-100
+    u.globeExit.value=pass?.winter?.globeExit??afterGlobe
     u.winterCue.value.set(pass?.winter?.cave??afterGlobe,pass?.winter?.globe??afterGlobe)
     u.rideCenter.value.set(8,-9)
     u.swingCenter.value.set(-31.9,-7.7)
@@ -451,15 +452,16 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       zoom*=1.19+.24*(pass?.view?.sky??0)
       aimY+=1.65
     }
-    // Follow the sleigh across the front of the globe. On a narrow
-    // screen ease back far enough to see both openings and the star.
+    // Hold the whole spiral in frame through the rear turn and touchdown.
     const glass=(pass?.winter?.globe??-100)-leadOffset
-    const close=1-T.MathUtils.smoothstep(Math.abs(glass),5,23)
+    const exit=u.globeExit.value-leadOffset
+    const close=T.MathUtils.smoothstep(Math.min(glass,-exit),-29,0)
+    const descent=T.MathUtils.smoothstep(pass?.winter?.descent??0,0,1)
     if(close){
       const span=u.fov.value*97*Math.min(1,camera.aspect)
-      zoom=T.MathUtils.lerp(zoom,25.1/span,close)
-      aimY=T.MathUtils.lerp(aimY,8.3,close)
-      lookX=T.MathUtils.lerp(lookX,globe.x-u.surfaceOrigin.value.x-glass*.16,close)
+      zoom=T.MathUtils.lerp(zoom,(29.7-3*descent)/span,close)
+      aimY=T.MathUtils.lerp(aimY,10.4-2.8*descent,close)
+      lookX=T.MathUtils.lerp(lookX,globe.x-u.surfaceOrigin.value.x,close)
       lookZ=T.MathUtils.lerp(lookZ,globe.z-u.surfaceOrigin.value.y,close)
     }
     u.focusDepth.value=97*zoom
@@ -470,8 +472,8 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     u.lanternSky.value=skyward
     const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
     const twist=pass?.view?.twist??0
-    const tilt=48-12*close+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+close*(30*Math.sin(glass*.118)-12)+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
+    const tilt=48-(4+13*descent)*close+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+close*(40*descent-34)+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)

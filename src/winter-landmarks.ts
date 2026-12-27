@@ -15,7 +15,7 @@ const snow=0xeff8ff,cranberry=0xac1d37,brass=0xe99b39
 // Negative phases below -1 are distance cues in the village light zone.
 // Reserve a separate band for the globe, which comes after the ice.
 export const frostPhase=(distance:number)=>-32-distance
-export const glassPhase=(distance:number)=>-96-distance
+export const glassPhase=(distance:number)=>-256-distance
 
 function casework(k:Kit){
   // Turned lacquer base with brass mouldings, star inlays and footlights.
@@ -31,19 +31,6 @@ function casework(k:Kit){
       else k.dot(lemon,[0,1,8.12],.125,5,phase)
       k.dot(j%3?cream:0xff5554,[0,1.83,8.44],.088,4,phase)
     })
-  }
-  // Gold collars follow the intersection of each tunnel with the sphere.
-  for(const side of [-1,1]){
-    const at=(i:number):V=>{
-      const a=tau*i/40
-      const y=globe.railY+globe.portalHeight+globe.portalRadius*Math.sin(a)
-      const z=globe.railZ+globe.portalRadius*Math.cos(a)
-      return [side*Math.sqrt(globe.radius**2-(y-globe.y)**2-z*z),y,z]
-    }
-    for(let i=0;i<40;i++){
-      k.bar(i%4<2?brass:cranberry,at(i),at(i+1),globe.trim,.24)
-      if(i%2===0)k.dot(0xffcb54,at(i),.153,5,glassPhase(-side*8))
-    }
   }
 }
 
@@ -83,8 +70,7 @@ function iceRink(k:Kit){
   }
 }
 
-// The upper square sits on a ridge above two streets of shops. The
-// full-size train crosses the gap between the bakery and the lower pond.
+// Leave a landing lane between the shops and the cottages by the pond.
 function hillside(k:Kit){
   function hut(x:number,y:number,z:number,yaw:number,size:number,c:number,style:House){
     k.local([x,y,z],[0,yaw,0],()=>{
@@ -141,9 +127,9 @@ function hillside(k:Kit){
     pine(s*4.29,1.13,.19,4.67,0)
     pine(s*1.04,0,1.29,2.21)
     pine(s*2.14,0,4.77,2.56,4)
-    hut(s*3.62,0,4.17,-s*.33,.336,s<0?0xb33247:0x248584,'cottage')
-    hut(s*1.59,0,4.02,-s*.25,.289,s>0?0xc83738:0x2b7564,'cottage')
-    k.local([s*2.71,0,4.02],origin,()=>{
+    hut(s*3.62,0,4.44,-s*.33,.336,s<0?0xb33247:0x248584,'cottage')
+    hut(s*1.59,0,4.36,-s*.25,.289,s>0?0xc83738:0x2b7564,'cottage')
+    k.local([s*2.71,0,4.23],origin,()=>{
       k.base.scale(new T.Vector3().setScalar(.29))
       village.snowman(k,null,0,0)
     })
@@ -220,12 +206,12 @@ function movingToys(k:Kit){
   k.joint=parent
 }
 
-// Ride joints 1–4 are free in Lapland. Use the same distance clock
+// Ride joints 1–4 and 11 are free in Lapland. Use the same distance clock
 // as the large sleigh so pausing, rewinding and boosting stay in sync.
 const skaterScale=new T.Vector3().setScalar(.41*tiny)
-export function poseVillage(k:Kit,dx:number,dz:number,metres:number){
+export function poseVillage(k:Kit,dx:number,dz:number,metres:number,descent:number){
   const x=dx+globe.x,z=dz+globe.z
-  poseSanta(k,x,z,metres)
+  poseSanta(k,x,z,descent)
   k.joints[1].makeRotationY(-tau*metres/28).setPosition(x,globe.deck+trackY,z+squareZ)
   for(let i=0;i<2;i++){
     const a=metres*.28+i*Math.PI

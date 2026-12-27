@@ -159,7 +159,10 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       }
       if(snow){
         if(part.team)poseReindeer(k,p)
-        if(part.section.district==='tree')poseVillage(k,offset-origin.x,depth-origin.z,p.metres)
+        if(part.section.district==='tree'){
+          const descent=p.winter?.descent??(p.id<part.section.id?-1:1)
+          poseVillage(k,offset-origin.x,depth-origin.z,p.metres,descent)
+        }
         if(part.section.district==='village'){
           poseClock(k,offset,depth,p.metres)
           poseSkaters(k,offset,depth-origin.z,p.metres)

@@ -24,7 +24,7 @@ function height(x:number,z:number){
 // One static, vertex-coloured mesh outside the direct light volume. The
 // firs, roofs and ridges share depth with the town, without contributing
 // distant geometry to the shadow maps, reflections or local light lists.
-export function fells(uniforms:Record<string,T.IUniform>){
+export function fells(uniforms:Record<string,T.IUniform>,ground:T.Texture){
   const random=randomFor('tour',0,'fells')
   const position:number[]=[],colour:number[]=[]
   function tri(a:V,b:V,c:V,tint:V,brightness=1){
@@ -122,13 +122,17 @@ export function fells(uniforms:Record<string,T.IUniform>){
   g.setAttribute('position',new T.Float32BufferAttribute(position,3))
   g.setAttribute('pigment',new T.Float32BufferAttribute(colour,3))
   const mesh=new T.Mesh(g,new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,
+    uniforms:{...uniforms,snowfield:{value:ground}},side:T.DoubleSide,
     vertexShader:/* glsl */`
       attribute vec3 pigment;
       uniform float ambient;
       uniform vec2 surfaceOrigin;
       varying vec3 tone;
+      varying float slopeHeight;
       void main(){
+        // The descending rail carries the headlight across the northern
+        // edge of the valley. Blend the foot of that ridge into the snow.
+        slopeHeight=position.y+max(0.,position.z+62.);
         vec3 p=position-vec3(surfaceOrigin.x,0.,surfaceOrigin.y);
         vec4 v=viewMatrix*vec4(p,1.);
         float mist=smoothstep(85.,175.,-v.z);
@@ -139,7 +143,19 @@ export function fells(uniforms:Record<string,T.IUniform>){
         if(v.z< -172.)v.xyz*=(172.+54.*(1.-exp((v.z+172.)/54.)))/-v.z;
         gl_Position=projectionMatrix*v;
       }`,
-    fragmentShader:'varying vec3 tone; void main(){gl_FragColor=vec4(tone,1.);}'
+    fragmentShader:/* glsl */`
+      uniform sampler2D snowfield;
+      uniform vec2 size;
+      varying vec3 tone;
+      varying float slopeHeight;
+      void main(){
+        vec3 col=tone;
+        if(slopeHeight<1.3){
+          vec3 snow=texture2D(snowfield,gl_FragCoord.xy/size).rgb;
+          col=mix(snow,col,smoothstep(0.,1.3,slopeHeight));
+        }
+        gl_FragColor=vec4(col,1.);
+      }`
   }))
   mesh.frustumCulled=false
   return mesh

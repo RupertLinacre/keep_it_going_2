@@ -159,6 +159,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return {kind,center,right,enter,leave}
   }
   let insert:ReturnType<typeof traceInsert>|undefined
+  let globeEntry=0,globeExit=0
   const markers=fire?fireRoute(points):null
   if(markers){
     stunts.push({first:markers.wheel,last:markers.ridge,x:-6})
@@ -179,8 +180,14 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     points.push(...custom.points)
     stunts.push(...custom.holds)
   }else if(christmas){
-    if(tour)insert=traceInsert(treeApproach())
-    else line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
+    if(tour){
+      const route=treeApproach()
+      insert=traceInsert(route)
+      globeEntry=points.length-1
+      line(960,route.descent)
+      globeExit=points.length-1
+      line(Math.ceil(route.returnLine.metres*9),route.returnLine)
+    }else line(220,u=>new Vector3(28*(u-1),base+1.36*Math.sin(Math.PI*u)**2,6))
     wind(0,480*fir.turns,spiral)
     if(tour)line(920,treeDescent())
     else line(300,u=>{
@@ -273,11 +280,11 @@ export function section(seed:string,id:number,fairground=false,tour=false){
         const valley=ease(Math.min(1,(-40-x)/13))*ease(Math.min(1,(z+26)/8))
         return v*(1-.59*valley)
       }
-      // Coast through the ice and through the glass. Leave both sockets
-      // and the tree spiral on their original speed profile.
+      // Coast through the ice, then pick up speed around the glass.
       const ice=Math.hypot(x-cave.x,z-cave.z)
-      const dome=Math.hypot(x-globe.x,z-globe.z-globe.railZ)
-      return v*(1-.56*ease(Math.min(1,Math.max(0,(21-Math.min(ice,dome))/11))))
+      const dome=Math.hypot(x-globe.x,z-globe.z)
+      return v*(1-.56*ease(Math.min(1,Math.max(0,(21-ice)/11)))
+        -.19*ease(Math.min(1,Math.max(0,(21-dome)/8))))
     }
     if(!flight)return v
     // Slow down for the rendezvous, resuming the standard speed at
@@ -341,6 +348,10 @@ export function section(seed:string,id:number,fairground=false,tour=false){
   function frame(s:number){
     const {p,t,right,up}=reference(s)
     let bank=roll(s)
+    if(globeEntry){
+      const edge=Math.max(lengths[globeEntry]-s,s-lengths[globeExit])
+      bank*=.46+.54*ease(Math.min(1,Math.max(0,edge/6)))
+    }
     if(inversion?.kind==='corkscrew'){
       const edge=Math.max(inversion.entry-s,s-inversion.exit)
       if(edge<=0){
@@ -402,8 +413,8 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     }
     return {entry,exit,summit,turn}
   }
-  // Locate the two crossings by arc length, independent of the sampling
-  // density or later changes to the approach and exit curves.
+  // Only the cave has a single pass through its centre. The two
+  // ends of the globe spiral use the exact sample indices above.
   function crossing(x:number,z:number){
     let best=Infinity,index=0
     for(let i=0;i<stunts[0].first;i++){
@@ -413,7 +424,7 @@ export function section(seed:string,id:number,fairground=false,tour=false){
     return lengths[index]
   }
   const crossings=district==='tree'?{
-    cave:crossing(cave.x,cave.z),globe:crossing(globe.x,globe.z+globe.railZ)
+    cave:crossing(cave.x,cave.z),globe:lengths[globeEntry],globeExit:lengths[globeExit]
   }:null
   const tree=christmas?treeClimb():null
   return {id,plot,district,joint,origin,span,runwayFrame,flightPhase,kind,element,length,duration,point,frame,distance,timeAt,cues,inversion,follow,crossings,feature:orbit,tree,flight,speed,boost}
@@ -518,7 +529,10 @@ export class Journey {
     const position=piece.point(d),speed=piece.speed(position)
     const lights=piece.tree?{turn:piece.tree.turn(d+leadOffset),age:seconds-this.start-piece.tree.summit}:null
     const crossing=piece.crossings
-    const winter=crossing?{cave:d+leadOffset-crossing.cave,globe:d+leadOffset-crossing.globe}:null
+    const winter=crossing?{
+      cave:d+leadOffset-crossing.cave,globe:d+leadOffset-crossing.globe,globeExit:d+leadOffset-crossing.globeExit,
+      descent:(d-crossing.globe)/(crossing.globeExit-crossing.globe)
+    }:null
     // Count from the runway joint so the lanterns keep climbing during
     // the rendezvous and rewind cleanly when the timeline is scrubbed.
     const festival=piece.district==='tree'?seconds-this.start-piece.duration:

@@ -160,30 +160,43 @@ test('all seven rides keep running to the exit and rewind with the train',()=>{
   route.dispose()
 })
 
-test('the sleigh runs low through the cave and clears both snow globe openings before the tree',()=>{
+test('the sleigh runs low through the cave and spirals down the outside of the globe',()=>{
   const journey=new Journey(tourSeed,false,true)
   const part=journey.get(1)
-  const {cave:ice,globe:glass}=part.crossings
-  assert.ok(ice<glass&&glass<part.tree.entry)
+  const {cave:ice,globe:glass,globeExit:exit}=part.crossings
+  assert.ok(ice<glass&&glass<exit&&exit<part.tree.entry)
   const world=d=>part.point(d).add(part.origin)
   const centre=world(ice)
   assert.ok(Math.hypot(centre.x-cave.x,centre.z-cave.z)<.12)
   for(let d=ice-9;d<ice+9;d+=.25){
     assert.ok(world(d).y>.6&&world(d).y<1.15)
   }
-  // The glass is cut away around the train's axis at both portals.
-  for(const sign of [-1,1]){
-    for(let r=5;r<=10;r+=.1){
-      const p=world(glass+r*sign)
-      assert.ok(Math.abs(p.x-globe.x+sign*r)<.12)
-      assert.ok(Math.hypot(p.y-globe.railY,p.z-globe.z-globe.railZ)<.1)
-      const {up,right}=part.frame(glass+r*sign)
-      for(const h of [-.48,1.8])for(const w of [-.65,.65]){
-        const q=p.clone().addScaledVector(up,h).addScaledVector(right,w)
-        const radius=Math.hypot(q.y-globe.railY-globe.portalHeight,q.z-globe.z-globe.railZ)
-        assert.ok(radius<globe.portalRadius-globe.trim)
-      }
+  const pivot=new T.Vector3(globe.x,globe.y,globe.z)
+  assert.ok(world(glass).y>globe.y+globe.radius-1)
+  assert.ok(Math.abs(world(exit).y-globe.deck)<.5)
+  let sweep=0,last=world(glass).sub(pivot)
+  for(let i=1;i<=500;i++){
+    const d=glass+(exit-glass)*i/500
+    const p=world(d).sub(pivot)
+    assert.ok(p.y<last.y)
+    const angle=Math.atan2(last.x*p.z-last.z*p.x,last.x*p.x+last.z*p.z)
+    assert.ok(angle>0&&angle<.04)
+    sweep+=angle
+    last=p
+  }
+  assert.ok(sweep>2*Math.PI)
+  // Sweep the banked carriage corners including the two tangent joins.
+  for(let d=glass-15;d<=exit+15;d+=.1){
+    const {p,t,up,right}=part.frame(d)
+    p.add(part.origin)
+    for(const h of [-.48,1.8])for(const w of [-.7,.7])for(const l of [-.7,.7]){
+      const q=p.clone().addScaledVector(up,h).addScaledVector(right,w).addScaledVector(t,l)
+      assert.ok(q.distanceTo(pivot)>globe.radius+.4)
     }
+  }
+  for(const fraction of [0,.25,.5,.75,1]){
+    const time=journey.get(0).duration+part.timeAt(glass+(exit-glass)*fraction)
+    assert.ok(Math.abs(journey.at(time).winter.descent-fraction)<1e-6)
   }
   for(const [name,dist] of Object.entries(part.crossings)){
     let lo=0,hi=part.duration

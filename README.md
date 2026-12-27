@@ -98,9 +98,10 @@ Distance and streak continue through the station. Your answers set the pace.
   swings and the star lights up. A corkscrew carries the sleigh across
   the front of the village. In the ice cave a wave of blue light travels
   through the crystals and icicles. The sleigh loops over the ridge and
-  passes through a giant snow globe. Inside, a miniature sleigh circles
-  the village clock above the toy shop and bakery. Two skaters trace
-  loops on the pond while Santa and his reindeer fly above the rooftops.
+  spirals down the outside of a giant snow globe. Inside, Santa and
+  his reindeer circle the rooftops and land on the snowy high street
+  as the train reaches the base. A miniature sleigh circles the village
+  clock above the shops and two skaters trace loops on the pond.
   After the Christmas tree spiral and summit fireworks, the sleigh
   sweeps through the lantern festival
   before meeting the reindeer for a flight over the village. The team

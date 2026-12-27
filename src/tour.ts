@@ -1,5 +1,6 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 import {railBase,rideFor} from './midway-layout.ts'
+import {spiralPitch} from './tree-climb.ts'
 import {tau} from './motion.ts'
 
 export const bonfireSeed='bonfire'
@@ -127,20 +128,33 @@ export function waltzerBend(){
 // Tabletop coordinates. Both landmarks share the tree district, so the
 // returning sleigh can still see the illuminated cave and globe.
 export const cave={x:45,z:-23,radius:14,yaw:-Math.atan2(8,5)}
-export const globe={x:-21,z:-56.5,radius:10,y:8.9,deck:2.05,railZ:2.5,railY:3.45,
-  portalHeight:.72,portalRadius:1.76,trim:.132}
+export const globe={x:-21,z:-56.5,radius:10,y:8.9,deck:2.05}
 export function treeApproach(){
-  const {x,railY:y,railZ}=globe,z=globe.z+railZ
-  return insert('tree','loop',6.9,[
+  // Follow a concentric sphere so the railway hugs both shoulders
+  // while leaving headroom for the banked cars at the lower rim.
+  const [cx,cz]=centres.tree
+  function descent(u:number){
+    const y=18.35-16*spiralPitch(u),a=tau*(.25-1.3*u)
+    const r=Math.sqrt((globe.radius+2.35)**2-(y-globe.y)**2)
+    return new Vector3(globe.x-cx+r*Math.sin(a),y,globe.z-cz+r*Math.cos(a))
+  }
+  const top=descent(0),foot=descent(1)
+  const approach=insert('tree','loop',6.9,[
     [28,railBase,14],[31,railBase,14],[36,4.6,10],[39,8.8,3],
     [47,4.5,-3],[51,1.8,-9],[50,.92,-15],[cave.x,.84,cave.z],
     [40,.94,-31],[37,2.3,-38],[32,8.7,-47],[28,7,-56],
     [23,3.5,-62],[19,3.5,-62],[16,3.5,-62]
   ],[
-    [16,3.5,-58],[11,3.5,-58],[5,5.4,-57],[x+15,y,z],[x+9,y,z],[x,y,z],[x-9,y,z],[x-15,y,z],
+    [16,3.5,-58],[11,3.5,-58],[4,6,-60],[-4,11,-65],[-10,15.9,-65],
+    [top.x+cx+.48,17.98,globe.z-3.9],[top.x+cx,top.y,globe.z-1.6],[top.x+cx,top.y,globe.z]
+  ])
+  const tangent=foot.clone().sub(descent(.99999)).setY(0).setLength(4)
+  const returnLine=avenue('tree',[
+    [foot.x+cx,foot.y,foot.z+cz],[foot.x+cx+tangent.x,foot.y,foot.z+cz+tangent.z],[-35,3.2,-49],
     [-42,4.4,-50],[-44,8.7,-42],[-39,6.4,-34],[-30,6.6,-30],[-19,5,-24],
     [-12,2.7,-20],[-5,railBase,-20],[0,railBase,-20]
   ])
+  return {...approach,descent,returnLine}
 }
 
 export function treeDescent(){

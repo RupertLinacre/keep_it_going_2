@@ -1,4 +1,6 @@
+import {Euler,MathUtils,Vector3} from 'three'
 import {Kit,cream,gold,origin,type V} from './kit.ts'
+import {globe} from './tour.ts'
 import {tau} from './motion.ts'
 import {modelTeam} from './reindeer.ts'
 
@@ -52,7 +54,7 @@ function driver(k:Kit){
 }
 
 // The whole team rides one joint, leaving the full-size reindeer free
-// to meet the player's sleigh later. The trail shares their moving frame.
+// to meet the player's sleigh later. Joint 11 reels in the stardust on landing.
 export function santa(k:Kit){
   const toys=new Kit(),parent=k.joint
   sleigh(toys)
@@ -60,17 +62,36 @@ export function santa(k:Kit){
   modelTeam(toys,radius)
   k.joint=4
   k.miniature(toys,-1,{fill:.84,simplify:false})
+  const trail=new Kit()
   for(let j=0;j<68;j++){
     const t=j/68,a=(1.05+t*5.6)/radius,r=radius+.49*Math.sin(j*13)
     const p:V=[-r*Math.sin(a),.071+.47*Math.sin(j*7.3)-t*t,r*Math.cos(a)-radius]
-    k.dot(j%3?honey:cream,p,(1-t)*.043+.017,4.5-2*t)
-    if(j%11===3)k.part('spark',cream,p,[.116,.116,.13],[0,-a,.25],2.4)
+    trail.dot(j%3?honey:cream,p,(1-t)*.043+.017,4.5-2*t)
+    if(j%11===3)trail.part('spark',cream,p,[.116,.116,.13],[0,-a,.25],2.4)
   }
+  k.joint=11
+  k.miniature(trail,-1,{simplify:false})
   k.joint=parent
 }
 
-export function poseSanta(k:Kit,x:number,z:number,metres:number){
-  const a=tau*(metres/48-.355)
-  const y=13.05+1.96*Math.cos(a+.15)+.12*Math.sin(4*a)
-  k.joints[4].makeRotationY(a).setPosition(x+radius*Math.sin(a),y,z-1.09+radius*Math.cos(a))
+const scale=new Vector3(),attitude=new Euler()
+export function poseSanta(k:Kit,x:number,z:number,progress:number){
+  // A running start above the village. Ease the angular velocity to
+  // zero at the foot of the railway so the runners settle on the snow.
+  const left=Math.max(0,1-progress)
+  const a=-.46-tau*1.43*(left<.27?left*left/.54:left-.135)
+  const ease=(start:number,end:number)=>MathUtils.smoothstep(progress,start,end)
+  const land=ease(.6,1)
+  const height=14.15-2.95*ease(0,.73)
+  const y=MathUtils.lerp(height,globe.deck+.341,land)
+  // Clear the ridge on the last turn, then line up the curved team
+  // along the high street between the cottages and the pond.
+  const centre=-1.09+.55*ease(.66,.8)-1.51*ease(.835,.943)
+  // Bank into the turn and let the team lead the dive. Level the
+  // runners before reaching the cottages.
+  const bank=-.16*(1-ease(.68,.86))
+  const pitch=-.045-.095*ease(.58,.74)
+  attitude.set(bank,a,pitch*(1-ease(.79,.93)),'YZX')
+  k.joints[4].makeRotationFromEuler(attitude).setPosition(x+radius*Math.sin(a),y,z+centre+radius*Math.cos(a))
+  k.joints[11].copy(k.joints[4]).scale(scale.setScalar(1-.999*ease(.6,.86)))
 }
