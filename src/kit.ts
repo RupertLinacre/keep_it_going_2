@@ -63,6 +63,9 @@ function sectors(geo:T.BufferGeometry,b:Batch,root:number){
 // bounds per joint in local space so all views can cull the same batch
 // independently, even when a ride rotates or the world origin shifts.
 export class SceneBounds {
+  // Optional extra volume for a scissored draw. Keep the camera projection
+  // unchanged so both triangle coverage and Three's sort order stay fixed.
+  clip?:T.Frustum
   private batches:{mesh:T.InstancedMesh,box:T.Box3,parts:Map<number,T.Box3>}[]=[]
   private scratch=new T.Box3()
   private volume=new T.Frustum()
@@ -94,7 +97,8 @@ export class SceneBounds {
   }
   cull(camera:T.Camera){
     this.volume.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const {mesh,box} of this.batches)mesh.visible=this.volume.intersectsBox(box)
+    for(const {mesh,box} of this.batches)
+      mesh.visible=this.volume.intersectsBox(box)&&(!this.clip||this.clip.intersectsBox(box))
   }
 }
 

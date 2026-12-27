@@ -1,8 +1,8 @@
 import * as T from 'three'
-import {Kit,origin,gold,cream,type V} from './kit.ts'
+import {type Kit,origin,gold,cream,type V} from './kit.ts'
 import {tau,winter} from './motion.ts'
 import {glintFragment} from './glints.ts'
-import {advance,cars,type Rail} from './train.ts'
+import {poseCoach,cars,type Rail} from './train.ts'
 
 const wrap=(t:number)=>t-Math.floor(t)
 export function christmasTrain(k:Kit){
@@ -74,15 +74,22 @@ function sleigh(k:Kit,i:number){
   k.spill([.04,.64,-.95],0xff5c26,.58)
 }
 
-// Cache both runner tips around one lap. A flake stays where it was shed,
-// even after a seek, and a pair of rotating streams unfurls as it falls.
+// Sample only the rear sleigh at each point along the glitter trail.
 const steps=1600,span=1/11
-const samplingKit=new Kit()
-const runners=Array.from({length:steps},(_,i)=>{
-  advance(samplingKit,winter.position(winter.duration*i/steps),winter)
-  const pose=samplingKit.joints[5+cars.length-1]
-  return [-1,1].map(s=>new T.Vector3(-1.47*.75,.19,.57*s).applyMatrix4(pose))
-})
+const rearPose=new T.Matrix4()
+function runnerTips(pair:T.Vector3[],d:number,rail:Rail){
+  poseCoach(rearPose,cars.length-1,d,rail)
+  pair[0].set(-1.47*.75,.19,-.57).applyMatrix4(rearPose)
+  pair[1].set(-1.47*.75,.19,.57).applyMatrix4(rearPose)
+  return pair
+}
+const runnerPair=()=>[new T.Vector3(),new T.Vector3()]
+// Only the original closed loop needs a full-lap cache.
+let runners:T.Vector3[][]|undefined
+function loopRunners(){
+  return runners??=Array.from({length:steps},(_,i)=>
+    runnerTips(runnerPair(),winter.position(winter.duration*i/steps),winter))
+}
 const lights=56,count=650
 const palette=[0xffbe35,0xffed90,0xff7621,0xff3680,0xc449ff,0x33dfff,0xffdc4c].map(c=>new T.Color(c))
 export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
@@ -125,7 +132,7 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
   const p=new T.Vector3(),rgb=new T.Color()
   // A short ribbon sampled along the current generated rail, including the
   // preceding section. Reconstruct it from distance so replay is deterministic.
-  const ribbon=Array.from({length:81},()=>[new T.Vector3(),new T.Vector3()])
+  const ribbon=Array.from({length:81},runnerPair)
   function update(cycle:number,field:T.InstancedBufferGeometry,enabled:boolean,rail?:Rail & {d:number}){
     const centers=field.getAttribute('point') as T.InstancedBufferAttribute
     const energy=field.getAttribute('flux') as T.InstancedBufferAttribute
@@ -134,15 +141,11 @@ export function glitter(k:Kit,uniforms:Record<string,T.IUniform>){
       energy.needsUpdate=true
       return
     }
-    if(rail)for(let j=0;j<ribbon.length;j++){
-      advance(samplingKit,rail.d-j*.22,rail)
-      const pose=samplingKit.joints[5+cars.length-1]
-      ribbon[j].forEach((v,i)=>v.set(-1.47*.75,.19,i?.57:-.57).applyMatrix4(pose))
-    }
+    if(rail)for(let j=0;j<ribbon.length;j++)runnerTips(ribbon[j],rail.d-j*.22,rail)
+    const path=rail?ribbon:loopRunners()
     for(let i=0;i<count;i++){
       const f=flakes[i],age=wrap(cycle/span+f.phase)
       const at=rail?age*80:wrap(cycle-age*span)*steps,j=Math.floor(at)
-      const path=rail?ribbon:runners
       p.lerpVectors(path[j][f.side],path[(j+1)%path.length][f.side],at-j)
       const swirl=age*11+tau*cycle*3+f.side*Math.PI
       const spread=Math.sqrt(age)*(.18+f.cloud*1.34),curl=.55*Math.sin(Math.PI*age)

@@ -1,4 +1,6 @@
 import {viewport,type Viewport} from './viewport'
+import {groundFillsView,groundExtent} from './ground-view'
+import {iceReflection} from './ice-reflection'
 import {fireShow,flashUniforms} from './fire-show'
 import {fells} from './fells'
 import {clusteredLights,clusterUniforms} from './clusters'
@@ -56,7 +58,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
   gpu.setClearColor(0,0)
   gpu.info.autoReset=false
   const camera=new T.PerspectiveCamera(40,1,10,230)
-  const reflection=camera.clone()
+  const reflection=camera.clone(),ice=iceReflection()
   const sun=new T.OrthographicCamera(-43,43,43,-43,.5,145)
   // These passes consume depth only. Use the smallest colour attachment
   // supported by WebGLRenderer and keep full-resolution depth textures.
@@ -100,6 +102,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     viewToWorld:{value:camera.matrixWorld},
     spotPos:{value:[new T.Vector3(),new T.Vector3(1.1,.7,-15.5),new T.Vector3(15,.7,-15.5)]},
     spotDir:{value:Array.from({length:3},()=>new T.Vector3())},
+    showLights:{value:false},
     spotColor:{value:[new T.Vector3(.68,.39,.13),new T.Vector3(),new T.Vector3()]},
     coach:{value:Array.from({length:5},()=>new T.Vector3())},
     lamps:{value:Array.from({length:4},()=>new T.Vector3())},
@@ -149,7 +152,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
   const ground=target()
   let crystals:ReturnType<typeof snowCrystals>|undefined
   const groundSize={value:new T.Vector2()}
-  const floor=new T.Mesh(new T.PlaneGeometry(320,320),new T.ShaderMaterial({
+  const floor=new T.Mesh(new T.PlaneGeometry(groundExtent,groundExtent),new T.ShaderMaterial({
     uniforms:{...u,...moon.uniforms,size:groundSize},vertexShader:shader.floorV,fragmentShader:shader.floorF,
     depthTest:false,depthWrite:false
   }))
@@ -174,9 +177,9 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
   }
   function background(){
     gpu.setRenderTarget(ground)
-    // The plane fills the whole frame along both paths at normal landscape
-    // aspect ratios. Tall and very wide windows can see past its edges.
-    const beyond=camera.aspect<1.2||camera.aspect>3||u.tilt.value<.36
+    // Keep the original sky composition on low pans. Skip it entirely
+    // when even the corner pixels are guaranteed to be under the floor.
+    const beyond=(camera.aspect<1.2||camera.aspect>3||u.tilt.value<.36)&&!groundFillsView(camera)
     if(beyond)gpu.clear()
     gpu.render(floor,camera)
     gpu.setRenderTarget(hdr)
@@ -258,7 +261,8 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       show.update(pass,quality)
     }
     const fixed=snow?winter:fair
-    const {kit,models,magic,lanterns,fountains,stars,field,clusters,pavement,windows,baked,direct}=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const world=pass?running!.update(pass):(worlds[Number(snow)]??=build(snow))
+    const {kit,models,magic,lanterns,fountains,stars,field,pavement,windows,baked,direct}=world
     u.loopTravel.value=pass?.piece.feature?.name==='wheel'?pass.d+leadOffset-pass.piece.feature.entry:-1
     const course=pass??fixed
     const {point}=course
@@ -398,6 +402,9 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     const stage=tour&&driven?driven.shows[1].x:0
     const haze=sweepWaltzer(u,kit.joints[31],stage)
     u.waltzerGain.value=haze
+    // Skip the two extra lens integrations only when both beams are
+    // completely dark, including during the Waltzer handover.
+    u.showLights.value=u.spotColor.value[1].lengthSq()+u.spotColor.value[2].lengthSq()>0
     // Broad tracking, with the train's position averaged across several
     // metres of rail. The lens stays level as it negotiates the helix.
     const focusPoint=point(x-4).add(point(x+4)).add(point(x)).multiplyScalar(1/3)
@@ -471,19 +478,29 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       showGlobe=viewVolume.intersectsSphere(dome)
       u.iceMirror.value=quality===2&&viewVolume.intersectsSphere(iceBounds)
     }
-    reflection.copy(camera)
-    reflection.position.y=-eyeY
-    reflection.up.y=-1
-    reflection.lookAt(lookX,-aimY,lookZ)
-    sun.position.set(35,50,34)
-    sun.lookAt(0,0,-8)
-    sun.updateMatrixWorld()
-    u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
-    clusters.update(u.clustered.value&&!volumes,quality===1&&!u.bulbOnly.value,viewVolume)
-    if(u.clustered.value&&!volumes){
-      gpu.setRenderTarget(clusters.lights)
-      gpu.render(clusters.mesh,camera)
-      blit(clusters.gather,clusters.ordered)
+    const wetMirror=!snow&&quality===2
+    if(wetMirror||u.iceMirror.value){
+      reflection.copy(camera)
+      reflection.position.y=-eyeY
+      reflection.up.y=-1
+      reflection.lookAt(lookX,-aimY,lookZ)
+      if(u.iceMirror.value)u.iceMirror.value=ice.fit(reflection,iceBounds.center,mirror)
+    }
+    if(!atlas){
+      sun.position.set(35,50,34)
+      sun.lookAt(0,0,-8)
+      sun.updateMatrixWorld()
+      u.lightVP.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
+    }
+    if(!volumes){
+      // Even an inactive integer sampler needs a compatible texture on Eco.
+      const {clusters}=world
+      clusters.update(u.clustered.value,quality===1&&!u.bulbOnly.value,viewVolume)
+      if(u.clustered.value){
+        gpu.setRenderTarget(clusters.lights)
+        gpu.render(clusters.mesh,camera)
+        blit(clusters.gather,clusters.ordered)
+      }
     }
     if(!u.bulbOnly.value){
       gpu.setRenderTarget(field.volume)
@@ -501,13 +518,22 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
         }
         models.overrideMaterial=null
       }
-      if((!snow&&quality===2)||u.iceMirror.value){
+      if(wetMirror||u.iceMirror.value){
+        // Only the strip of exposed ice can read the winter mirror. Keep
+        // the original projection and resolution inside that strip.
+        const bounds=running?.bounds
+        if(u.iceMirror.value&&bounds){
+          bounds.clip=ice.clip
+          mirror.scissorTest=true
+        }
         gpu.setRenderTarget(mirror)
         gpu.clear()
         models.overrideMaterial=reflected
         gpu.render(models,reflection)
         models.overrideMaterial=null
+        if(bounds)bounds.clip=undefined
         if(u.mode.value)gpu.render(stars,reflection)
+        mirror.scissorTest=false // also used for full-frame globe refraction
         if(fire&&show){
           gpu.render(show.rockets,reflection)
           gpu.render(show.shells,reflection)

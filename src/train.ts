@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {type Matrix4,Vector3} from 'three'
 import {Kit,type V,origin,aqua,gold,lemon,blue,pink,navy,cream,plum,mint,rose} from './kit.ts'
 import {fair,helixZ,type Course} from './motion.ts'
 
@@ -75,11 +75,12 @@ export const scale=.50
 export const leadOffset=2*2.55*scale
 const coachScale=new Vector3(scale,scale,scale)
 export type Rail=Pick<typeof fair,'point'> & {frame:(s:number)=>Pick<ReturnType<typeof fair.frame>,'t'|'up'|'right'|'p'>}
-export function advance(k:Kit,d:number,{frame}:Pick<Rail,'frame'>=fair){
-  for(let i=0;i<cars.length;i++){
-    const {p,t,up,right}=frame(d+leadOffset-i*2.55*scale)
-    k.joints[5+i].makeBasis(t,up,right).scale(coachScale).setPosition(p)
-  }
+export function poseCoach(target:Matrix4,i:number,d:number,{frame}:Pick<Rail,'frame'>){
+  const {p,t,up,right}=frame(d+leadOffset-i*2.55*scale)
+  target.makeBasis(t,up,right).scale(coachScale).setPosition(p)
+}
+export function advance(k:Kit,d:number,rail:Pick<Rail,'frame'>=fair){
+  for(let i=0;i<cars.length;i++)poseCoach(k.joints[5+i],i,d,rail)
 }
 
 export function supportTop(s:number,{frame,cx:helixX}:Course){

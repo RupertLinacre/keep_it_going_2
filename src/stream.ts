@@ -68,7 +68,7 @@ function tile(journey:Journey,id:number,snow:boolean,material:T.ShaderMaterial,m
   k.finish(group,material,bounds,section.joint)
   return {...data,section,group,rides,fountains,tall:section.boost,team:section.flight==='takeoff'}
 }
-function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
+function lightWindow(models:T.Scene,parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:Uniforms){
   const kit=new Kit()
   kit.appendLights(actors)
   for(const part of parts)kit.appendLights(part.k)
@@ -76,29 +76,34 @@ function lightWindow(parts:ReturnType<typeof tile>[],actors:Kit,snow:boolean,u:U
   const tree=parts.find(p=>p.section.district==='tree')
   const lanterns=tree?lanternFestival(kit,tree.section):null
   const field=lightField(kit,u,parts.some(p=>p.tall))
-  const clusters=clusteredLights(kit,field.mesh.geometry,u)
+  // Preloaded worlds use the compiled lamp profiles from their first
+  // frame. Build the large fallback grid only if a draw actually needs it.
+  let clusters:ReturnType<typeof clusteredLights>|undefined
   const stars=glints(kit,u)
   const windows=parts[0].map.windowTexture()
   const pavement=parts[0].map.pavementTexture()
   const baked=parts[0].section.district?parts[0].map.texture():Lightmap.join(parts.map(p=>p.map))
   function dispose(){
-    for(const mesh of [stars,field.mesh,clusters.mesh,magic?.mesh,lanterns?.mesh]){
+    for(const mesh of [stars,field.mesh,clusters?.mesh,magic?.mesh,lanterns?.mesh]){
       mesh?.geometry.dispose()
       mesh?.material.dispose()
     }
     field.fast.material.dispose()
     field.diffuse.geometry.dispose()
     field.volume.dispose()
-    clusters.lights.dispose()
-    clusters.ordered.dispose()
-    clusters.gather.dispose()
-    clusters.grid.table.dispose()
-    clusters.grid.list.dispose()
+    clusters?.lights.dispose()
+    clusters?.ordered.dispose()
+    clusters?.gather.dispose()
+    clusters?.grid.table.dispose()
+    clusters?.grid.list.dispose()
     windows?.dispose()
     pavement?.dispose()
     baked.dispose()
   }
-  return {kit,field,stars,clusters,magic,lanterns,baked,pavement,windows,direct:null,dispose}
+  return {
+    kit,field,stars,magic,lanterns,baked,pavement,windows,direct:null,dispose,models,fountains:parts[0].fountains,
+    get clusters(){return clusters??=clusteredLights(kit,field.mesh.geometry,u)}
+  }
 }
 
 export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Uniforms,tour=false,decorate?:VillageFir|null){
@@ -136,7 +141,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       }
       window=tour?districts(snow,journey.seed).map((_,j)=>ensure(j)):[-1,0,1].map(i=>ensure(center+i))
       for(const part of window)if(!part.group.parent)models.add(part.group)
-      active=lightWindow(window,actors,snow,u)
+      active=lightWindow(models,window,actors,snow,u)
     }
     // Prepare the incoming geometry while it is still beyond the camera.
     if(!tour&&p.d>p.piece.length*.55)ensure(center+2)
@@ -169,7 +174,8 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       const stacks=u.stacks.value as T.Vector3[]
       while(chimney<stacks.length)stacks[chimney++].set(0,-100,0)
     }
-    return {...active,models,fountains:parts.get(p.id)!.fountains}
+    active.fountains=parts.get(p.id)!.fountains
+    return active
   }
   // Each attraction has its own local frame and clutch. Pass distance
   // advances monotonically even when world X reverses in a loop.

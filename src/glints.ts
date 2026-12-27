@@ -51,6 +51,12 @@ export function glints(kit:Kit,uniforms:Record<string,T.IUniform>){
       void main(){
         mat4 joint=joints[int(info.x)];
         vec3 p=(joint*vec4(position,1.)).xyz;
+        float gain=intensity(p,info.yzw);
+        if(gain==0.){
+          gl_Position=vec4(2.,2.,2.,1.);
+          gl_PointSize=1.;
+          return;
+        }
         vec4 eye=viewMatrix*vec4(p,1.);
         float radius=bulb.x*length(joint[0].xyz);
         // Move the disc to the front of the glass, keeping depth testing
@@ -59,7 +65,6 @@ export function glints(kit:Kit,uniforms:Record<string,T.IUniform>){
         gl_Position=projectionMatrix*eye;
         float flash;
         vec3 rgb=bulbLight(paint,info,bulb,flash);
-        float gain=intensity(p,info.yzw);
         float diameter=radius*projectionMatrix[1][1]*size.y/-eye.z;
         float flare=info.w==3.?.92:1.;
         gl_PointSize=max(3.,diameter*(3.1+flash*4.*flare));

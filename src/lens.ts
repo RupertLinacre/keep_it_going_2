@@ -6,7 +6,7 @@ layout(location=0) out vec4 blurred;
 layout(location=1) out vec4 scatter;
 uniform sampler2D src,depthMap,b1,b2,b3,b4,b5;
 uniform float aspect,fov,focusDepth;
-uniform bool defocus,lighting,winter,bonfire;
+uniform bool defocus,lighting,showLights,bonfire;
 uniform mat4 viewToWorld;
 uniform vec3 trainPos;
 uniform vec2 treeCue;
@@ -40,7 +40,7 @@ vec3 shafts(vec3 ray,float d){
   // Integrate a soft Gaussian cone along each viewing ray. Evaluate its
   // width at the point of closest approach, then clip against scene depth.
   for(int i=0;i<3;i++){
-    if(i>0&&winter)break;
+    if(i>0&&!showLights)break;
     vec3 axis=spotDir[i],o=eye-spotPos[i];
     float a=dot(ray,axis), b=dot(o,axis);
     vec3 q=ray-axis*a, r=o-axis*b;

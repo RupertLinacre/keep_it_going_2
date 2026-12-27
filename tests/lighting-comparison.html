@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lighting regression check</title>
+<link rel="icon" href="data:,">
+<style>
+  body { background:#101428; color:#fff; font:16px monospace }
+  canvas { width:49%; vertical-align:top }
+</style>
+<body>
+<pre>Loading the reference and current renderers…</pre>
+<script type="module">
+import {createRenderer} from '../src/renderer.ts'
+import {loadTourLighting} from '../src/tour-light.ts'
+import {tourStats,tourSeed} from '../src/journey.ts'
+import {bonfireSeed} from '../src/tour.ts'
+
+// Extract the reference src/ tree with git archive (see docs/lighting-review.md).
+// Each renderer owns a WebGL context. Both receive exactly the same light data.
+const options=new URLSearchParams(location.search)
+const portrait=options.has('portrait')
+const quality=Number(options.get('quality')??(portrait?1:2))
+const compare=options.has('pixels')
+const mode=options.get('lighting')??'fast'
+const size=portrait?{width:578,height:719}:{width:1920,height:1080}
+const view={...size,mobile:portrait,portrait,density:1}
+const rounds=Number(options.get('rounds')??7),frames=Number(options.get('frames')??40)
+const report=document.querySelector('pre')
+function median(values){
+  const sorted=[...values].sort((a,b)=>a-b)
+  return (sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2
+}
+const repaint=()=>new Promise(requestAnimationFrame)
+const results=[]
+function setup(create){
+  const canvas=document.createElement('canvas')
+  document.body.append(canvas)
+  const renderer=create(canvas,mode==='fast',undefined,view)
+  const gl=canvas.getContext('webgl2')
+  const pixel=new Uint8Array(4)
+  function read(out=pixel){
+    gl.readPixels(0,0,out===pixel?1:canvas.width,out===pixel?1:canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,out)
+    if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL error')
+  }
+  return {renderer,canvas,read}
+}
+function differences(a,b){
+  let max=0,changed=0,total=0,over8=0,brightest=0
+  for(let i=0;i<a.length;i+=4){
+    const r=Math.abs(a[i]-b[i]),g=Math.abs(a[i+1]-b[i+1]),bDiff=Math.abs(a[i+2]-b[i+2])
+    brightest=Math.max(brightest,a[i],a[i+1],a[i+2])
+    const peak=Math.max(r,g,bDiff)
+    max=Math.max(max,peak)
+    total+=r+g+bDiff
+    if(peak)changed++
+    if(peak>8)over8++
+  }
+  if(!brightest)throw Error("Empty reference image")
+  return {max,changed,over8,mean:total/(a.length*.75)}
+}
+try{
+  const reference=await import(/* @vite-ignore */ '/output/playwright/lighting-baseline/src/renderer.ts')
+  const paths=[setup(reference.createRenderer),setup(createRenderer)]
+  report.textContent=mode+' · quality '+quality+' · reference → current\n'
+  for(const [world,snow,seed,poses] of [
+    ['Lapland',true,tourSeed,[1,4,8,12,17,21,26,29.9,30,31.98,32,32.02,34,39,44,48,49,51,58,67,73,74,76,84,91,98,101,104,107,109,112,114]],
+    ['Midway',false,tourSeed,[1,4,7,11,16,21,26,30,34,38,42,44,46,52,54,55,56,57,59,60,65,70,75]],
+    ['Bonfire',false,bonfireSeed,[1,6,12,18,25,30,36,40,45,52,59,66,72.53,74,81,88,91,95,97]],
+  ]){
+    const {duration,length}=tourStats(snow,seed)
+    const [start,span]=options.has('highlights')?
+      (snow?[29,8]:seed===bonfireSeed?[85,12]:[42,5]):[0,duration]
+    const lighting=mode==='live'?undefined:await loadTourLighting(snow,length,mode==='fast',seed)
+    if(mode==='fast'&&!lighting.visibility)throw Error('Missing compiled lighting')
+    function draw(i,time,boost=0,ambient=.35,blend=1,data=lighting){
+      const r=paths[i].renderer
+      r.ambient.value=ambient
+      r.boost.value=boost
+      r.render(time,snow,2,undefined,seed,quality,true,data,blend)
+    }
+    function batch(i,n){
+      const t=performance.now()
+      for(let j=0;j<n;j++)draw(i,start+span*(j+.45)/n)
+      paths[i].read()
+      return (performance.now()-t)/n
+    }
+    for(const i of [0,1])batch(i,compare?12:frames)
+    const {width,height}=paths[0].canvas
+    if(paths[1].canvas.width!==width||paths[1].canvas.height!==height)throw Error('Resolution mismatch')
+    const result={world,width,height,start,span}
+    results.push(result)
+    if(compare){
+      const buffers=paths.map(()=>new Uint8Array(width*height*4))
+      result.samples=[]
+      // Extra cases cover a boost, dark and bright ambient, GI fade-in and a rewind.
+      const samples=[...poses.map(t=>[t]),[poses[4],1,0],[poses[6],.4,1,.5],[poses[0],0,.35,0]]
+      // Re-enter live rendering, then restore the compiled textures.
+      if(mode==='fast')samples.push([poses[2],0,.35,0,null],[poses[2]])
+      for(const [time,boost,ambient,blend,data] of samples){
+        await repaint()
+        for(const i of [0,1]){
+          draw(i,time,boost,ambient,blend,data)
+          paths[i].read(buffers[i])
+        }
+        result.samples.push({time,boost,ambient,blend,live:data===null||!lighting,...differences(...buffers)})
+      }
+      const peak=Math.max(...result.samples.map(s=>s.max))
+      report.textContent+=world+'  '+result.samples.length+' frames, max channel difference '+peak+' / 255\n'
+    }else{
+      const times=result.times=[[],[]]
+      for(let r=0;r<rounds;r++)for(const i of (r%2?[1,0]:[0,1])){
+        await repaint()
+        times[i].push(batch(i,frames))
+      }
+      const [before,after]=times.map(median)
+      Object.assign(result,{before,after})
+      report.textContent+=world+'  '+width+' × '+height+'  '+before.toFixed(3)+' → '+after.toFixed(3)+' ms  '+(before/after).toFixed(3)+'×\n'
+    }
+  }
+  window.results=results
+}catch(error){
+  report.textContent=String(error)
+  window.failure=String(error)
+  throw error
+}
+</script>

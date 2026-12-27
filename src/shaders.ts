@@ -254,7 +254,12 @@ vec3 illuminate(vec3 p,vec3 n,vec3 v,vec3 base){
     #endif
   }
 
-  for(int i=0;i<3;i++){
+  #if defined(TOUR) && TOUR!=0
+  const int spots=1; // Only the midway runs the two show lamps.
+  #else
+  const int spots=3;
+  #endif
+  for(int i=0;i<spots;i++){
     if(i>0&&winter)break;
     vec3 path=p-spotPos[i];
     float a=dot(path,spotDir[i]);

@@ -245,6 +245,12 @@ void main(){
     alpha=.31*(1.-rise)*smoothstep(.0,.21,rise);
     colour=mix(colour*1.45,vec3(.16,.1,.18),smoothstep(.08,.56,rise));
   }
+  // Expired smoke can still span several hundred pixels as it disperses.
+  if(alpha==0.){
+    gl_Position=vec4(2.,2.,2.,1.);
+    gl_PointSize=1.;
+    return;
+  }
   shade=vec4(colour,alpha);
   flow=vec2(a,b+t*.28);
   gl_PointSize=max(1.,pixels(p)*width);

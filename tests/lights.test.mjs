@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Kit} from '../src/kit.ts'
 import {fair,winter,tau} from '../src/motion.ts'
-import {advance,cars} from '../src/train.ts'
+import {advance,cars,leadOffset,scale} from '../src/train.ts'
+import {Journey,tourSeed} from '../src/journey.ts'
 import {christmasTrain,glitter} from '../src/sleigh.ts'
 import {lightField} from '../src/irradiance.ts'
 import {arm,chain,poseSwing,seats,swingDrive,swingX,swingZ} from '../src/waveswinger.ts'
@@ -46,6 +47,29 @@ test('sleighs, lamps and wheels all travel on the train joints',()=>{
   assert.equal(point.length,flux.length)
   assert.equal(properties.length/4,bulb.length/2)
   assert.equal(point.length/3,bulb.length/2)
+})
+
+test('the glitter ribbon samples just the rear sleigh through inversions, joins and seeks',()=>{
+  const journey=new Journey(tourSeed,false,true),kit=new Kit()
+  const trail=glitter(kit,{}),field=lightField(kit,{}).mesh.geometry
+  const village=journey.get(0),tree=journey.get(1)
+  const loop=tree.timeAt((tree.inversion.entry+tree.inversion.exit)/2)
+  const samples=seconds=>{
+    const pass=journey.at(seconds),distances=[]
+    trail.update((seconds%20)/20,field,true,{...pass,frame:d=>{
+      distances.push(d)
+      return pass.frame(d)
+    }})
+    const rear=(cars.length-1)*2.55*scale
+    assert.deepEqual(distances,Array.from({length:81},(_,j)=>pass.d-j*.22+leadOffset-rear))
+    const positions=trail.mesh.geometry.attributes.position.array
+    assert.deepEqual(field.attributes.point.array,positions)
+    return positions.slice()
+  }
+  const first=samples(village.duration+.1)
+  samples(village.duration+loop)
+  samples(village.duration+tree.duration+.1)
+  assert.deepEqual(samples(village.duration+.1),first)
 })
 
 test('glitter follows the last runners, lights the same positions and repeats after seeking',()=>{

@@ -234,6 +234,10 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
   [benchmark](docs/renderer-history.md#compiled-shadows-and-direct-light)
   for measurements and instructions to reproduce them.
 
+See the [lighting review](docs/lighting-review.md) for the three-world
+frame timings, image comparisons and instructions for comparing the
+current renderer with a previous checkout.
+
 ## Publishing
 
 Push to `main` to publish [the game](https://rupertlinacre.com/keep_it_going_2/).

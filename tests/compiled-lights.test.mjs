@@ -3,14 +3,15 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import * as T from 'three'
+import {bonfireSeed} from '../src/tour.ts'
 import {tourStats,tourSeed} from '../src/journey.ts'
 import {decodeVisibility,poseCount,beamSize,poseColumns} from '../src/tour-format.ts'
 import {visibilityTextures} from '../src/tour-light.ts'
 import {stream} from '../src/stream.ts'
 
-for(const snow of [true,false]){
-  const name=snow?'lapland':'fairground'
-  const {length}=tourStats(snow)
+for(const name of ['lapland','fairground','bonfire']){
+  const snow=name==='lapland',seed=name==='bonfire'?bonfireSeed:tourSeed
+  const {length}=tourStats(snow,seed)
   const bytes=gunzipSync(readFileSync(new URL('../src/gi/visibility-'+name+'.bin',import.meta.url)))
   const maps=visibilityTextures(decodeVisibility(bytes,snow,length),snow)
   test(name+' validates shadow textures and covers each headlamp pose',()=>{
@@ -29,7 +30,7 @@ for(const snow of [true,false]){
     assert.equal(occupied.size,poseCount(snow))
   })
   test(name+' has compatible volume tiles for all lamps including the live effects',()=>{
-    const route=stream(tourSeed,snow,new T.ShaderMaterial(),{
+    const route=stream(seed,snow,new T.ShaderMaterial(),{
       stacks:{value:[]},rideCenter:{value:new T.Vector2()},swingCenter:{value:new T.Vector2()},
     },true)
     try{
@@ -49,7 +50,10 @@ for(const snow of [true,false]){
           used.add(Math.abs(tile)-1)
         }
       })
-      assert.ok(used.size>=20)
+      // Bonfire has fewer bulb types. Every compiled tile must be used.
+      const compiled=maps.profiles.filter((radius,i)=>i%3===0&&radius>0).length
+      assert.ok(compiled>=(name==='bonfire'?12:20))
+      assert.equal(used.size,compiled)
       for(const tile of used){
         const at=(tile%8)*32+Math.floor(tile/8)*32*256
         const data=maps.kernels.image.data
