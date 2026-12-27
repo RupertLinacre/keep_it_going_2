@@ -118,23 +118,40 @@ export function poseReindeer(k:Kit,p:Passage){
     const pitch=.095*Math.cos(phase)-2.76*arrive*(1-arrive)+2.9*depart*(1-depart)
     m.makeBasis(f.t,f.up,f.right).setPosition(f.p)
     m.multiply(new T.Matrix4().makeRotationZ(pitch))
-    k.joints[index+1].makeRotationZ(.095*Math.sin(phase-.51)+.08)
-      .setPosition(.725,.806,0).premultiply(m)
-    for(let leg=0;leg<4;leg++){
-      const front=leg>=2?1:-1,s=leg%2?1:-1
-      const beat=phase+.56*s+(front<0?Math.PI+.46:0)
-      const thigh=k.joints[index+2+leg*2]
-      thigh.makeRotationZ(front*.23+.72*Math.sin(beat))
-        .setPosition(front*.418,-.18,s*.208).premultiply(m)
-      k.joints[index+3+leg*2].makeRotationZ(-front*(.49+.47*Math.cos(beat)))
-        .setPosition(0,-stride,0).premultiply(thigh)
-    }
-    sides.forEach((s,j)=>{
-      const buckle=new T.Vector3(-.04,.03,s*.415).applyMatrix4(m)
-      const amount=i===0?hitch:1
-      tether(k.joints[trace(i,s)],sockets[j],buckle,amount)
-      sockets[j]=buckle
-    })
+    harness(k,i,phase,sockets,i===0?hitch:1)
+  }
+}
+
+// Pose the head, legs and reins once the body has been placed.
+function harness(k:Kit,i:number,phase:number,sockets:T.Vector3[],amount:number){
+  const index=body(i),m=k.joints[index]
+  k.joints[index+1].makeRotationZ(.095*Math.sin(phase-.51)+.08)
+    .setPosition(.725,.806,0).premultiply(m)
+  for(let leg=0;leg<4;leg++){
+    const front=leg>=2?1:-1,s=leg%2?1:-1
+    const beat=phase+.56*s+(front<0?Math.PI+.46:0)
+    const thigh=k.joints[index+2+leg*2]
+    thigh.makeRotationZ(front*.23+.72*Math.sin(beat))
+      .setPosition(front*.418,-.18,s*.208).premultiply(m)
+    k.joints[index+3+leg*2].makeRotationZ(-front*(.49+.47*Math.cos(beat)))
+      .setPosition(0,-stride,0).premultiply(thigh)
+  }
+  sides.forEach((s,j)=>{
+    const buckle=new T.Vector3(-.04,.03,s*.415).applyMatrix4(m)
+    tether(k.joints[trace(i,s)],sockets[j],buckle,amount)
+    sockets[j]=buckle
+  })
+}
+
+// Assemble the same team in a gallop along Santa's circular path.
+export function modelTeam(k:Kit,radius:number){
+  reindeer(k)
+  const sockets=sides.map(s=>new T.Vector3(.64,.66,s*.27))
+  for(let i=0;i<3;i++){
+    const a=(1.78+i*1.43)/radius
+    k.joints[body(i)].makeRotationY(a).scale(new T.Vector3().setScalar(.545))
+      .setPosition(radius*Math.sin(a),.48+.08*i,radius*(Math.cos(a)-1))
+    harness(k,i,1.34-i*1.63,sockets,1)
   }
 }
 

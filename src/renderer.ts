@@ -430,12 +430,12 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     // frame. Follow the smoothed train position more closely on phones,
     // keeping the lead room for the reindeer during the flight.
     const follow=mobile ? (fire?.78:.66)*(1-flight) : 0
-    const lookX=pass?.view?focusPoint.x*follow:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
+    let lookX=pass?.view?focusPoint.x*follow:pass?(3.7+focusPoint.x*.14)*(1-.87*framing)+.13*spiral*focusPoint.x+13.5*reveal+12.8*opening+.85*flight:T.MathUtils.lerp(trackX,-10.1,overview)
     let zoom=pass?.view?.zoom??(1+.17*overview+.038*wheelView-.113*spiral+.055*reveal-(element==='topHat'?.08:.19)*stunt+.03*tree+.084*opening-.402*flight)
     const focusZ=pass?-5+.18*(focusPoint.z-6):-8+.237*(focusPoint.z+8)
     const spiralFocus=T.MathUtils.lerp(spiralZ,focusPoint.z,.11)
     const rideZ=T.MathUtils.lerp(T.MathUtils.lerp(focusZ,spiralFocus,spiral),wheelZ,wheelView)
-    const lookZ=pass?.view?T.MathUtils.lerp(-8,focusPoint.z,follow):T.MathUtils.lerp(T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree),focusPoint.z,flight)
+    let lookZ=pass?.view?T.MathUtils.lerp(-8,focusPoint.z,follow):T.MathUtils.lerp(T.MathUtils.lerp(rideZ+9*stunt,fir.z,tree),focusPoint.z,flight)
     const followY=T.MathUtils.lerp(2.28+.24*focusPoint.y,5.3+.16*focusPoint.y,spiral)
     const centre=element==='topHat'?10:element==='heartline'?4:7.4
     const rideY=T.MathUtils.lerp(T.MathUtils.lerp(followY,wheelHeight,wheelView),centre,stunt)
@@ -451,6 +451,17 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       zoom*=1.19+.24*(pass?.view?.sky??0)
       aimY+=1.65
     }
+    // Follow the sleigh across the front of the globe. On a narrow
+    // screen ease back far enough to see both openings and the star.
+    const glass=(pass?.winter?.globe??-100)-leadOffset
+    const close=1-T.MathUtils.smoothstep(Math.abs(glass),5,23)
+    if(close){
+      const span=u.fov.value*97*Math.min(1,camera.aspect)
+      zoom=T.MathUtils.lerp(zoom,25.1/span,close)
+      aimY=T.MathUtils.lerp(aimY,8.3,close)
+      lookX=T.MathUtils.lerp(lookX,globe.x-u.surfaceOrigin.value.x-glass*.16,close)
+      lookZ=T.MathUtils.lerp(lookZ,globe.z-u.surfaceOrigin.value.y,close)
+    }
     u.focusDepth.value=97*zoom
     // Swing round towards the cutaway during the approach, then settle
     // back to the usual tabletop angle before the snow globe.
@@ -459,8 +470,8 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     u.lanternSky.value=skyward
     const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
     const twist=pass?.view?.twist??0
-    const tilt=48+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
+    const tilt=48-12*close+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
+    const side=12+close*(30*Math.sin(glass*.118)-12)+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
     const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)

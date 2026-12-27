@@ -5,7 +5,7 @@ import {makeFir} from './study/trees.ts'
 import {sapphire} from './sapphire.ts'
 import {wiring,wireFir,villageCues,firStyles} from './festive.ts'
 import type {Section} from './journey.ts'
-import {clockTower} from './clock-tower.ts'
+import {clockSite,clockTower} from './clock-tower.ts'
 import {iceCave} from './ice-cave.ts'
 import {snowGlobe} from './winter-landmarks.ts'
 import {town,doorstep,type Corner} from './snow-lanes.ts'
@@ -84,7 +84,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='landing')gallery(k,map,1,true,20)
   if(district==='tree'){
     iceCave(k,map)
-    snowGlobe(k,map,fir===undefined?firCue:undefined)
+    snowGlobe(k,map)
     // Chalets nestle inside the sweeping approach behind the clock tower.
     for(const side of [-1,1]){
       hut(side*16,-10,-side*.24,.97,side<0?0x259692:0xbc3347,side<0?'gable':'bakery',[side*13,-31])
@@ -161,7 +161,7 @@ export function tourScenery(k:Kit,map:Lightmap,district:District,snow:boolean,id
   if(district==='village'){
     // The raised return curls around the clock square and crosses
     // the low line on the far side of the frozen pond.
-    wire(12,-9,()=>clockTower(k,map))
+    wire(clockSite.x,clockSite.z,()=>clockTower(k,map))
     for(let i=2;i<14;i++){
       const a=tau*i/14
       village.gift(k,12+3.48*Math.sin(a),-9+3.48*Math.cos(a),.69+.19*Math.sin(i*4),[pink,plum,aqua,0xe43132][i%4])

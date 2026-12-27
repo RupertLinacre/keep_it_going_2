@@ -176,6 +176,24 @@ export class Kit {
       this.bar(c,at(i),at(i+1),w,glow)
     }
   }
+  // Stamp a posed model into a single joint. Its tiny windows still glow,
+  // but the diorama supplies its own lights instead of duplicating the
+  // parent's entire light field. Simplify the smallest rounded surfaces.
+  miniature(model:Kit,phase:number,{fill=0,simplify=true}={}){
+    for(const [geometry,parts] of model.batches){
+      const g=!simplify?geometry:geometry===shapes.bead?shapes.bulb:
+        geometry===shapes.round||geometry===shapes.soft?shapes.box:geometry
+      if(!this.batches.has(g))this.batches.set(g,{matrices:[],data:[],paint:[],bulb:[]})
+      const b=this.batches.get(g)!
+      parts.matrices.forEach((pose,i)=>{
+        const joint=model.joints[parts.data[4*i]]
+        b.matrices.push(pose.clone().premultiply(joint).premultiply(this.base))
+        b.data.push(this.joint,parts.data[4*i+1]+fill,phase,this.zone)
+        b.paint.push(parts.paint[3*i],parts.paint[3*i+1],parts.paint[3*i+2])
+        b.bulb.push(0,0)
+      })
+    }
+  }
   appendLights(tile:Kit){
     this.kinds.push(...tile.kinds)
     for(const key of Object.keys(this.sources) as (keyof Kit['sources'])[])

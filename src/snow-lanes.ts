@@ -71,7 +71,7 @@ function fence(k:Kit,map:Lightmap,x:number,z:number,yaw:number,n:number){
   })
 }
 
-function person(k:Kit,coat:number,hat:number,skating=false){
+export function person(k:Kit,coat:number,hat:number,skating=false){
   k.part('taper',coat,[0,.71,0],[.337,.66,.337])
   k.part('bead',0xffbf8a,[0,1.27,0],[.29,.32,.29])
   k.part('bead',hat,[0,1.45,0],[.325,.265,.32])

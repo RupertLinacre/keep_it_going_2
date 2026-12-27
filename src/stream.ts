@@ -1,5 +1,6 @@
 import {poseSkaters} from './snow-lanes.ts'
 import * as T from 'three'
+import {poseVillage} from './winter-landmarks.ts'
 import {poseClock} from './clock-tower.ts'
 import {Kit,SceneBounds} from './kit.ts'
 import {Journey,type Passage} from './journey.ts'
@@ -158,6 +159,7 @@ export function stream(seed:string,snow:boolean,material:T.ShaderMaterial,u:Unif
       }
       if(snow){
         if(part.team)poseReindeer(k,p)
+        if(part.section.district==='tree')poseVillage(k,offset-origin.x,depth-origin.z,p.metres)
         if(part.section.district==='village'){
           poseClock(k,offset,depth,p.metres)
           poseSkaters(k,offset,depth-origin.z,p.metres)

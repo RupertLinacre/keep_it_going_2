@@ -12,13 +12,13 @@ const front:V=[Math.PI/2,0,0]
 
 // The chimney starts in house coordinates. The same
 // scale and angle carry its plume and the window shadows into the street.
-export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:number,color:number,style:House){
+export function house(k:Kit,map:Lightmap|null,x:number,z:number,yaw:number,size:number,color:number,style:House){
   const stack=new T.Vector3(1.58,5.86,-.71)
   const c=Math.cos(yaw),s=Math.sin(yaw)
   if(style==='cottage')cabin(k,map,x,z,yaw,size,color)
   else k.local([x,0,z],[0,yaw,0],()=>{
     k.base.scale(new T.Vector3(size,size,size))
-    map.occlude(x,z,4.8*size,.78)
+    map?.occlude(x,z,4.8*size,.78)
     const shop=style==='bakery'||style==='toys',inn=style==='inn'
     const eave=shop?3.66:inn?5.05:5.72
     const stripe=style==='toys'?pine:red
@@ -30,7 +30,7 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
         k.part('box',trim,[0,h*.12,.18],[w,.071,.08])
         k.part('soft',snow,[0,-h*.5-.1,.13],[w+.29,.135,.34])
       })
-      if(y<2)map.window(x+size*(u*c+v*s),z+size*(v*c-u*s),yaw+a,size)
+      if(y<2)map?.window(x+size*(u*c+v*s),z+size*(v*c-u*s),yaw+a,size)
     }
     k.part('soft',trim,[0,.23,0],[5.09,.46,4.14])
     k.part('box',color,[0,eave*.5,0],[4.82,eave,3.93])
@@ -60,7 +60,7 @@ export function house(k:Kit,map:Lightmap,x:number,z:number,yaw:number,size:numbe
       k.part('soft',trim,[.68,1.5,2.01],[3.1,2.16,.29])
       k.part('box',honey,[.68,1.56,2.17],[2.86,1.75,.07],origin,2.3)
       k.spill([.68,1.3,2.89],honey,1.89)
-      map.window(x+size*(.68*c+2*s),z+size*(2*c-.68*s),yaw,1.22*size)
+      map?.window(x+size*(.68*c+2*s),z+size*(2*c-.68*s),yaw,1.22*size)
       for(const j of [-1,0,1]){
         k.part('box',trim,[.68+j*.94,1.54,2.24],[.079,1.82,.11])
         if(style==='toys')k.local([.65+j*.9,.84,2.53],origin,()=>gift(k,0,0,.61+.11*j,[red,pine,0x632bb2][j+1]))

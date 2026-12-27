@@ -3,7 +3,8 @@ import {Kit,origin,gold,cream,lemon,navy,type V} from './kit.ts'
 import {tau} from './motion.ts'
 import type {Lightmap} from './lightmap.ts'
 
-const x=12,z=-9,yaw=.33,dial=7.47
+export const clockSite={x:12,z:-9}
+const {x,z}=clockSite,yaw=.33,dial=7.47
 const brass=0xf5a126,snow=0xf3f7ff,teal=0x0b6067,red=0xb32439,wood=0x673038
 const front:V=[Math.PI/2,0,0]
 const hip=new T.CylinderGeometry(.45,1,1,4).rotateY(Math.PI/4)
@@ -15,8 +16,8 @@ const hands=18,pendulum=22,bell=56
 export const midnight=106
 const cue=(d:number)=>-160-d
 
-export function clockTower(k:Kit,map:Lightmap){
-  map.occlude(x,z,5,.72)
+export function clockTower(k:Kit,map?:Lightmap){
+  map?.occlude(x,z,5,.72)
   k.local([x,0,z],[0,yaw,0],()=>{
     const ledge=(y:number,w:number,h:number,c:number,g=0)=>k.part('soft',c,[0,y,0],[w,h,w],origin,g)
     ledge(.25,5.4,.5,wood)
