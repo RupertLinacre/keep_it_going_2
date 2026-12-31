@@ -11,6 +11,11 @@ export const buildingPhase=1000
 export const firePhase=2000
 export const icePhase=600
 export const skating={x:-9,z:3.6,rx:2.74,rz:1.94,rate:.061,offset:3.21}
+export function skaterPosition(metres:number,index:number){
+  const {x,z,rx,rz,rate,offset}=skating
+  const t=metres*rate+index*offset
+  return {x:x+rx*Math.sin(t),y:.194,z:z+rz*Math.cos(t),t}
+}
 
 export function villageCues(parts:Section[]){
   const track:{x:number,z:number,d:number}[]=[]

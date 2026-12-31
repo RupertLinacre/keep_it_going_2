@@ -1,7 +1,7 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 import {Kit,origin,cream,lemon,gold,navy,type V} from './kit.ts'
 import type {Lightmap} from './lightmap.ts'
-import {firePhase,icePhase,skating,type WireBuilding} from './festive.ts'
+import {firePhase,icePhase,skating,skaterPosition,type WireBuilding} from './festive.ts'
 import type {House} from './village-houses.ts'
 import {lamp} from './lapland.ts'
 import {bench} from './midway.ts'
@@ -93,12 +93,11 @@ export function person(k:Kit,coat:number,hat:number,skating=false){
 
 const skater=57
 export function poseSkaters(k:Kit,x:number,z:number,metres:number){
-  const {rx,rz,rate,offset}=skating
+  const {rx,rz}=skating
   for(let i=0;i<2;i++){
-    const t=metres*rate+i*offset
-    const dx=rx*Math.sin(t),dz=rz*Math.cos(t)
+    const p=skaterPosition(metres,i),t=p.t
     k.joints[skater+i].makeRotationY(Math.atan2(rx*Math.cos(t),-rz*Math.sin(t)))
-      .setPosition(x+skating.x+dx,.194,z+skating.z+dz)
+      .setPosition(x+p.x,p.y,z+p.z)
   }
 }
 

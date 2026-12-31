@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {ascent,fireScore,shellType} from '../src/fire-score.ts'
+import {ascent,fireScore,portals,shellType} from '../src/fire-score.ts'
 import {tourStats} from '../src/journey.ts'
 import {midnight} from '../src/clock-tower.ts'
 import {stops} from '../src/tour.ts'
 import {leadOffset} from '../src/train.ts'
-import {rideCues} from '../src/ride-cues.ts'
+import {rideCues,sourcePosition} from '../src/ride-cues.ts'
+import {listener,localise} from '../src/listener.ts'
 
 const winter=tourStats(true),midway=tourStats(false),festival=tourStats(false,'bonfire')
 
@@ -152,8 +153,73 @@ test('environmental accents follow encounters in the right order',()=>{
   }
   between(winter,'swoop','grotto','crystal')
   between(winter,'hooves','flurry','swoop')
-  between(midway,'prize','tokens','ratchet')
+  between(midway,'prize','tokens','balloons')
+  between(midway,'tokens','balloons','ratchet')
+  between(midway,'whoop','mat','prize')
+  between(midway,'sparks','airbrake','scream')
+  between(winter,'crystal','thaw','swoop')
+  between(winter,'sparks','windup','lantern')
+  between(winter,'swoop','touchdown','station')
+  between(festival,'ratchet','logfall','whizz')
+  between(festival,'whirligig','cascade','whizz')
   between(festival,'thunder','gasps','zipper')
+})
+
+test('launch sounds move from their own mortar to the burst on the display clock',()=>{
+  const [part]=festival.parts
+  const launches=rideCues(festival).filter(c=>['launch','whizz','zipper'].includes(c.sound))
+  for(const {time,spot} of launches){
+    const {p,axis}=spot.rocket
+    const point=age=>sourcePosition(spot,part.distance(time+age),time+age)
+    assert.ok(point(0).distanceTo(p)<1e-8)
+    // The rocket loses speed on its way up.
+    assert.ok(point(ascent/2).y>p.y+axis.y*.5)
+    assert.ok(point(ascent).distanceTo(p.clone().add(axis))<1e-8)
+    assert.ok(point(2).distanceTo(point(ascent))<1e-8)
+  }
+  // The first strobe crosses the train from right to left.
+  const {time,spot}=launches.find(c=>c.spot.rocket.style===shellType.strobe)
+  function pan(t){
+    const d=part.distance(t)
+    return localise(listener(festival,d),sourcePosition(spot,d,t)).pan
+  }
+  assert.ok(pan(time)>.25&&pan(time+ascent)<-.4)
+})
+
+test('moving riders follow the mat and gondola across the park',()=>{
+  const [opening,wheel]=midway.parts
+  const cues=rideCues(midway)
+  const mat=cues.find(c=>c.sound==='mat'),prize=cues.find(c=>c.sound==='prize')
+  const top=sourcePosition(mat.spot,opening.distance(mat.time),mat.time)
+  const foot=sourcePosition(mat.spot,opening.distance(prize.time),prize.time)
+  assert.ok(top.y>8&&foot.y<.4&&foot.x>top.x+5)
+  const swing=cues.find(c=>c.sound==='scream'&&c.spot)
+  const d=opening.length+wheel.distance(swing.time-opening.duration)
+  const right=sourcePosition(swing.spot,d,swing.time)
+  const left=sourcePosition(swing.spot,d+63/4,swing.time)
+  assert.ok(right.x-left.x>16)
+  assert.ok(sourcePosition(swing.spot,d+63/8,swing.time).y<2.1)
+})
+
+test('skates trace the pond and landing follows the end of the flight arc',()=>{
+  const events=rideCues(winter)
+  const skates=events.find(c=>c.sound==='skates')
+  const a=sourcePosition(skates.spot,20,0),b=sourcePosition(skates.spot,50,0)
+  assert.ok(a.x>b.x+2&&a.z>b.z+2)
+  const landing=winter.parts.at(-1)
+  const t=events.find(c=>c.sound==='touchdown').time-winter.duration+landing.duration
+  const phase=landing.flightPhase(landing.point(landing.distance(t)).x)
+  assert.ok(phase>=29&&phase<29.5)
+})
+
+test('the flare lands on the fifth flame hoop and the cascade on an actual falling jet',()=>{
+  const [part]=festival.parts
+  const cues=rideCues(festival)
+  const flare=cues.find(c=>c.sound==='flare'),cascade=cues.find(c=>c.sound==='cascade')
+  const hoop=portals(part).find(p=>p.j===4&&p.d>=part.cues.roll)
+  assert.equal(flare.time,hoop.time)
+  assert.ok(part.point(hoop.d).distanceTo(flare.spot)<1e-8)
+  assert.ok(fireScore(part).some(e=>e.type==='cascade'&&e.time===cascade.time&&e.p.equals(cascade.spot)))
 })
 
 test('new landmark sounds belong to the approaching scene',()=>{

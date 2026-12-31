@@ -1,9 +1,11 @@
-import {ascent,fireScore,shellType} from './fire-score.ts'
+import {ascent,fireScore,rocketPosition,shellType,type Cue} from './fire-score.ts'
 import type {tourStats} from './journey.ts'
-import {skating} from './festive.ts'
-import {pinwheel} from './bonfire-route.ts'
+import {skaterPosition} from './festive.ts'
+import {hearth,pinwheel} from './bonfire-route.ts'
+import {chute,slideProgress,pendulumAngle,pendulumHeight,pendulumLength} from './midway-layout.ts'
 import type {Spot} from './listener.ts'
-import {clockSite,globe,midnight,stops} from './tour.ts'
+import {cave,clockSite,globe,midnight,stops} from './tour.ts'
+import {fir} from './tree-climb.ts'
 import {leadOffset} from './train.ts'
 
 export type Route=ReturnType<typeof tourStats>
@@ -12,24 +14,45 @@ type Burst='bloom'|'willow'|'thunder'|'crackle'|'finale'
 export type Accent=Rocket|Burst|'sparks'|'station'|'swoop'|'ratchet'|
   'grotto'|'flurry'|'glee'|'gasps'|'tokens'|
   'tock'|'tiny'|'finch'|'lantern'|'arcade'|'chains'|'tins'|'flare'|'whirligig'|'rowboat'|
+  'thaw'|'touchdown'|'windup'|'mat'|'balloons'|'airbrake'|'logfall'|'cascade'|
   'clock'|'skates'|'crystal'|'sleigh'|'snowfall'|'owl'|'hooves'|'motor'|'prize'|'scream'|'whoop'
-export type RideCue={time:number,sound:Accent,rate:number,pan:number,spot?:Spot}
+export type SoundPoint=Spot|{skater:number}|{rocket:Cue,start:number}|
+  {pendulum:Spot,from:number}|{slide:Spot,from:number}
+export type RideCue={time:number,sound:Accent,rate:number,pan:number,spot?:SoundPoint}
+
+// Read only the moving objects that are currently audible. The skaters
+// and rides follow distance, while the rockets use the fireworks clock.
+export function sourcePosition(source:SoundPoint,d:number,time:number):Spot{
+  if('skater' in source)return skaterPosition(d,source.skater)
+  if('rocket' in source)return rocketPosition(source.rocket,time-source.start)
+  if('pendulum' in source){
+    const a=pendulumAngle(Math.max(0,d-source.from)/63,true)
+    return {x:source.pendulum.x+pendulumLength*Math.sin(a),
+      y:pendulumHeight-pendulumLength*Math.cos(a),z:source.pendulum.z}
+  }
+  if('slide' in source){
+    const v=Math.min(1,Math.max(0,((d-source.from)/56-.03)/.55))
+    const [x,y,z]=chute(slideProgress(v))
+    return {x:source.slide.x+x,y,z:source.slide.z+z}
+  }
+  return source
+}
 
 // Use the same authored clock as the scenery. No wall-clock timers: slowing
 // down between a launch and its burst slows the wait for the sound too.
 export function rideCues(route:Route){
   const events:RideCue[]=[]
-  let start=0
+  let start=0,metres=0
   for(const part of route.parts){
-    const at=(time:number,sound:Accent,rate=1,pan=0,spot?:Spot)=>events.push({time:start+time,sound,rate,pan,spot})
+    const at=(time:number,sound:Accent,rate=1,pan=0,spot?:SoundPoint)=>events.push({time:start+time,sound,rate,pan,spot})
     const pass=(d:number,sound:Accent,rate=1,pan=0)=>at(part.timeAt(d),sound,rate,pan)
-    const place=(d:number,sound:Accent,spot:Spot,rate=1)=>at(part.timeAt(d),sound,rate,0,spot)
+    const place=(d:number,sound:Accent,spot:SoundPoint,rate=1)=>at(part.timeAt(d),sound,rate,0,spot)
     const {district,tree,crossings,feature,inversion,cues}=part
     if(district==='village'){
       const tower={x:clockSite.x,y:7.47,z:clockSite.z+part.origin.z}
-      place(20,'skates',{x:skating.x,y:.2,z:skating.z+part.origin.z})
+      place(20,'skates',{skater:0})
       place(65,'tock',tower)
-      place(midnight,'clock',tower)
+      place(midnight,'clock',{...tower,y:13.76})
       place(153,'finch',{x:-22,y:10,z:-7})
     }
     if(inversion){
@@ -42,14 +65,17 @@ export function rideCues(route:Route){
     if(crossings&&tree){
       pass(crossings.cave-leadOffset-9,'grotto',1,-.28)
       pass(crossings.cave-leadOffset,'crystal')
+      place(crossings.cave+9,'thaw',{x:cave.x-5,y:3,z:cave.z-8})
       pass(crossings.globe-leadOffset,'snowfall',1,-.2)
       // A second, smaller train runs on its own track inside the glass.
       place(crossings.globe+.58*(crossings.globeExit-crossings.globe),'tiny',globe)
       pass(crossings.globeExit-leadOffset,'sleigh',1.08,.22)
       pass(tree.entry,'crystal',.86)
       pass((tree.entry+tree.exit)*.5,'owl',1,-.38)
-      at(tree.summit,'bloom')
-      at(tree.summit+.45,'sparks',1.1)
+      const star={x:part.origin.x,y:fir.starY,z:part.origin.z+fir.z}
+      at(tree.summit,'bloom',1,0,star)
+      at(tree.summit+.45,'sparks',1.1,0,star)
+      place(tree.exit+80,'windup',{x:-31,y:2,z:part.origin.z+5})
       at(part.duration-15,'lantern',1,0,{x:-60,y:6,z:8})
       at(part.duration-11,'snowfall',.87,.15)
     }
@@ -62,7 +88,14 @@ export function rideCues(route:Route){
       pass(d,'hooves',1,.22)
       pass(part.length-6,'flurry',.96,-.23)
     }
-    if(district==='landing')pass(0,'swoop',.8)
+    if(district==='landing'){
+      pass(0,'swoop',.8)
+      // The flight arc is back at rail height at phase +29.
+      let d=0
+      while(d<part.length&&part.flightPhase(part.point(d).x)<29)d+=.25
+      pass(d,'touchdown')
+    }
+    if(district==='midway')place(part.length-29,'balloons',{x:-23,y:3,z:11})
     if(feature?.name==='wheel'){
       pass(7,'ratchet',.91)
       place(89-leadOffset,'arcade',{x:-28,y:1.5,z:-30})
@@ -84,13 +117,19 @@ export function rideCues(route:Route){
         case 'sizzler':place(25,'motor',base,1.12);break
         // Match the distance-driven poses in stream.animate. Ring for
         // the first mat landing, then catch the surf bench on its return.
-        case 'helter':
-          place(d+56*(.03+.55),'prize',base,.83)
+        case 'helter':{
+          const slide={slide:base,from:metres+d}
+          place(d+56*(.03+.55*.2),'mat',slide)
+          place(d+56*(.03+.55),'prize',slide,.83)
           place(d+56*(.03+.55)+6,'tokens',base,.96)
           break
+        }
         case 'surf':place(d+52*.8,'swoop',base,.92);break
         // First full-height release from the right, above the promenade.
-        case 'pendulum':pass(d+63*.5,'scream',1.06,.63);break
+        case 'pendulum':
+          place(d+17,'airbrake',{x:base.x-5.5,y:1,z:base.z+4.2})
+          at(part.timeAt(d+63*.5),'scream',1.06,.63,{pendulum:base,from:metres+d})
+          break
         case 'waltzer':place(d+50*.2,'motor',base,.93);break
       }
     }
@@ -103,7 +142,7 @@ export function rideCues(route:Route){
         const shot=score.filter(e=>e.type==='shell'&&e.style===style).at(index)
         if(!shot)return
         const pan=burst==='finale'?0:Math.max(-.36,Math.min(.36,shot.axis.x*.04))
-        at(shot.time,rocket,rate,pan)
+        at(shot.time,rocket,rate,pan,{rocket:shot,start:start+shot.time})
         // The burst stays at the actual shell apex as the train passes.
         const apex=shot.p.clone().add(shot.axis)
         at(shot.time+ascent,burst,rate,pan,burst==='finale'?undefined:apex)
@@ -122,8 +161,12 @@ export function rideCues(route:Route){
       salute(shellType.crossette,0,'launch','crackle')
       salute(shellType.brocade,0,'whizz','finale')
       pass(cues.spiral+(cues.village-cues.spiral)/3,'ratchet',.98)
+      place((cues.spiral+cues.village)/2,'logfall',{x:hearth.x,y:3,z:hearth.z})
       place(cues.ridge-9,'whirligig',pinwheel)
-      const hoop=cues.roll+7
+      const cascade=score.find(e=>e.type==='cascade'&&e.at>cues.ridge)
+      if(cascade)at(cascade.time,'cascade',1,0,cascade.p)
+      // Fifth of seven hoops, clear of the first strobe burst.
+      const hoop=cues.roll+(cues.shore-cues.roll)*4/6
       place(hoop-leadOffset,'flare',part.point(hoop))
       place(cues.lakeLoop-12-leadOffset,'rowboat',{x:30,y:.5,z:19})
       const wheel=score.find(e=>e.type==='wheel')
@@ -132,6 +175,7 @@ export function rideCues(route:Route){
       if(shower)at(shower.time,'sparks',.84)
     }
     start+=part.duration
+    metres+=part.length
   }
   events.push({time:route.timeAt(route.length-10),sound:'station',rate:1,pan:0})
   return events.sort((a,b)=>a.time-b.time)

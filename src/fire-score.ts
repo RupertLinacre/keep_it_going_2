@@ -5,6 +5,15 @@ import {hearth,pinwheel,fireStops,type FireStop} from './bonfire-route.ts'
 import {tau} from './motion.ts'
 
 export const ascent=.85
+// The rising trail, point light and launch whistle share one trajectory.
+export const drag=1.8,fall=9.81/drag,range=1-Math.exp(-drag*ascent)
+export function rocketPosition({p,axis}:Cue,age:number,out=new Vector3()){
+  const t=Math.max(0,Math.min(ascent,age))
+  const f=(1-Math.exp(-drag*t))/range
+  out.copy(p).addScaledVector(axis,f)
+  out.y+=fall*(ascent*f-t)
+  return out
+}
 
 export function portals(part:Section){
   const c=part.cues!

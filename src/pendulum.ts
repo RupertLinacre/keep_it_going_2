@@ -1,8 +1,8 @@
 import {Kit,type V,origin,navy,blue,aqua,pink,lemon,cream,gold} from './kit.ts'
 import {tau} from './motion.ts'
 import {figure} from './midway.ts'
+import {pendulumAngle,pendulumHeight as height,pendulumLength as length} from './midway-layout.ts'
 
-const height=10.05, length=8.05
 const ruby=0xc02658, cobalt=0x3450ad, brass=0xf29a38
 const rainbow=[aqua,0x56ffab,lemon,0xff7d49,pink,0xbc70ff]
 const axle:V=[tau/4,0,0]
@@ -121,8 +121,7 @@ export function posePendulum(k:Kit,x:number,z:number,t:number,continuous=false){
   // Drive both motions from distance. Ease into the outer swings and spin
   // through two complete turns, docking at the same pose on every pass.
   const u=continuous?t:Math.min(1,Math.max(0,t))
-  const ramp=Math.min(1,(continuous?u:Math.min(u,1-u))/.34)
-  const angle=1.64*ramp*ramp*(3-2*ramp)*Math.cos(2*tau*u)
+  const angle=pendulumAngle(u,continuous)
   const spin=continuous?2*tau*(u<.2?2.5*u*u:u-.1):2*(tau*u-Math.sin(tau*u))
   k.joints[28].makeTranslation(x,0,z)
   k.joints[29].makeRotationZ(angle).setPosition(x,height,z)

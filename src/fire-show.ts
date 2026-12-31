@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {ascent,fireScore,fires,portals,shellType} from './fire-score.ts'
+import {ascent,drag,fall,range,rocketPosition,fireScore,fires,portals,shellType} from './fire-score.ts'
 import {glintFragment} from './glints.ts'
 import type {Section,Passage} from './journey.ts'
 import {turbulence} from './ride-smoke.ts'
@@ -7,10 +7,6 @@ import {turbulence} from './ride-smoke.ts'
 // All trajectories are evaluated analytically on the ride clock. One
 // instance per active firework, including the whole history of its stars.
 const burstTails=24
-// Solve for the velocity needed to reach the authored break position.
-// Use the same path for the GPU trail and the travelling point light.
-const drag=1.8,fall=9.81/drag
-const range=1-Math.exp(-drag*ascent)
 const terminalGain=drag*(1-range)/range
 const terminalDrop=fall*(1-ascent*terminalGain)
 const common=/* glsl */`
@@ -369,6 +365,7 @@ export function fireShow(u:ReturnType<typeof flashUniforms>&Record<string,T.IUni
   const shells=batch(128,burstTails,24,'shells'),jets=batch(96,5,52,'jets')
   const flames=batch(3,0,fires.length+7*16,'flame'),smoke=batch(10,0,56,'smoke')
   const batches=[rockets,shells,jets,flames,smoke]
+  const comet=new T.Vector3()
   const {smoothstep}=T.MathUtils
   function update(pass:Passage,quality:number){
     const t=pass.seconds
@@ -421,8 +418,8 @@ export function fireShow(u:ReturnType<typeof flashUniforms>&Record<string,T.IUni
         if(age<ascent+1.17)rockets.add(p.x,p.y,p.z,age,a.x,a.y,a.z,kind,colour)
         if(age<1.45)smoke.add(p.x,p.y,p.z,age,a.x*.2,a.y*.2,a.z*.2,0,colour)
         if(age<ascent){
-          const v=age/ascent,f=(1-Math.exp(-drag*age))/range
-          light(2,p.x+a.x*f,p.y+a.y*f+fall*(ascent*f-age),p.z+a.z*f,7,colour,4.3-2*v)
+          rocketPosition(e,age,comet)
+          light(2,comet.x,comet.y,comet.z,7,colour,4.3-2*age/ascent)
           launch=true
           continue
         }

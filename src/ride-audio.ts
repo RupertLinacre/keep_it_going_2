@@ -1,8 +1,9 @@
-import {listener,localise,type Listener,type Spot} from './listener.ts'
+import {listener,localise,type Listener} from './listener.ts'
+import {ascent} from './fire-score.ts'
 import {envelope,fade,hold} from './audio-envelope.ts'
 import {passage,textures,type Texture} from './soundscape.ts'
 import {chimePitch} from './arithmetic.ts'
-import {rideCues,type RideCue,type Route} from './ride-cues.ts'
+import {rideCues,sourcePosition,type RideCue,type Route,type SoundPoint} from './ride-cues.ts'
 
 // One close layer for answering, a quieter layer for the miniature world.
 // Volumes are relative to the level-matched masters in public/audio.
@@ -10,9 +11,10 @@ const levels={
   pearl:.42,button:.13,retry:.32,whistle:.21,brake:.21,record:.35,
   dispatch:.24,settle:.29,booster:.18,tokens:.19,glee:.34,
   grotto:.32,flurry:.24,gasps:.31,zipper:.24,
-  clock:.39,skates:.14,crystal:.21,sleigh:.29,snowfall:.25,
+  clock:.39,skates:.19,crystal:.21,sleigh:.29,snowfall:.25,
   tock:.34,tiny:.26,lantern:.26,finch:.23,arcade:.36,chains:.24,tins:.35,
   rowboat:.35,flare:.29,whirligig:.26,
+  thaw:.22,touchdown:.28,windup:.25,mat:.23,balloons:.19,airbrake:.25,logfall:.36,cascade:.19,
   owl:.22,hooves:.3,ratchet:.29,scream:.43,whoop:.45,
   motor:.3,swoop:.3,prize:.25,sparks:.18,station:.28,
   launch:.32,whizz:.29,bloom:.52,willow:.5,thunder:.56,crackle:.5,finale:.56,
@@ -26,7 +28,16 @@ type Voice={
 type Loop=Voice&{
   offset:number,updated:number,level:number,rate:number,pan?:number,cutoff?:number
 }
-type Emitter={spot:Spot,route:Route,pan:number,gain:number,cutoff:number}
+type Emitter={spot:SoundPoint,route:Route,pan:number,gain:number,cutoff:number}
+
+// Keep decoded buffers at their useful bandwidth. Offline contexts never
+// render, and browsers without them can use the normal playback context.
+function decoder(ctx:AudioContext,rate:number):BaseAudioContext{
+  if(ctx.sampleRate>rate&&window.OfflineAudioContext){
+    try{return new OfflineAudioContext(1,1,rate)}catch{}
+  }
+  return ctx
+}
 
 // Only schedule audible changes. The audio thread keeps interpolating
 // between updates, even on slower displays.
@@ -57,12 +68,15 @@ export class RideAudio{
   private scenery?:GainNode
   private bus?:DynamicsCompressorNode
   private loopDecoder?:BaseAudioContext
+  private effectDecoder?:BaseAudioContext
   private queued=new Set<Sample>()
   private samples=new Map<Sample,AudioBuffer>()
   private loading=new Map<Sample,Promise<void>>()
   private prepared=new Set<Route>()
   private scores=new Map<Route,RideCue[]>()
   private ear?:Listener
+  private metres=0
+  private time=0
   private emitters=new Map<Voice,Emitter>()
   private lastMix=-Infinity
   private loops=new Map<Texture,Loop>()
@@ -74,11 +88,13 @@ export class RideAudio{
   private route?:Route
   private events:RideCue[]=[]
   private next=0
-  constructor(private enabled:boolean){}
+  private enabled:boolean
+  constructor(enabled:boolean){this.enabled=enabled}
 
   // Keep background fetch and decode bursts small when a new world
   // comes into view. Immediate feedback can jump ahead of the queue.
   private pump(ctx:AudioContext){
+    if(document.hidden)return
     for(const name of this.queued){
       if(this.loading.size>=4)break
       this.request(ctx,name)
@@ -97,11 +113,8 @@ export class RideAudio{
     try{
       const response=await fetch(`${import.meta.env.BASE_URL}audio/${name}.${format}`)
       if(!response.ok)return
-      // The mono loops contain at most 12 kHz of bandwidth. Avoid keeping
-      // a full hardware-rate copy of each in memory. The browser handles
-      // resampling alongside the existing playback-rate changes.
       const bytes=await response.arrayBuffer()
-      const decoder=format==='wav'&&this.loopDecoder?this.loopDecoder:ctx
+      const decoder=format==='wav'?this.loopDecoder!:this.effectDecoder!
       this.samples.set(name,await decoder.decodeAudioData(bytes))
     }catch{/* A missing sample must never interrupt the ride. */}
     finally{
@@ -123,9 +136,14 @@ export class RideAudio{
   private prepare(ctx:AudioContext,route:Route){
     if(this.prepared.has(route))return
     this.prepared.add(route)
+    const cues=this.score(route)
     this.queued.add(route.parts[0].district==='village'?'sleigh':'whistle')
+    // A short ride may reach the first landmark before a large loop
+    // finishes loading. Put the first two accents near the front.
+    for(const cue of cues.slice(0,2))this.queued.add(cue.sound)
+    for(const name of ['booster','brake','settle','record'] as const)this.queued.add(name)
     for(const name of textures(passage(route,route.start,0)))this.queued.add(name)
-    for(const cue of this.score(route))this.queued.add(cue.sound)
+    for(const cue of cues)this.queued.add(cue.sound)
     this.pump(ctx)
   }
 
@@ -146,11 +164,9 @@ export class RideAudio{
         compressor.release.value=.16
         compressor.connect(this.scenery).connect(ctx.destination)
         this.bus=compressor
-        if(ctx.sampleRate>24000&&window.OfflineAudioContext){
-          try{this.loopDecoder=new OfflineAudioContext(1,1,24000)}
-          catch{/* Decode at the device rate if offline audio is unavailable. */}
-        }
-        for(const name of ['pearl','retry','button','dispatch','brake','settle','record','booster'] as const)this.queued.add(name)
+        this.loopDecoder=decoder(ctx,24000)
+        this.effectDecoder=decoder(ctx,32000)
+        for(const name of ['pearl','retry','button','dispatch'] as const)this.queued.add(name)
       }
       this.pump(this.context)
       if(this.context.state!=='running')void this.context.resume().catch(()=>{})
@@ -201,14 +217,16 @@ export class RideAudio{
     return voice
   }
 
-  private play(name:Effect,rate=1,pan=0,delay=0,level=1,foreground=false,spot?:Spot){
+  private play(name:Effect,rate=1,pan=0,delay=0,level=1,foreground=false,spot?:SoundPoint){
     const ctx=this.context
     if(!this.enabled||!ctx||document.hidden)return
     const generation=this.generation,when=ctx.currentTime+delay,route=this.route
     const start=()=>{
       const sample=this.samples.get(name)
       if(!sample||generation!==this.generation||document.hidden||ctx.currentTime>when+.32)return
-      const spatial=spot&&this.ear&&route===this.route?localise(this.ear,spot):undefined
+      if(spot&&route!==this.route)return
+      if(spot&&'rocket' in spot&&this.time>=spot.start+ascent)return
+      const spatial=spot&&this.ear?localise(this.ear,sourcePosition(spot,this.metres,this.time)):undefined
       const voice=this.voice(ctx,sample,rate,spatial?.pan??(pan||undefined),foreground,spatial?.cutoff,spatial?.gain)
       if(spatial&&spot&&route)this.emitters.set(voice,{spot,route,...spatial})
       const t=voice.start=Math.max(ctx.currentTime,when)
@@ -218,7 +236,7 @@ export class RideAudio{
       // mechanisms have a longer approach and fall away more gradually.
       envelope(voice.gain.gain,t,sample.duration/rate,levels[name]*level,
         soft ? .14 : .002,soft ? .58 : .055)
-      if(riders){
+      if(riders&&!spatial){
         // Riders approach, pass the listener at the loudest point, then
         // recede on the opposite side with a small Doppler pitch drop.
         const pass=t+sample.duration*.52/rate
@@ -281,8 +299,16 @@ export class RideAudio{
     for(const [voice,source] of this.emitters){
       // Never move a ringing tail to the coordinates of a different world.
       if(source.route!==this.route||voice.stop!==undefined)continue
-      const {gain,pan,cutoff}=localise(ear,source.spot)
-      if(voice.stereo)source.pan=changed(voice.stereo.pan,source.pan,pan,.014,now,.07)
+      const {spot}=source
+      const rising='rocket' in spot
+      // A fast train can reach the burst well before the sample ends.
+      // Clear the whistle for the explosion, even on a boosted run.
+      if(rising&&this.time>=spot.start+ascent){
+        release(voice,.045)
+        continue
+      }
+      const {gain,pan,cutoff}=localise(ear,sourcePosition(spot,this.metres,this.time))
+      if(voice.stereo)source.pan=changed(voice.stereo.pan,source.pan,pan,.014,now,rising?.024:.07)
       source.gain=changed(voice.range!.gain,source.gain,gain,.009,now,.07)
       source.cutoff=changed(voice.filter!.frequency,source.cutoff,cutoff,110,now,.09)
     }
@@ -358,6 +384,9 @@ export class RideAudio{
       this.lastMix=-Infinity
     }
     if(ctx&&this.enabled){
+      this.time=time
+      this.metres=position
+      if(this.queued.size&&!this.loading.size)this.pump(ctx)
       this.prepare(ctx,route)
       if(upcoming)this.prepare(ctx,upcoming)
       if(changed){
@@ -384,7 +413,14 @@ export class RideAudio{
     if(record)this.play('record',1,0,.86)
   }
 
-  quiet(reason:'pause'|'settings'|'mute'|'reset'|'finish'){
+  private saveOffsets(){
+    for(const [name,loop] of this.loops){
+      advance(loop,loop.source.context.currentTime)
+      this.offsets.set(name,loop.offset)
+    }
+  }
+
+  quiet(reason:'pause'|'settings'|'hidden'|'mute'|'reset'|'finish'){
     this.generation++
     this.lastMix=-Infinity
     window.clearTimeout(this.pauseTimer)
@@ -400,17 +436,17 @@ export class RideAudio{
       // AudioParam handles the actual fade in the audio thread. This timer
       // only frees silent loops and can be cancelled on an immediate resume.
       this.pauseTimer=window.setTimeout(()=>{
-        for(const [name,loop] of this.loops){
-          advance(loop,loop.source.context.currentTime)
-          this.offsets.set(name,loop.offset)
-          release(loop,.005)
-        }
+        this.saveOffsets()
+        for(const loop of this.loops.values())release(loop,.005)
         this.loops.clear()
         this.pauseTimer=undefined
       },duration*1000+10)
     }else{
+      // A hidden tab may suspend timers. Save the playheads immediately,
+      // keeping any positions already saved by Pause or Settings.
+      if(reason==='hidden')this.saveOffsets()
+      else this.offsets.clear()
       this.loops.clear()
-      this.offsets.clear()
     }
   }
 

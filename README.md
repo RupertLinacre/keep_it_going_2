@@ -86,14 +86,15 @@ input. The game remembers your choice on this device. The answer chime
 rises with a quick chain, and the background dips briefly each time you
 answer. A pair of soft clicks marks the moment the momentum bar turns red.
 
-The 60 files in `public/audio/` are edited Sound recordings. The 13
+The 68 files in `public/audio/` are edited Sound recordings. The 13
 continuous sounds use mono WAV for seamless loops. Short effects use MP3.
 `src/ride-audio.ts` loads the answer sounds first, then the current world.
 It preloads the next world as its scenery comes into view. All mixing,
 filtering and stereo movement happen locally with Web Audio. The loader
 handles up to four background files at a time. Immediate sounds can jump
-the queue. A shared offline decoder keeps the loops at 24 kHz on supported
-devices, leaving the output and short effects at the device rate.
+the queue. The loader holds pending requests while the page is hidden.
+Where supported, offline decoders keep loops at up to 24 kHz and short
+effects at up to their original 32 kHz. Output stays at the device rate.
 
 `src/listener.ts` positions the listener in the centre carriage and uses
 the camera angles from `src/tour-view.ts`. The clock, arcade stalls, boats
@@ -102,6 +103,11 @@ camera turns. Distant effects lose volume and high frequencies. Stereo
 panners and low-pass filters handle the movement without a 3D audio
 library. The mixer stops inaudible loops and skips tiny parameter changes.
 
+The skater, helter-skelter mat and pendulum riders share their movement
+with the scenery. Each featured launch travels from the mortar up the
+same arc as its light. The whistle fades as the shell bursts, even when
+a boost speeds up the display. Only active sounds need position updates.
+
 The latch releases at departure. A steep descent brings up the wind.
 As the train loses momentum, the background eases back over its last
 1.65 seconds of predicted travel. Answering in time restores it with
@@ -109,8 +115,9 @@ a short boost sound. Otherwise the brakes hiss, the carriage settles
 and any new record rings out.
 
 Pause fades out over 180 ms and opening Settings takes 140 ms. Mute
-and tab hiding silence the game in 32 ms. Resuming a paused ride picks
-up the loops from their saved positions. A quick resume reverses the
+and tab hiding silence the game in 32 ms. Switching tabs saves loop
+positions immediately so the beat carries on when you resume, even if
+the browser suspends background timers. A quick resume reverses the
 fade in place. `src/audio-envelope.ts` handles interrupted fades and
 the attack and release of individual sounds.
 

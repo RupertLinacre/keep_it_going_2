@@ -1,23 +1,13 @@
 import * as T from 'three'
 import {Kit,type V,origin,gold,lemon,cream,navy,aqua,pink,mint} from './kit.ts'
 import {tau} from './motion.ts'
+import {chute,helterSlide,slideProgress} from './midway-layout.ts'
 
 const red=0xf32738, teal=0x008ba4, brass=0xf39528
-const launch=9.52, drop=8.96, turns=2.32, bend=.94
+const {launch,drop,turns}=helterSlide
 const polar=(r:number,h:number,a:number):V=>[r*Math.sin(a),h,r*Math.cos(a)]
 const shell=new T.CylinderGeometry(2.12,3.46,drop,5,1,true,0,tau/16)
 const roof=new T.CylinderGeometry(.16,3.95,1.63,5,1,true,0,tau/16)
-
-// A radial section of the chute. At the foot the track runs out tangentially,
-// flattening the slope and easing the outer bank back down to the landing.
-function chute(u:number,offset=0,lift=0):V{
-  const s=Math.min(1,u/bend), run=Math.max(0,(u-bend)/(1-bend))
-  const r=3.02+1.34*s+offset
-  const y=launch-drop*s-.22*run*(2-run)+offset*.118*(1-run)+lift
-  const p=polar(r,y,tau*turns*(s-1))
-  p[0]+=3.2*run
-  return p
-}
 
 // Sweep a folded cross-section, keeping hard corners between the painted
 // faces and smooth normals along the full length of each face.
@@ -151,8 +141,7 @@ export function poseHelter(k:Kit,x:number,z:number,t:number,riders?:T.Vector4,co
       riders?.setComponent(i,-1)
       continue
     }
-    // Push off slowly, coast on the increasing radius, brake under the awning.
-    const u=v*v*(2-v)+.74*v*v*v*(1-v)
+    const u=slideProgress(v)
     riders?.setComponent(i,u)
     const p=new T.Vector3(...chute(u))
     const forward=new T.Vector3(...chute(u+.0001)).sub(p).normalize()

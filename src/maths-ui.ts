@@ -190,7 +190,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   let travelled=0
   function pause(){
     if(ride.state!=='riding'||setup.open)return
-    audio.quiet(document.hidden?'mute':'pause')
+    audio.quiet(document.hidden?'hidden':'pause')
     ride.pause()
     report(travelled)
   }
@@ -211,7 +211,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){
       if(ride.state==='riding'&&!setup.open)pause()
-      else audio.quiet('mute')
+      else audio.quiet('hidden')
     }
   })
   window.addEventListener('keydown',e=>{
