@@ -56,12 +56,12 @@ test('one owl calls on the tree climb and hoofbeats wait for the reindeer to tou
 
 test('midway cheers follow the two inversions, pendulum and chairs, with room between passes',()=>{
   const [opening,wheel,swing]=midway.parts
-  const riders=c=>c.sound==='scream'||c.sound==='whoop'
+  const riders=c=>c.sound==='scream'||c.sound==='whoop'||c.sound==='glee'
   const cheers=rideCues(midway).filter(riders)
   const crown=p=>p.timeAt((p.inversion.entry+p.inversion.exit)*.5)
   const pendulum=stops('wheel').find(r=>r.name==='pendulum')
   const release=wheel.length*pendulum.start+pendulum.offset+63*.5
-  assert.deepEqual(cheers.map(c=>c.sound),['whoop','scream','scream','whoop'])
+  assert.deepEqual(cheers.map(c=>c.sound),['whoop','scream','scream','glee'])
   assert.deepEqual(cheers.map(c=>Math.sign(c.pan)),[-1,1,1,-1])
   assert.equal(cheers[0].time,crown(opening))
   assert.equal(cheers[1].time,opening.duration+crown(wheel))
@@ -102,7 +102,7 @@ test('Bonfire selects distinct shell families, sharing the exact visual launch a
   const score=fireScore(festival.parts[0])
   const shells=score.filter(e=>e.type==='shell')
   const cues=rideCues(festival)
-  const launches=cues.filter(c=>c.sound==='launch'||c.sound==='whizz')
+  const launches=cues.filter(c=>c.sound==='launch'||c.sound==='whizz'||c.sound==='zipper')
   const sounds={
     [shellType.chrysanthemum]:'bloom',[shellType.peony]:'bloom',[shellType.dahlia]:'bloom',
     [shellType.willow]:'willow',[shellType.horsetail]:'willow',
@@ -137,4 +137,18 @@ test('one full-width finale covers the entire brocade volley until the station',
   assert.equal(cues.at(-2).sound,'finale')
   assert.equal(cues.at(-2).pan,0)
   assert.ok(cues.at(-1).time-cues.at(-2).time>=3)
+})
+
+test('environmental accents follow encounters in the right order',()=>{
+  const between=(route,prior,name,next)=>{
+    const events=rideCues(route)
+    const i=events.findIndex(c=>c.sound===name)
+    assert.ok(i>0&&i<events.length-1)
+    assert.equal(events[i-1].sound,prior)
+    assert.equal(events[i+1].sound,next)
+  }
+  between(winter,'swoop','grotto','crystal')
+  between(winter,'hooves','flurry','swoop')
+  between(midway,'prize','tokens','ratchet')
+  between(festival,'thunder','gasps','zipper')
 })

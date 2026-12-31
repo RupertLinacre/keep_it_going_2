@@ -86,24 +86,36 @@ input. The game remembers your choice on this device. The answer chime
 rises with a quick chain, and the background dips briefly each time you
 answer. A pair of soft clicks marks the moment the momentum bar turns red.
 
-The 36 files in `public/audio/` are edited Sound recordings. The eight
+The 50 files in `public/audio/` are edited Sound recordings. The 13
 continuous sounds use mono WAV for seamless loops. Short effects use MP3.
 `src/ride-audio.ts` loads the answer sounds first, then the current world.
 It preloads the next world as its scenery comes into view. All mixing,
 filtering and stereo movement happen locally with Web Audio.
 
-`src/soundscape.ts` sets the levels as the train moves. Wheel, sleigh and
-wind sounds follow the speed of the ride. In Midnight Midway, the 120 BPM
-beat stays steady as you pass the loudspeakers. Higher frequencies fade
-faster than the bass with distance. On Bonfire Night, the fire pans as
-you circle it, and the sound of waves rises near the lake.
+The latch releases at departure. A steep descent brings up the wind.
+As the train loses momentum, the background eases back over its last
+1.65 seconds of predicted travel. Answering in time restores it with
+a short boost sound. Otherwise the brakes hiss, the carriage settles
+and any new record rings out.
+
+Pause fades out over 180 ms and opening Settings takes 140 ms. Mute
+and tab hiding silence the game in 32 ms. Resuming a paused ride picks
+up the loops from their saved positions. A quick resume reverses the
+fade in place. `src/audio-envelope.ts` handles interrupted fades and
+the attack and release of individual sounds.
+
+`src/soundscape.ts` mixes each scene from the train's position and speed.
+As the train passes under a station roof, the outgoing and incoming
+worlds crossfade over 24 metres on either side. The 120 BPM midway
+beat keeps its tempo as its higher frequencies fade with distance.
+The bonfire pans as you circle it, and waves rise near the lakeside.
+In Lapland the wind drops away inside the ice cave.
 
 `src/ride-cues.ts` places individual sounds on the same timeline as the
-lights and animations. Listen for passing riders at the inversions, an owl
-on the tree climb and hoofbeats as the reindeer touch down. The rockets,
-bursts and finale follow `src/fire-score.ts`. Changing speed or pausing
-between a launch and its burst keeps the sound in time with the display.
-The lighting gallery stays silent.
+lights and animations. The rockets, bursts and finale follow
+`src/fire-score.ts`. Changing speed or pausing between a launch and its
+burst keeps the sound in time with the display. The lighting gallery
+stays silent.
 
 ## World tour
 

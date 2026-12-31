@@ -1,11 +1,14 @@
-import {soundscape,type Texture} from './soundscape.ts'
+import {envelope,fade,hold} from './audio-envelope.ts'
+import {passage,textures,type Texture} from './soundscape.ts'
 import {chimePitch} from './arithmetic.ts'
 import {rideCues,type RideCue,type Route} from './ride-cues.ts'
 
 // One close layer for answering, a quieter layer for the miniature world.
 // Volumes are relative to the level-matched masters in public/audio.
 const levels={
-  pearl:.42,button:.13,retry:.32,whistle:.21,brake:.29,record:.35,
+  pearl:.42,button:.13,retry:.32,whistle:.21,brake:.21,record:.35,
+  dispatch:.24,settle:.29,booster:.18,tokens:.19,glee:.34,
+  grotto:.32,flurry:.24,gasps:.31,zipper:.24,
   clock:.39,skates:.14,crystal:.21,sleigh:.29,snowfall:.25,
   owl:.22,hooves:.3,ratchet:.29,scream:.43,whoop:.45,
   motor:.3,swoop:.3,prize:.25,sparks:.18,station:.28,
@@ -13,15 +16,26 @@ const levels={
 }
 type Effect=keyof typeof levels
 type Sample=Effect|Texture
-type Voice={source:AudioBufferSourceNode,gain:GainNode,stereo?:StereoPannerNode,filter?:BiquadFilterNode}
+type Voice={
+  source:AudioBufferSourceNode,gain:GainNode,stereo?:StereoPannerNode,filter?:BiquadFilterNode,
+  start:number,stop?:number
+}
+type Loop=Voice&{offset:number,updated:number}
 
-function textures(mix:ReturnType<typeof soundscape>){return Object.keys(mix) as Texture[]}
+// Track sample position on the audio clock. Ambience and the dance loop
+// run at a fixed rate. For the moving train, integrate speed each mix tick.
+function advance(loop:Loop,now:number){
+  loop.offset=(loop.offset+(now-loop.updated)*loop.source.playbackRate.value)%loop.source.buffer!.duration
+  loop.updated=now
+}
 
-function fade({source,gain}:Voice,decay=.006){
-  const now=source.context.currentTime
-  gain.gain.cancelScheduledValues(now)
-  gain.gain.setTargetAtTime(0,now,decay)
-  source.stop(now+6*decay)
+function release(voice:Voice,seconds:number){
+  const now=voice.source.context.currentTime
+  const stop=voice.start>now?now:now+seconds
+  if(voice.stop!==undefined&&voice.stop<=stop)return
+  voice.stop=stop
+  fade(voice.gain.gain,now,seconds)
+  voice.source.stop(stop)
 }
 
 export class RideAudio{
@@ -32,7 +46,10 @@ export class RideAudio{
   private loading=new Map<Sample,Promise<void>>()
   private prepared=new Set<Route>()
   private lastMix=-Infinity
-  private loops=new Map<Texture,Voice>()
+  private loops=new Map<Texture,Loop>()
+  private offsets=new Map<Texture,number>()
+  private pauseTimer?:number
+  private previous?:Route
   private live=new Set<Voice>()
   private generation=0
   private route?:Route
@@ -60,7 +77,7 @@ export class RideAudio{
     if(this.prepared.has(route))return
     this.prepared.add(route)
     this.request(ctx,route.parts[0].district==='village'?'sleigh':'whistle')
-    for(const name of textures(soundscape(route,route.start,0)))this.request(ctx,name)
+    for(const name of textures(passage(route,route.start,0)))this.request(ctx,name)
     for(const cue of events??rideCues(route))this.request(ctx,cue.sound)
   }
 
@@ -81,7 +98,7 @@ export class RideAudio{
         compressor.release.value=.16
         compressor.connect(this.scenery).connect(ctx.destination)
         this.bus=compressor
-        for(const name of ['pearl','retry','button','brake','record'] as const)this.request(ctx,name)
+        for(const name of ['pearl','retry','button','dispatch','brake','settle','record','booster'] as const)this.request(ctx,name)
       }
       if(this.context.state!=='running')void this.context.resume().catch(()=>{})
     }catch{/* Play without sound on browsers that restrict Web Audio. */}
@@ -90,15 +107,15 @@ export class RideAudio{
   setEnabled(value:boolean){
     this.enabled=value
     if(value)this.tap()
-    else this.quiet()
+    else this.quiet('mute')
   }
 
-  private voice(ctx:AudioContext,sample:AudioBuffer,level:number,rate:number,pan:number|undefined,foreground:boolean,cutoff?:number){
+  private voice(ctx:AudioContext,sample:AudioBuffer,rate:number,pan:number|undefined,foreground:boolean,cutoff?:number){
     const source=ctx.createBufferSource(),gain=ctx.createGain()
     source.buffer=sample
     source.playbackRate.value=rate
-    gain.gain.value=level
-    const voice:Voice={source,gain}
+    gain.gain.value=0
+    const voice:Voice={source,gain,start:ctx.currentTime}
     if(cutoff!==undefined){
       const filter=voice.filter=ctx.createBiquadFilter()
       filter.type='lowpass'
@@ -130,9 +147,15 @@ export class RideAudio{
     const start=()=>{
       const sample=this.samples.get(name)
       if(!sample||generation!==this.generation||document.hidden||ctx.currentTime>when+.32)return
-      const voice=this.voice(ctx,sample,levels[name]*level,rate,pan||undefined,foreground)
-      const t=Math.max(ctx.currentTime,when)
-      if(name==='scream'||name==='whoop'){
+      const voice=this.voice(ctx,sample,rate,pan||undefined,foreground)
+      const t=voice.start=Math.max(ctx.currentTime,when)
+      const riders=name==='scream'||name==='whoop'||name==='glee'
+      const soft=riders||name==='gasps'||name==='ratchet'
+      // Keep the transient on a bell or a shell. Passing voices and
+      // mechanisms have a longer approach and fall away more gradually.
+      envelope(voice.gain.gain,t,sample.duration/rate,levels[name]*level,
+        soft ? .14 : .002,soft ? .58 : .055)
+      if(riders){
         // Riders approach, pass the listener at the loudest point, then
         // recede on the opposite side with a small Doppler pitch drop.
         const pass=t+sample.duration*.52/rate
@@ -152,20 +175,21 @@ export class RideAudio{
     this.play('button',1,0,0,1,true)
   }
 
-  answer(quick:number){
+  answer(quick:number,recovered:boolean){
     this.unlock()
     const ctx=this.context
     if(!ctx||!this.enabled)return
     // Lower the ride sounds briefly so even a quiet answer is easy to hear.
     const bed=this.scenery!.gain,t=ctx.currentTime
-    bed.cancelScheduledValues(t)
-    bed.setTargetAtTime(.46,t,.012)
-    bed.setTargetAtTime(1,t+.16,.13)
+    hold(bed,t)
+    bed.setTargetAtTime(.5,t,.02)
+    bed.setTargetAtTime(1,t+.14,.16)
     if(!quick){
       this.play('retry',1,0,0,1,true)
       this.play('retry',.8,0,.105,.58,true)
       return
     }
+    if(recovered||quick===5)this.play('booster',recovered ? .86 : 1.05,0,.14)
     // The celesta sample rings at 1054 Hz. Preserve the original rising
     // quick-answer pitch and soften its upper partial as the chain grows.
     const pitch=chimePitch(quick),rate=pitch/1054,level=Math.min(1,Math.sqrt(880/pitch))
@@ -187,38 +211,58 @@ export class RideAudio{
     }
   }
 
-  private mix(ctx:AudioContext,route:Route,position:number,speed:number){
+  private mix(ctx:AudioContext,route:Route,position:number,speed:number,coast:number,next?:Route){
     const now=ctx.currentTime
     if(now-this.lastMix<.04)return
     this.lastMix=now
-    const scene=soundscape(route,position,speed)
-    for(const [name,voice] of this.loops){
+    if(this.pauseTimer!==undefined){
+      // A quick resume reverses the fade on the very same sources.
+      window.clearTimeout(this.pauseTimer)
+      this.pauseTimer=undefined
+      for(const voice of this.loops.values())hold(voice.gain.gain,now)
+    }
+    const scene=passage(route,position,speed,this.previous,next)
+    for(const [name,loop] of this.loops){
       if(!scene[name]){
-        fade(voice,.11)
+        release(loop,.26)
         this.loops.delete(name)
       }
     }
+    // Anticipate the brakes using the game's slope-aware stopping time.
+    // This eases back up if a correct answer rescues a slowing train.
+    const momentum=.28+.72*Math.min(1,coast/1.65)
     for(const name of textures(scene)){
       const {level,rate=1,pan,cutoff}=scene[name]!
       let loop=this.loops.get(name)
       if(!loop){
         const sample=this.samples.get(name)
         if(!sample||level===0)continue
-        loop=this.voice(ctx,sample,0,rate,pan,false,cutoff)
+        const offset=this.offsets.get(name)??0
+        this.offsets.delete(name)
+        loop=Object.assign(this.voice(ctx,sample,rate,pan,false,cutoff),{offset,updated:now})
         loop.source.loop=true
-        loop.source.start()
+        loop.source.start(now,offset)
         this.loops.set(name,loop)
       }
-      loop.gain.gain.setTargetAtTime(level,now,.12)
+      advance(loop,now)
+      const target=level*momentum
+      const rising=target>loop.gain.gain.value
+      const fast=name==='dive'||name==='canopy'||name==='fountain'
+      const bed=name==='pulse'||name==='grove'||name==='crowd'
+      // Close details follow the rails. Let outdoor sounds gather and
+      // decay more slowly without dragging a fast drop into the next hill.
+      const lag=fast?(rising ? .042 : .105):bed?(rising ? .26 : .17):.12
+      loop.gain.gain.setTargetAtTime(target,now,lag)
       loop.source.playbackRate.setTargetAtTime(rate,now,.09)
       if(pan!==undefined)loop.stereo?.pan.setTargetAtTime(pan,now,.12)
-      if(cutoff!==undefined)loop.filter?.frequency.setTargetAtTime(cutoff,now,.1)
+      if(cutoff!==undefined)loop.filter?.frequency.setTargetAtTime(cutoff,now,.13)
     }
   }
 
-  move(route:Route,position:number,speed:number,upcoming?:Route){
+  move(route:Route,position:number,speed:number,coast:number,upcoming?:Route){
     const ctx=this.context,time=route.timeAt(position),changed=this.route!==route
     if(changed){
+      this.previous=this.route
       this.route=route
       this.events=rideCues(route)
       this.next=0
@@ -227,37 +271,63 @@ export class RideAudio{
     if(ctx&&this.enabled){
       this.prepare(ctx,route,this.events)
       if(upcoming)this.prepare(ctx,upcoming)
-      if(changed)this.play(route.parts[0].district==='village'?'sleigh':'whistle',1,0,.2)
+      if(changed){
+        if(!this.previous)this.play('dispatch',1,0,.06)
+        this.play(route.parts[0].district==='village'?'sleigh':'whistle',1,0,this.previous ? .28 : .44)
+      }
     }
     // Advance while muted too, so enabling sound never replays the journey.
     while(this.next<this.events.length&&this.events[this.next].time<=time){
       this.cue(this.events[this.next++])
     }
-    if(ctx&&this.enabled&&ctx.state==='running'&&!document.hidden)this.mix(ctx,route,position,speed)
+    if(ctx&&this.enabled&&ctx.state==='running'&&!document.hidden)this.mix(ctx,route,position,speed,coast,upcoming)
   }
 
   lowMomentum(){
-    // A single slowing pair of clicks as the gauge turns red.
     this.play('button',.66,0,0,.8)
     this.play('button',.52,0,.23,.7)
   }
 
   finish(record:boolean){
-    this.quiet()
+    this.quiet('finish')
     this.play('brake')
-    if(record)this.play('record',1,0,.53)
+    this.play('settle',1,0,.39)
+    if(record)this.play('record',1,0,.86)
   }
 
-  quiet(){
+  quiet(reason:'pause'|'settings'|'mute'|'reset'|'finish'){
     this.generation++
-    this.live.forEach(voice=>fade(voice))
-    this.live.clear()
-    this.loops.clear()
     this.lastMix=-Infinity
+    window.clearTimeout(this.pauseTimer)
+    this.pauseTimer=undefined
+    const pause=reason==='pause'||reason==='settings'
+    const duration=reason==='finish' ? .78 : reason==='pause' ? .18 : reason==='settings' ? .14 : .032
+    for(const voice of this.live){
+      if(pause&&voice.source.loop&&voice.stop===undefined){
+        fade(voice.gain.gain,voice.source.context.currentTime,duration)
+      }else release(voice,duration)
+    }
+    if(pause&&this.loops.size){
+      // AudioParam handles the actual fade in the audio thread. This timer
+      // only frees silent loops and can be cancelled on an immediate resume.
+      this.pauseTimer=window.setTimeout(()=>{
+        for(const [name,loop] of this.loops){
+          advance(loop,loop.source.context.currentTime)
+          this.offsets.set(name,loop.offset)
+          release(loop,.005)
+        }
+        this.loops.clear()
+        this.pauseTimer=undefined
+      },duration*1000+10)
+    }else{
+      this.loops.clear()
+      this.offsets.clear()
+    }
   }
 
   reset(){
-    this.quiet()
+    this.quiet('reset')
     this.route=undefined
+    this.previous=undefined
   }
 }

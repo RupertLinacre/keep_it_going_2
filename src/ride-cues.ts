@@ -4,9 +4,10 @@ import {midnight,stops} from './tour.ts'
 import {leadOffset} from './train.ts'
 
 export type Route=ReturnType<typeof tourStats>
-type Rocket='launch'|'whizz'
+type Rocket='launch'|'whizz'|'zipper'
 type Burst='bloom'|'willow'|'thunder'|'crackle'|'finale'
 export type Accent=Rocket|Burst|'sparks'|'station'|'swoop'|'ratchet'|
+  'grotto'|'flurry'|'glee'|'gasps'|'tokens'|
   'clock'|'skates'|'crystal'|'sleigh'|'snowfall'|'owl'|'hooves'|'motor'|'prize'|'scream'|'whoop'
 export type RideCue={time:number,sound:Accent,rate:number,pan:number}
 
@@ -31,6 +32,7 @@ export function rideCues(route:Route){
       else pass(crown,'swoop',1.08)
     }
     if(crossings&&tree){
+      pass(crossings.cave-leadOffset-9,'grotto',1,-.28)
       pass(crossings.cave-leadOffset,'crystal')
       pass(crossings.globe-leadOffset,'snowfall',1,-.2)
       pass(crossings.globeExit-leadOffset,'sleigh',1.08,.22)
@@ -47,6 +49,7 @@ export function rideCues(route:Route){
       let d=0
       while(d<part.length&&part.flightPhase(part.point(d).x)<-41)d+=.25
       pass(d,'hooves',1,.22)
+      pass(part.length-6,'flurry',.96,-.23)
     }
     if(district==='landing')pass(0,'swoop',.8)
     if(feature?.name==='wheel'){
@@ -58,7 +61,7 @@ export function rideCues(route:Route){
     if(feature?.name==='swing'){
       const turn=feature.exit-feature.entry
       pass(feature.entry+.1*turn,'ratchet',1.08)
-      pass(feature.entry+.75*turn,'whoop',.94,-.56)
+      pass(feature.entry+.75*turn,'glee',.94,-.56)
     }
     for(const ride of stops(district??'tunnel')){
       const d=part.length*ride.start+ride.offset
@@ -66,7 +69,10 @@ export function rideCues(route:Route){
         case 'sizzler':pass(25,'motor',1.12,-.22);break
         // Match the distance-driven poses in stream.animate. Ring for
         // the first mat landing, then catch the surf bench on its return.
-        case 'helter':pass(d+56*(.03+.55),'prize',.83,.23);break
+        case 'helter':
+          pass(d+56*(.03+.55),'prize',.83,.23)
+          pass(d+56*(.03+.55)+6,'tokens',.96,.33)
+          break
         case 'surf':pass(d+52*.8,'swoop',.92,.23);break
         // First full-height release from the right, above the promenade.
         case 'pendulum':pass(d+63*.5,'scream',1.06,.63);break
@@ -84,6 +90,7 @@ export function rideCues(route:Route){
         const pan=burst==='finale'?0:Math.max(-.36,Math.min(.36,shot.axis.x*.04))
         at(shot.time,rocket,rate,pan)
         at(shot.time+ascent,burst,rate,pan)
+        if(style===shellType.pistil)at(shot.time+ascent+.45,'gasps',1,-.22)
       }
       salute(shellType.chrysanthemum,0,'launch','bloom',.93)
       salute(shellType.chrysanthemum,-2,'whizz','bloom',1.08)
@@ -91,10 +98,10 @@ export function rideCues(route:Route){
       salute(shellType.palm,2,'launch','thunder',1.07)
       salute(shellType.willow,7,'whizz','willow',.95)
       salute(shellType.cracklingRain,1,'launch','crackle',.9)
-      salute(shellType.strobe,0,'whizz','crackle',1.12)
+      salute(shellType.strobe,0,'zipper','crackle',1.12)
       salute(shellType.dahlia,1,'launch','bloom',1.04)
       salute(shellType.pistil,8,'launch','thunder',.92)
-      salute(shellType.horsetail,1,'whizz','willow',1.08)
+      salute(shellType.horsetail,1,'zipper','willow',1.08)
       salute(shellType.crossette,0,'launch','crackle')
       salute(shellType.brocade,0,'whizz','finale')
       pass(cues.spiral+(cues.village-cues.spiral)/3,'ratchet',.98)

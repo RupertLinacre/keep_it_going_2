@@ -99,7 +99,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
       update(0)
     }
     question()
-    if(result)audio.answer(result==='correct'?ride.quick:0)
+    if(result)audio.answer(result==='correct'?ride.quick:0,power.classList.contains('low'))
     else if(before!==ride.answer)audio.tap()
   }
 
@@ -139,7 +139,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   find('chooseTables').onclick=()=>{
     difficulty.value=String(level)
     preset(tables)
-    audio.quiet()
+    audio.quiet('settings')
     setup.showModal()
   }
   find('dismiss').onclick=()=>setup.close()
@@ -190,7 +190,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   let travelled=0
   function pause(){
     if(ride.state!=='riding'||setup.open)return
-    audio.quiet()
+    audio.quiet(document.hidden?'mute':'pause')
     ride.pause()
     report(travelled)
   }
@@ -210,8 +210,8 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){
-      audio.quiet()
-      pause()
+      if(ride.state==='riding'&&!setup.open)pause()
+      else audio.quiet('mute')
     }
   })
   window.addEventListener('keydown',e=>{
@@ -234,10 +234,11 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     return delta
   }
   function move(distance:number,world:Route,position:number,upcoming?:Route){
-    if(ride.state==='riding')audio.move(world,position,ride.speed,upcoming)
-    update(distance)
+    const coast=ride.coastingTime(grade,3)
+    if(ride.state==='riding')audio.move(world,position,ride.speed,coast,upcoming)
+    update(distance,coast)
   }
-  function update(distance:number){
+  function update(distance:number,coast=ride.coastingTime(grade,3)){
     if(ride.state!=='riding'&&ride.state!=='over')return
     travelled=Math.max(0,Math.floor(distance))
     const text=travelled.toLocaleString()+' m'
@@ -247,7 +248,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
       rail.setAttribute('aria-valuenow',percent)
       meter.style.transform='scaleX('+ride.momentum+')'
     }
-    const low=ride.coastingTime(grade,3)<3
+    const low=coast<3
     if(power.classList.contains('low')!==low){
       if(low&&ride.state==='riding')audio.lowMomentum()
       power.classList.toggle('low',low)
