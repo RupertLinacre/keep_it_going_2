@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lighting fidelity checks</title>
+<link rel="icon" href="data:,">
+<pre>Checking contact shadows, headlamp filtering and light stability…</pre>
+<script type="module">
+import * as T from 'three'
+import {lens} from '../src/lens.ts'
+import {beamTransmission} from '../src/shaders.ts'
+import {beamSize} from '../src/tour-format.ts'
+import {Kit} from '../src/kit.ts'
+import {alignField,lightField,sampleField} from '../src/irradiance.ts'
+import {Journey,tourSeed,tourStats} from '../src/journey.ts'
+import {globe} from '../src/tour.ts'
+import {loadTourLighting} from '../src/tour-light.ts'
+
+const gpu=new T.WebGLRenderer(),camera=new T.Camera(),report=document.querySelector('pre')
+const plane=new T.PlaneGeometry(2,2)
+function render(width,height,fragmentShader,uniforms,attachment=0){
+  const target=new T.WebGLRenderTarget(width,height,{count:1+attachment,depthBuffer:false})
+  const material=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms,fragmentShader,
+    vertexShader:'out vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'})
+  gpu.setRenderTarget(target)
+  gpu.render(new T.Mesh(plane,material),camera)
+  const data=new Uint8Array(width*height*4)
+  gpu.readRenderTargetPixels(target,0,0,width,height,data,undefined,attachment)
+  gpu.setRenderTarget(null)
+  material.dispose()
+  target.dispose()
+  const gl=gpu.getContext()
+  if(gl.isContextLost()||gl.getError())throw Error('WebGL error')
+  return data
+}
+
+// A plane has linear hardware depth, even when viewed at a grazing
+// angle. It should cast no contact shadow on itself. A shallow step
+// in the same surface should produce a dark contact along its edge.
+function slope(w,h,step){
+  const samples=new Float32Array(w*h)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const distance=72/(1+.88*((y+.5)/h-.5))-(step&&x<w/2 ? .32 : 0)
+    samples[x+y*w]=(230-2300/distance)/220
+  }
+  const depth=new T.DataTexture(samples,w,h,T.RedFormat,T.FloatType)
+  depth.needsUpdate=true
+  const pixels=render(w>>1,h>>1,lens,{
+    depthMap:{value:depth},aspect:{value:w/h},fov:{value:.5},viewToWorld:{value:new T.Matrix4()}
+  },1)
+  depth.dispose()
+  let shaded=0,worst=0
+  for(let i=3;i<pixels.length;i+=4){
+    if(pixels[i]<255)shaded++
+    worst=Math.max(worst,255-pixels[i])
+  }
+  return {w,h,step,shaded,worst}
+}
+
+// A single hard blocker covers half a tile. Sample one texel of its
+// edge in 64 increments. The opposite adjacent tile must never bleed in.
+function shadow(){
+  const n=beamSize,data=new Uint8Array(2*n*n)
+  for(let y=0;y<n;y++)data.fill(255,y*2*n+n/2,y*2*n+n)
+  const beam=new T.DataTexture(data,2*n,n,T.RedFormat)
+  beam.needsUpdate=true
+  const pixels=render(65,1,`
+    uniform sampler2D beamShadow;
+    ${beamTransmission}
+    out vec4 result;
+    void main(){
+      vec2 uv=vec2(.5+((gl_FragCoord.x-.5)/64.-.5)/${n}.,.5);
+      result=vec4(transmission(vec2(0.),uv,6.),
+        transmission(vec2(0.),vec2(1.),6.),
+        transmission(vec2(1.,0.),vec2(0.),6.),1.);
+    }`,{beamShadow:{value:beam}})
+  beam.dispose()
+  let error=0,leaks=0
+  for(let i=0;i<=64;i++){
+    error=Math.max(error,Math.abs(pixels[4*i]-Math.round(255*i/64)))
+    if(pixels[4*i+1]!==255||pixels[4*i+2]!==0)leaks++
+  }
+  return {error,leaks}
+}
+
+// Hold one plinth lamp and its receiver still in world space. Freeze
+// the show cues and move the camera through the real snow globe descent.
+async function stability(){
+  const {visibility}=await loadTourLighting(true,tourStats(true).length)
+  const ride=new Journey(tourSeed,false,true),piece=ride.get(1)
+  const start=ride.get(0).duration+piece.timeAt(piece.crossings.globe)
+  const end=ride.get(0).duration+piece.timeAt(piece.crossings.globeExit)
+  const kit=new Kit(),offset=new T.Vector2(),origin=new T.Vector2(),point=new T.Vector3()
+  kit.zone=4
+  kit.dot(0xff5554,[globe.x,1.83,globe.z+8.44],.088,4,-256)
+  const field=lightField(kit,{
+    fieldOffset:{value:offset},joints:{value:kit.joints},kernels:{value:visibility.kernels},
+    winter:{value:true},winterCue:{value:new T.Vector2(0,12)},mode:{value:1}
+  })
+  if(!field.bindKernels(visibility.profiles))throw Error('Unknown lamp profile')
+  const count=128,target=new T.WebGLRenderTarget(count,1,{depthBuffer:false})
+  const material=new T.ShaderMaterial({
+    uniforms:{receiver:{value:point},fieldOffset:{value:offset},fieldRows:{value:field.rows},
+      fluxMap:{value:field.volume.textures[0]},directionMap:{value:field.volume.textures[1]}},
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`uniform vec3 receiver;
+      ${sampleField}
+      void main(){
+        gl_FragColor=vec4(field(receiver,vec3(0.,1.,0.),vec3(0.,0.,1.),vec3(1.)),1.);
+      }`
+  })
+  const readout=new T.Mesh(plane,material)
+  gpu.autoClear=false
+  for(let i=0;i<count;i++){
+    const p=ride.at(start+(end-start)*i/(count-1))
+    origin.set(p.piece.origin.x+p.x,p.piece.origin.z+p.z)
+    alignField(offset,origin)
+    kit.joints[0].makeTranslation(-origin.x,0,-origin.y)
+    point.set(globe.x-origin.x,1.64,globe.z+8.64-origin.y)
+    gpu.setRenderTarget(field.volume)
+    gpu.clear()
+    gpu.render(field.fast,camera)
+    target.viewport.set(i,0,1,1)
+    gpu.setRenderTarget(target)
+    gpu.render(readout,camera)
+  }
+  const pixels=new Uint8Array(count*4)
+  gpu.readRenderTargetPixels(target,0,0,count,1,pixels)
+  gpu.setRenderTarget(null)
+  gpu.autoClear=true
+  target.dispose()
+  material.dispose()
+  field.fast.geometry.dispose()
+  field.fast.material.dispose()
+  field.volume.dispose()
+  visibility.kernels.dispose()
+  const red=pixels.filter((_,i)=>i%4===0)
+  return {count,min:Math.min(...red),max:Math.max(...red)}
+}
+
+try{
+  const planes=[slope(702,1174,false),slope(1620,1125,false),slope(2385,1341,false)]
+  const step=slope(1620,1125,true),beam=shadow()
+  const pass=planes.every(p=>p.shaded===0)&&step.shaded>50&&step.worst>8&&beam.error<=1&&!beam.leaks
+  const lamp=await stability()
+  const stable=lamp.min>0&&lamp.max<255&&lamp.max-lamp.min<=2
+  window.results={pass:pass&&stable,planes,step,beam,lamp}
+  report.textContent=JSON.stringify(window.results,null,2)
+  if(!window.results.pass)throw Error('Lighting regression')
+}catch(error){
+  window.failure=String(error)
+  if(!window.results)report.textContent=window.failure
+  throw error
+}finally{
+  plane.dispose()
+  gpu.dispose()
+}
+</script>

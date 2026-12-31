@@ -1,3 +1,4 @@
+import {beamSize} from './tour-format.ts'
 import {readSurfaces} from './surfaces.ts'
 import {moonSurface,moonGrade} from './moonlight.ts'
 import {enchantedIce} from './winter-effects'
@@ -43,6 +44,22 @@ void main(){
 }`
 const noise=/* glsl */`
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+`
+export const beamTransmission=/* glsl */`
+// Compare depths before blending across pose tiles so a passing post
+// fades instead of dragging a phantom occluder through the beam.
+float transmission(vec2 tile,vec2 uv,float d){
+  // Filter the four visibility tests at the fractional texel position.
+  // Keep both taps in this pose, including at its last row or column.
+  vec2 texel=clamp(uv*${beamSize}.-.5,vec2(0.),vec2(${beamSize-1}.));
+  ivec2 cell=min(ivec2(texel),ivec2(${beamSize-2}));
+  vec2 f=texel-vec2(cell);
+  ivec2 at=ivec2(tile)*${beamSize}+cell;
+  vec4 z=12.*vec4(texelFetch(beamShadow,at,0).r,texelFetch(beamShadow,at+ivec2(1,0),0).r,
+    texelFetch(beamShadow,at+ivec2(0,1),0).r,texelFetch(beamShadow,at+ivec2(1),0).r);
+  vec4 lit=smoothstep(-.13-.02*d,.025,z-d);
+  return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
+}
 `
 export const shading = driveLight+sampleField+noise+/* glsl */`
 #if defined(TOUR) && TOUR==1
@@ -121,14 +138,7 @@ vec3 localLight(vec3 p,vec3 n,vec3 v,vec3 pos,vec3 tint,vec3 base,float gain){
   return gain*tint*(base*(.12+diffuse)+.57*spec)/(a+2.);
 }
 #ifdef BAKED_SHADOWS
-// Compare depths before blending across pose tiles so a passing post
-// fades instead of dragging a phantom occluder through the beam.
-float transmission(vec2 tile,vec2 uv,float d){
-  ivec2 at=ivec2(tile)*48+ivec2(clamp(uv*48.-.5,vec2(0.),vec2(46.)));
-  vec4 z=12.*vec4(texelFetch(beamShadow,at,0).r,texelFetch(beamShadow,at+ivec2(1,0),0).r,
-    texelFetch(beamShadow,at+ivec2(0,1),0).r,texelFetch(beamShadow,at+ivec2(1),0).r);
-  return dot(smoothstep(-.13-.02*d,.025,z-d),vec4(.25));
-}
+${beamTransmission}
 #endif
 float lampVisibility(vec3 p){
   vec4 clip=beamVP*vec4(p,1.);

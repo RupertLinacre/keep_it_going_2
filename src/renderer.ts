@@ -17,7 +17,7 @@ import {lens} from './lens'
 import {loopSparks} from './loop-sparks'
 import {rideSmoke} from './ride-smoke'
 import {sweepWaltzer} from './waltzer-show'
-import {lightField} from './irradiance'
+import {alignField,lightField} from './irradiance'
 import * as T from 'three'
 import {makeWorld} from './world'
 import {sampleTransport,transportUniforms,type Transport} from './transport'
@@ -94,7 +94,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     cycle:{value:0},rideAngle:{value:0},winter:{value:false},
     villageDistance:{value:0},windowMap:{value:neutral},
     pavement:{value:neutral as T.Texture},baked:{value:null as T.Texture|null},fluxMap:{value:null as T.Texture|null},directionMap:{value:null as T.Texture|null},
-    fieldRows:{value:4},ambient:{value:1},lighting:{value:true},defocus:{value:true},
+    fieldRows:{value:4},fieldOffset:{value:new T.Vector2()},ambient:{value:1},lighting:{value:true},defocus:{value:true},
     auroraLight:{value:new T.Vector3()},
     trainPos:{value:new T.Vector3()},answerBoost:{value:0},
     joints:{value:[] as T.Matrix4[]}, power:{value:0}, travel:{value:0},
@@ -164,7 +164,12 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       void main(){gl_FragColor=texture2D(src,gl_FragCoord.xy/size);}`
   }))
   base.rotation.x=floor.rotation.x=-Math.PI/2
+  // Draw the sky at the far plane after the floor. Only pixels with
+  // untouched depth need the procedural stars and searchlights.
   const sky=quad(shader.sky,u)
+  sky.vertexShader='varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,1.,1.);}'
+  sky.depthTest=true
+  sky.depthFunc=T.EqualDepth
   let hills:ReturnType<typeof fells>|undefined
   const aurora=quad(shader.northernLights,u)
   aurora.transparent=true
@@ -184,8 +189,8 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     gpu.render(floor,camera)
     gpu.setRenderTarget(hdr)
     gpu.clear()
-    if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
     gpu.render(base,camera)
+    if(beyond&&!u.bulbOnly.value)blit(sky,hdr)
     if(u.bulbOnly.value)return
     // The moon sets behind the hills. The aurora washes over them
     // as the sleigh climbs away from the village.
@@ -277,6 +282,8 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
     else u.treeCue.value.set(-1,-10)
     if(pass)u.surfaceOrigin.value.set((pass.piece.origin.x+pass.x)%4096,pass.piece.origin.z+pass.z)
     else u.surfaceOrigin.value.set(0,0)
+    if(tour)alignField(u.fieldOffset.value,u.surfaceOrigin.value)
+    else u.fieldOffset.value.set(0,0)
     u.clockCue.value=(pass?.metres??0)-midnight
     const afterGlobe=pass?.piece.flight?100:-100
     u.globeExit.value=pass?.winter?.globeExit??afterGlobe

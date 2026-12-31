@@ -3,7 +3,21 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Kit,SceneBounds,shapes} from '../src/kit.ts'
 import {clusteredLights,clusterUniforms} from '../src/clusters.ts'
-import {lightField} from '../src/irradiance.ts'
+import {alignField,lightField} from '../src/irradiance.ts'
+
+test('a camera pan slides the light atlas by whole cells on both axes',()=>{
+  const offset=new T.Vector2()
+  for(const x of [-69,-14.375,0,.25,.5,12.5,39.01]){
+    for(const z of [-63,-.75,-.001,0,.38,15,41.2]){
+      alignField(offset,new T.Vector2(x,z))
+      for(const [position,shift,pitch] of [[x,offset.x,80/144],[z,offset.y,56/112]]){
+        assert.ok(Math.abs(shift)<=pitch/2+1e-12)
+        const cells=(position-shift)/pitch
+        assert.ok(Math.abs(cells-Math.round(cells))<1e-12)
+      }
+    }
+  }
+})
 
 test('moving an offscreen light across the view edge keeps its whole pool until it clears',()=>{
   const kit=new Kit()

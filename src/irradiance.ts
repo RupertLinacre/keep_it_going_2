@@ -207,6 +207,15 @@ vec3 bulbLight(vec3 rgb,vec4 info,vec2 bulb,out float flash){
   return rgb*gain;
 }`
 
+// Lock the grid to the tabletop. Without this fractional offset even a
+// steady lamp slides between probes as the camera pans. Apply the same
+// translation when writing and reading each 144 × 112 slice.
+const stepX=80/144,stepZ=56/112
+export function alignField(target:T.Vector2,origin:T.Vector2){
+  return target.set(origin.x-Math.round(origin.x/stepX)*stepX,
+    origin.y-Math.round(origin.y/stepZ)*stepZ)
+}
+
 // A lattice of irradiance probes. Rasterise a slice of each
 // light's sphere into each affected layer. The two floating point targets
 // accumulate RGB flux and its luminance-weighted incoming direction.
@@ -283,6 +292,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
       in vec2 kernel;
       flat out vec3 footprint;
       #endif
+      uniform vec2 fieldOffset;
       in vec3 point,flux;
       in vec2 bulb,weights;
       in vec4 properties;
@@ -295,7 +305,7 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
         float weight=clustered?weights.y:weights.x;
         float layer=floor(p.y/${spacing})-${halfSpan-1}.+float(gl_InstanceID%${slices});
         float dy=p.y-layer*${spacing};
-        vec2 v=p.xz-vec2(-4.,-8.);
+        vec2 v=p.xz+fieldOffset-vec2(-4.,-8.);
         #ifdef VOLUMES
         bool direct=kernel.x>0.;
         weight=direct?1.:weights.y;
@@ -379,11 +389,16 @@ export function lightField(kit:Kit,uniforms:Record<string,T.IUniform>,tall=false
 export const sampleField=/* glsl */`
 uniform sampler2D fluxMap,directionMap;
 uniform float fieldRows;
+uniform vec2 fieldOffset;
 vec2 atlas(vec2 f,float y){return (f+vec2(mod(y,4.),floor(y*.25)))/vec2(4.,fieldRows);}
 vec3 field(vec3 p,vec3 n,vec3 v,vec3 pigment){
   vec3 q=p+.16*n;
   vec2 f=(q.xz-vec2(-4.,-8.))/vec2(80.,56.);
   float edge=1.-smoothstep(.44,.494,max(abs(f.x),abs(f.y)));
+  // Fade in continuous camera space. Constrain the shifted bilinear
+  // footprint to its own layer even at the last partially lit cell.
+  vec2 limit=vec2(.5)-.5/vec2(144.,112.);
+  f=clamp(f+fieldOffset/vec2(80.,56.),-limit,limit);
   float y=clamp(q.y/.9,0.,4.*fieldRows-1.001);
   vec2 a=atlas(f+.5,floor(y)), b=atlas(f+.5,floor(y)+1.);
   vec4 energy=mix(texture2D(fluxMap,a),texture2D(fluxMap,b),fract(y));

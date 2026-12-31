@@ -239,7 +239,9 @@ directly. The separate `npm run bake` command rebuilds the earlier closed loops.
 
 See the [lighting review](docs/lighting-review.md) for the three-world
 frame timings, image comparisons and instructions for comparing the
-current renderer with a previous checkout.
+current renderer with a previous checkout. The follow-up
+[lighting fidelity tests](docs/lighting-fidelity.md) cover contact shadows,
+headlamp filtering and the stability of light pools as the camera moves.
 
 ## Publishing
 

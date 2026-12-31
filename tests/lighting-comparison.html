@@ -18,6 +18,7 @@ import {bonfireSeed} from '../src/tour.ts'
 // Each renderer owns a WebGL context. Both receive exactly the same light data.
 const options=new URLSearchParams(location.search)
 const portrait=options.has('portrait')
+const reverse=options.has('reverse')
 const quality=Number(options.get('quality')??(portrait?1:2))
 const compare=options.has('pixels')
 const mode=options.get('lighting')??'fast'
@@ -58,7 +59,8 @@ function differences(a,b){
   return {max,changed,over8,mean:total/(a.length*.75)}
 }
 try{
-  const reference=await import(/* @vite-ignore */ '/output/playwright/lighting-baseline/src/renderer.ts')
+  const path=options.has('fidelity')?'/output/playwright/fidelity/reference':'/output/playwright/lighting-baseline'
+  const reference=await import(/* @vite-ignore */ path+'/src/renderer.ts')
   const paths=[setup(reference.createRenderer),setup(createRenderer)]
   report.textContent=mode+' · quality '+quality+' · reference → current\n'
   for(const [world,snow,seed,poses] of [
@@ -83,7 +85,7 @@ try{
       paths[i].read()
       return (performance.now()-t)/n
     }
-    for(const i of [0,1])batch(i,compare?12:frames)
+    for(const i of (reverse?[1,0]:[0,1]))batch(i,compare?12:frames)
     const {width,height}=paths[0].canvas
     if(paths[1].canvas.width!==width||paths[1].canvas.height!==height)throw Error('Resolution mismatch')
     const result={world,width,height,start,span}
@@ -91,6 +93,7 @@ try{
     if(compare){
       const buffers=paths.map(()=>new Uint8Array(width*height*4))
       result.samples=[]
+      if(snow&&options.has('fidelity'))poses.push(50.66,54,57.8,58.1,59.94,60.3,85,116)
       // Extra cases cover a boost, dark and bright ambient, GI fade-in and a rewind.
       const samples=[...poses.map(t=>[t]),[poses[4],1,0],[poses[6],.4,1,.5],[poses[0],0,.35,0]]
       // Re-enter live rendering, then restore the compiled textures.
@@ -107,7 +110,7 @@ try{
       report.textContent+=world+'  '+result.samples.length+' frames, max channel difference '+peak+' / 255\n'
     }else{
       const times=result.times=[[],[]]
-      for(let r=0;r<rounds;r++)for(const i of (r%2?[1,0]:[0,1])){
+      for(let r=0;r<rounds;r++)for(const i of ((r+Number(reverse))%2?[1,0]:[0,1])){
         await repaint()
         times[i].push(batch(i,frames))
       }
