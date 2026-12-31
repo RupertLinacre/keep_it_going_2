@@ -11,14 +11,51 @@ import {leadOffset} from './train.ts'
 export type Route=ReturnType<typeof tourStats>
 type Rocket='launch'|'whizz'|'zipper'
 type Burst='bloom'|'willow'|'thunder'|'crackle'|'finale'
-export type Accent=Rocket|Burst|'sparks'|'station'|'swoop'|'ratchet'|
+export type Accent=Rocket|Burst|'sparks'|'station'|'swoop'|'ratchet'|'rattle'|
   'grotto'|'flurry'|'glee'|'gasps'|'tokens'|
   'tock'|'tiny'|'finch'|'lantern'|'arcade'|'chains'|'tins'|'flare'|'whirligig'|'rowboat'|
   'thaw'|'touchdown'|'windup'|'mat'|'balloons'|'airbrake'|'logfall'|'cascade'|
   'clock'|'skates'|'crystal'|'sleigh'|'snowfall'|'owl'|'hooves'|'motor'|'prize'|'scream'|'whoop'
 export type SoundPoint=Spot|{skater:number}|{rocket:Cue,start:number}|
   {pendulum:Spot,from:number}|{slide:Spot,from:number}
-export type RideCue={time:number,sound:Accent,rate:number,pan:number,spot?:SoundPoint}
+type FastBurst='peony'|'chatterjet'
+export type RideCue={time:number,sound:Accent,rate:number,pan:number,spot?:SoundPoint,fastBurst?:FastBurst}
+
+// A faster pass brings the close mechanisms forward, while the crowd gets
+// a smaller lift. Keep the clock, prize bell and station in tune. Variation
+// uses the encounter and visit, independent of the maths question shuffle.
+export function cueMix(cue:RideCue,speed:number,visit:number,festival:boolean){
+  const {sound,rate,time}=cue
+  const pace=Math.min(1,Math.max(0,(speed-6)/18))
+  const variation=Math.sin(time*4.7+visit*2.4)
+  const sample=cue.fastBurst&&pace>.5+.16*variation?cue.fastBurst:sound
+  let pitch=1,gain=1
+  switch(sound){
+    case 'ratchet':case 'hooves':case 'rattle':case 'chains':case 'mat':
+      pitch=.73+.49*pace+.035*variation
+      gain=.58+.55*pace
+      break
+    case 'swoop':case 'flurry':case 'touchdown':case 'flare':case 'sparks':
+      pitch=.8+.39*pace+.04*variation
+      gain=.46+.72*pace
+      break
+    case 'scream':case 'glee':case 'whoop':case 'gasps':
+      pitch=.95+.095*pace+.028*variation
+      gain=.72+.36*pace
+      break
+    case 'launch':case 'zipper':case 'whizz':
+      pitch=.9+.26*pace+.045*variation
+      break
+    case 'crackle':case 'thunder':case 'willow':case 'bloom':
+      pitch=1+.063*variation
+      if(!festival&&sound==='bloom')gain=.53
+      break
+    case 'finch':case 'owl':case 'logfall':case 'tins':case 'rowboat':
+      pitch=1+.06*variation
+      break
+  }
+  return {sample,rate:rate*pitch,gain}
+}
 
 // Read only the moving objects that are currently audible. The skaters
 // and rides follow distance, while the rockets use the fireworks clock.
@@ -44,7 +81,8 @@ export function rideCues(route:Route){
   const events:RideCue[]=[]
   let start=0,metres=0
   for(const part of route.parts){
-    const at=(time:number,sound:Accent,rate=1,pan=0,spot?:SoundPoint)=>events.push({time:start+time,sound,rate,pan,spot})
+    const at=(time:number,sound:Accent,rate=1,pan=0,spot?:SoundPoint,fastBurst?:FastBurst)=>
+      events.push({time:start+time,sound,rate,pan,spot,fastBurst})
     const pass=(d:number,sound:Accent,rate=1,pan=0)=>at(part.timeAt(d),sound,rate,pan)
     const place=(d:number,sound:Accent,spot:SoundPoint,rate=1)=>at(part.timeAt(d),sound,rate,0,spot)
     const {district,tree,crossings,feature,inversion,cues}=part
@@ -102,6 +140,7 @@ export function rideCues(route:Route){
       pass(feature.entry-leadOffset,'sparks')
       pass((feature.entry+feature.exit)*.5,'prize')
       pass(feature.exit-leadOffset-12,'sparks',1.12)
+      pass(feature.exit,'rattle',1.04,.19)
     }
     if(feature?.name==='swing'){
       const turn=feature.exit-feature.entry
@@ -109,6 +148,7 @@ export function rideCues(route:Route){
       place(79.5-leadOffset,'tins',{x:45,y:1.5,z:14})
       pass(feature.entry+.1*turn,'ratchet',1.08)
       pass(feature.entry+.75*turn,'glee',.94,-.56)
+      pass(feature.exit,'rattle',.96,-.16)
     }
     for(const ride of stops(district??'tunnel')){
       const d=part.length*ride.start+ride.offset
@@ -145,7 +185,9 @@ export function rideCues(route:Route){
         at(shot.time,rocket,rate,pan,{rocket:shot,start:start+shot.time})
         // The burst stays at the actual shell apex as the train passes.
         const apex=shot.p.clone().add(shot.axis)
-        at(shot.time+ascent,burst,rate,pan,burst==='finale'?undefined:apex)
+        const fast=style===shellType.peony||style===shellType.dahlia?'peony':
+          style===shellType.strobe||style===shellType.crossette?'chatterjet':undefined
+        at(shot.time+ascent,burst,rate,pan,burst==='finale'?undefined:apex,fast)
         if(style===shellType.pistil)at(shot.time+ascent+.45,'gasps',1,-.22)
       }
       salute(shellType.chrysanthemum,0,'launch','bloom',.93)
@@ -169,6 +211,7 @@ export function rideCues(route:Route){
       const hoop=cues.roll+(cues.shore-cues.roll)*4/6
       place(hoop-leadOffset,'flare',part.point(hoop))
       place(cues.lakeLoop-12-leadOffset,'rowboat',{x:30,y:.5,z:19})
+      pass(cues.shore,'rattle',.94,-.18)
       const wheel=score.find(e=>e.type==='wheel')
       const shower=score.find(e=>e.type==='shower'&&e.at>cues.forge)
       if(wheel)at(wheel.time,'sparks')

@@ -1,9 +1,9 @@
-import {listener,localise,type Listener} from './listener.ts'
+import {doppler,listener,localise,type Listener} from './listener.ts'
 import {ascent} from './fire-score.ts'
 import {envelope,fade,hold} from './audio-envelope.ts'
 import {passage,textures,type Texture} from './soundscape.ts'
 import {chimePitch} from './arithmetic.ts'
-import {rideCues,sourcePosition,type RideCue,type Route,type SoundPoint} from './ride-cues.ts'
+import {cueMix,rideCues,sourcePosition,type RideCue,type Route,type SoundPoint} from './ride-cues.ts'
 
 // One close layer for answering, a quieter layer for the miniature world.
 // Volumes are relative to the level-matched masters in public/audio.
@@ -18,6 +18,7 @@ const levels={
   owl:.22,hooves:.3,ratchet:.29,scream:.43,whoop:.45,
   motor:.3,swoop:.3,prize:.25,sparks:.18,station:.28,
   launch:.32,whizz:.29,bloom:.52,willow:.5,thunder:.56,crackle:.5,finale:.56,
+  rattle:.26,slipstream:.19,peony:.51,chatterjet:.47,
 }
 type Effect=keyof typeof levels
 type Sample=Effect|Texture
@@ -28,7 +29,9 @@ type Voice={
 type Loop=Voice&{
   offset:number,updated:number,level:number,rate:number,pan?:number,cutoff?:number
 }
-type Emitter={spot:SoundPoint,route:Route,pan:number,gain:number,cutoff:number}
+type Emitter=ReturnType<typeof localise>&{
+  spot:SoundPoint,route:Route,metres:number,baseRate:number,rate:number
+}
 
 // Keep decoded buffers at their useful bandwidth. Offline contexts never
 // render, and browsers without them can use the normal playback context.
@@ -68,6 +71,7 @@ export class RideAudio{
   private scenery?:GainNode
   private bus?:DynamicsCompressorNode
   private loopDecoder?:BaseAudioContext
+  private lowDecoder?:BaseAudioContext
   private effectDecoder?:BaseAudioContext
   private queued=new Set<Sample>()
   private samples=new Map<Sample,AudioBuffer>()
@@ -77,6 +81,8 @@ export class RideAudio{
   private ear?:Listener
   private metres=0
   private time=0
+  private speed=0
+  private visit=0
   private emitters=new Map<Voice,Emitter>()
   private lastMix=-Infinity
   private loops=new Map<Texture,Loop>()
@@ -114,8 +120,11 @@ export class RideAudio{
       const response=await fetch(`${import.meta.env.BASE_URL}audio/${name}.${format}`)
       if(!response.ok)return
       const bytes=await response.arrayBuffer()
-      const decoder=format==='wav'?this.loopDecoder!:this.effectDecoder!
-      this.samples.set(name,await decoder.decodeAudioData(bytes))
+      // Most mono loops are already band-limited at 12 or 16 kHz sample
+      // rate. Keep the full bandwidth of the water, sparks and log fire.
+      const wide=name==='embers'||name==='water'||name==='hearth'||name==='fountain'
+      const reader=format==='mp3'?this.effectDecoder:wide?this.loopDecoder:this.lowDecoder
+      this.samples.set(name,await (reader??ctx).decodeAudioData(bytes))
     }catch{/* A missing sample must never interrupt the ride. */}
     finally{
       this.loading.delete(name)
@@ -141,9 +150,12 @@ export class RideAudio{
     // A short ride may reach the first landmark before a large loop
     // finishes loading. Put the first two accents near the front.
     for(const cue of cues.slice(0,2))this.queued.add(cue.sound)
-    for(const name of ['booster','brake','settle','record'] as const)this.queued.add(name)
+    for(const name of ['booster','slipstream','brake','settle','record'] as const)this.queued.add(name)
     for(const name of textures(passage(route,route.start,0)))this.queued.add(name)
-    for(const cue of cues)this.queued.add(cue.sound)
+    for(const cue of cues){
+      this.queued.add(cue.sound)
+      if(cue.fastBurst)this.queued.add(cue.fastBurst)
+    }
     this.pump(ctx)
   }
 
@@ -165,6 +177,7 @@ export class RideAudio{
         compressor.connect(this.scenery).connect(ctx.destination)
         this.bus=compressor
         this.loopDecoder=decoder(ctx,24000)
+        this.lowDecoder=decoder(ctx,16000)
         this.effectDecoder=decoder(ctx,32000)
         for(const name of ['pearl','retry','button','dispatch'] as const)this.queued.add(name)
       }
@@ -228,7 +241,7 @@ export class RideAudio{
       if(spot&&'rocket' in spot&&this.time>=spot.start+ascent)return
       const spatial=spot&&this.ear?localise(this.ear,sourcePosition(spot,this.metres,this.time)):undefined
       const voice=this.voice(ctx,sample,rate,spatial?.pan??(pan||undefined),foreground,spatial?.cutoff,spatial?.gain)
-      if(spatial&&spot&&route)this.emitters.set(voice,{spot,route,...spatial})
+      if(spatial&&spot&&route)this.emitters.set(voice,{spot,route,...spatial,metres:this.metres,baseRate:rate,rate})
       const t=voice.start=Math.max(ctx.currentTime,when)
       const riders=name==='scream'||name==='whoop'||name==='glee'
       const soft=riders||name==='gasps'||name==='ratchet'
@@ -239,10 +252,11 @@ export class RideAudio{
       if(riders&&!spatial){
         // Riders approach, pass the listener at the loudest point, then
         // recede on the opposite side with a small Doppler pitch drop.
-        const pass=t+sample.duration*.52/rate
-        voice.stereo?.pan.setTargetAtTime(-pan,pass-.26,.29)
-        voice.source.playbackRate.setValueAtTime(rate*1.055,t)
-        voice.source.playbackRate.setTargetAtTime(rate*.91,pass-.09,.14)
+        const pace=Math.min(1,this.speed/24)
+        const pass=t+sample.duration*(.62-.21*pace)/rate
+        voice.stereo?.pan.setTargetAtTime(-pan,pass-.26,.41-.26*pace)
+        voice.source.playbackRate.setValueAtTime(rate*(1+.06*pace),t)
+        voice.source.playbackRate.setTargetAtTime(rate*(1-.08*pace),pass-.09,.14)
       }
       voice.source.start(t)
     }
@@ -257,7 +271,7 @@ export class RideAudio{
     this.play('button',1,0,0,1,true)
   }
 
-  answer(quick:number,recovered:boolean){
+  answer(quick:number,recovered:boolean,speedGain=0){
     this.unlock()
     const ctx=this.context
     if(!ctx||!this.enabled)return
@@ -272,6 +286,12 @@ export class RideAudio{
       return
     }
     if(recovered||quick===5)this.play('booster',recovered ? .86 : 1.05,0,.14)
+    // A capped boost gives no additional rush. Leave the answer notes
+    // clear and let the existing momentum rescue take precedence.
+    else if(speedGain>4.5&&this.live.size<14){
+      const surge=Math.min(1,(speedGain-4.5)/6)
+      this.play('slipstream',.87+.36*surge,0,.105,.35+.65*surge)
+    }
     // The celesta sample rings at 1054 Hz. Preserve the original rising
     // quick-answer pitch and soften its upper partial as the chain grows.
     const pitch=chimePitch(quick),rate=pitch/1054,level=Math.min(1,Math.sqrt(880/pitch))
@@ -279,8 +299,14 @@ export class RideAudio{
     this.play('pearl',rate*1.5,0,.078,level*.53,true)
   }
 
-  private cue({sound,rate,pan,spot}:RideCue){
-    this.play(sound,rate,pan,0,sound==='bloom'&&this.route?.parts[0].district==='village' ? .53 : 1,false,spot)
+  private cue(cue:RideCue){
+    if(!this.enabled||!this.context||document.hidden)return
+    const {sound,pan,spot}=cue
+    const {sample,rate,gain}=cueMix(cue,this.speed,this.visit,this.route?.parts[0].district==='bonfire')
+    // An optional variant should never turn a slow download into a
+    // missing explosion. A ready original is always a valid fallback.
+    const take=sample!==sound&&!this.samples.has(sample)&&this.samples.has(sound)?sound:sample
+    this.play(take,rate,pan,0,gain,false,spot)
     // Reflections yield to new sounds in a dense display.
     if(this.live.size>=14)return
     if(sound==='crystal'){
@@ -290,7 +316,10 @@ export class RideAudio{
     // A softer, lower reflection from across the lake. Schedule these
     // like all other voices so pausing also silences pending echoes.
     if(sound==='thunder'||sound==='crackle'||sound==='finale'){
-      this.play(sound,rate*.84,pan>0?-.68:.68,.23,.22)
+      const image=this.ear&&spot?localise(this.ear,sourcePosition(spot,this.metres,this.time)):undefined
+      const bounce=image?-.84*image.pan:pan>0?-.68:.68
+      const delay=image ? .14+Math.min(.16,image.distance/170) : .23
+      this.play(take,rate*.84,bounce,delay,.22)
       if(sound==='finale')this.play('thunder',.92,-.72,.53,.3)
     }
   }
@@ -307,10 +336,15 @@ export class RideAudio{
         release(voice,.045)
         continue
       }
-      const {gain,pan,cutoff}=localise(ear,sourcePosition(spot,this.metres,this.time))
-      if(voice.stereo)source.pan=changed(voice.stereo.pan,source.pan,pan,.014,now,rising?.024:.07)
-      source.gain=changed(voice.range!.gain,source.gain,gain,.009,now,.07)
-      source.cutoff=changed(voice.filter!.frequency,source.cutoff,cutoff,110,now,.09)
+      const {gain,pan,cutoff,distance}=localise(ear,sourcePosition(spot,this.metres,this.time))
+      const travel=this.metres-source.metres
+      const rate=source.baseRate*doppler(distance-source.distance,travel,this.speed)
+      source.rate=changed(voice.source.playbackRate,source.rate,rate,.007,now,.085)
+      source.metres=this.metres
+      source.distance=distance
+      if(voice.stereo)source.pan=changed(voice.stereo.pan,source.pan,pan,.02,now,rising ? .024 : .065)
+      source.gain=changed(voice.range!.gain,source.gain,gain,.015,now,.07)
+      source.cutoff=changed(voice.filter!.frequency,source.cutoff,cutoff,Math.max(120,cutoff*.05),now,.09)
     }
   }
 
@@ -353,7 +387,10 @@ export class RideAudio{
       if(!loop){
         const sample=this.samples.get(name)
         if(!sample||target<.009)continue
-        const offset=this.offsets.get(name)??0
+        // Each bend catches a different part of the friction recording.
+        // Paused loops still take precedence over a fresh start.
+        const friction=name==='powder'||name==='flange'
+        const offset=this.offsets.get(name)??(friction?(position/13+this.visit*.37)%sample.duration:0)
         this.offsets.delete(name)
         loop=Object.assign(this.voice(ctx,sample,rate,pan,false,cutoff),{offset,updated:now,level:0,rate,pan,cutoff})
         loop.source.loop=true
@@ -362,21 +399,22 @@ export class RideAudio{
       }
       advance(loop,now)
       const rising=target>loop.gain.gain.value
-      const fast=name==='dive'||name==='canopy'||name==='fountain'
+      const fast=name==='dive'||name==='canopy'||name==='fountain'||name==='powder'||name==='flange'
       const bed=name==='pulse'||name==='grove'||name==='crowd'
       // Close details follow the rails. Let outdoor sounds gather and
       // decay more slowly without dragging a fast drop into the next hill.
       const lag=fast?(rising ? .042 : .105):bed?(rising ? .26 : .17):.12
-      loop.level=changed(loop.gain.gain,loop.level,target,.0015,now,lag)
-      loop.rate=changed(loop.source.playbackRate,loop.rate,rate,.006,now,.09)
-      if(pan!==undefined&&loop.stereo)loop.pan=changed(loop.stereo.pan,loop.pan!,pan,.014,now,.11)
-      if(cutoff!==undefined)loop.cutoff=changed(loop.filter!.frequency,loop.cutoff!,cutoff,Math.max(9,cutoff*.03),now,.13)
+      loop.level=changed(loop.gain.gain,loop.level,target,Math.max(.002,target*.025),now,lag)
+      loop.rate=changed(loop.source.playbackRate,loop.rate,rate,.012,now,.09)
+      if(pan!==undefined&&loop.stereo)loop.pan=changed(loop.stereo.pan,loop.pan!,pan,.033,now,.11)
+      if(cutoff!==undefined)loop.cutoff=changed(loop.filter!.frequency,loop.cutoff!,cutoff,Math.max(12,cutoff*.06),now,.13)
     }
   }
 
   move(route:Route,position:number,speed:number,coast:number,upcoming?:Route){
     const ctx=this.context,time=route.timeAt(position),changed=this.route!==route
     if(changed){
+      this.visit++
       this.previous=this.route
       this.route=route
       this.events=this.score(route)
@@ -384,6 +422,7 @@ export class RideAudio{
       this.lastMix=-Infinity
     }
     if(ctx&&this.enabled){
+      this.speed=speed
       this.time=time
       this.metres=position
       if(this.queued.size&&!this.loading.size)this.pump(ctx)

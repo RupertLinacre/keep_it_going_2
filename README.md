@@ -86,15 +86,16 @@ input. The game remembers your choice on this device. The answer chime
 rises with a quick chain, and the background dips briefly each time you
 answer. A pair of soft clicks marks the moment the momentum bar turns red.
 
-The 68 files in `public/audio/` are edited Sound recordings. The 13
+The 74 files in `public/audio/` are edited Sound recordings. The 15
 continuous sounds use mono WAV for seamless loops. Short effects use MP3.
 `src/ride-audio.ts` loads the answer sounds first, then the current world.
 It preloads the next world as its scenery comes into view. All mixing,
 filtering and stereo movement happen locally with Web Audio. The loader
 handles up to four background files at a time. Immediate sounds can jump
 the queue. The loader holds pending requests while the page is hidden.
-Where supported, offline decoders keep loops at up to 24 kHz and short
-effects at up to their original 32 kHz. Output stays at the device rate.
+Where supported, offline decoders keep most loops at up to 16 kHz.
+Water, fire and spark loops use up to 24 kHz. Short effects use up to
+their original 32 kHz. Output stays at the device rate.
 
 `src/listener.ts` positions the listener in the centre carriage and uses
 the camera angles from `src/tour-view.ts`. The clock, arcade stalls, boats
@@ -107,6 +108,21 @@ The skater, helter-skelter mat and pendulum riders share their movement
 with the scenery. Each featured launch travels from the mortar up the
 same arc as its light. The whistle fades as the shell bursts, even when
 a boost speeds up the display. Only active sounds need position updates.
+The mixer measures how quickly the distance to each source changes.
+Passing sounds rise in pitch on approach and fall as they recede. A
+limit on the Doppler shift keeps fast rockets and rotating rides gentle.
+The delay and direction of firework echoes depend on where the shell bursts.
+
+`src/track-bend.ts` samples the track every 2.5 metres and caches the
+curvature of each route. On tight turns the wind moves to the inside,
+while steel wheels or snow spray build on the outside. The strength of
+this effect increases with speed squared. The mixer varies the start
+of each friction loop so successive bends sound different.
+
+Hoofbeats, lift chains and rail joints respond to speed. Larger boosts
+add a rush of air, while answers at the speed limit keep the chime clear.
+Fast rides get shorter variants of selected firework bursts. Slight
+changes in pitch on repeat visits leave the question shuffle untouched.
 
 The latch releases at departure. A steep descent brings up the wind.
 As the train loses momentum, the background eases back over its last

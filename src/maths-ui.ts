@@ -92,14 +92,14 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
     inputPending=true
     const first=ride.state==='ready'
-    const before=ride.answer
+    const before=ride.answer,speed=ride.speed
     const result=ride.input(key)
     if(result==='correct'&&first){
       document.body.dataset.ride='riding'
       update(0)
     }
     question()
-    if(result)audio.answer(result==='correct'?ride.quick:0,power.classList.contains('low'))
+    if(result)audio.answer(result==='correct'?ride.quick:0,power.classList.contains('low'),first?0:ride.speed-speed)
     else if(before!==ride.answer)audio.tap()
   }
 

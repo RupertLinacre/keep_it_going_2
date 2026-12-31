@@ -34,13 +34,28 @@ export type Spot={x:number,y:number,z:number}
 
 // Use a soft centre as the train passes through a source so the image
 // doesn't jump between speakers. Height and depth reduce lateral spread.
-export function bearing(ear:Listener,dx:number,dy:number,dz:number){
-  return .89*(dx*ear.rightX+dz*ear.rightZ)/Math.sqrt(36+dx*dx+dy*dy+dz*dz)
+export function bearing(ear:Listener,dx:number,dy:number,dz:number,distance=Math.sqrt(36+dx*dx+dy*dy+dz*dz)){
+  return .89*(dx*ear.rightX+dz*ear.rightZ)/distance
 }
 
 export function localise(ear:Listener,point:Spot){
   const dx=point.x-ear.x,dy=point.y-ear.y,dz=point.z-ear.z
   const square=dx*dx+dy*dy+dz*dz
   const proximity=1/(1+square/324)
-  return {pan:bearing(ear,dx,dy,dz),gain:Math.sqrt(proximity),cutoff:1350+9500*proximity}
+  const distance=Math.sqrt(36+square)
+  const pan=bearing(ear,dx,dy,dz,distance)
+  // A source deeper in the scene sounds a little softer than an equally
+  // distant one in the foreground. Smooth the depth axis near the car.
+  const depth=Math.max(0,(dx*ear.rightZ-dz*ear.rightX)/distance)
+  const cutoff=1350+9500*proximity*(1-.38*depth)
+  return {pan,gain:Math.sqrt(proximity),cutoff,distance}
+}
+
+// Convert the change of range per metre travelled into radial speed.
+// Using the actual train speed keeps the effect independent of frame time,
+// pauses and dropped updates. Limit very fast shells and spinning rides.
+export function doppler(rangeChange:number,travel:number,speed:number){
+  if(travel<=0)return 1
+  const radial=Math.max(-26,Math.min(26,speed*rangeChange/travel))
+  return 343/(343+radial)
 }
