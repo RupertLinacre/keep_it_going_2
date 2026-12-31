@@ -474,7 +474,7 @@ function buildTourStats(snow:boolean,seed:string){
     if(d>=liftStart&&d<liftEnd)return 'lift'
     return (height(d+leadOffset)-height(d-leadOffset))/(2*leadOffset)
   }
-  return {duration,length,start,timeAt,grade}
+  return {duration,length,start,timeAt,grade,parts,liftStart}
 }
 const timetable=new Map<string,ReturnType<typeof buildTourStats>>()
 export function tourStats(snow:boolean,seed=tourSeed){

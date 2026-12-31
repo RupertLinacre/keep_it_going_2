@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Kit,origin,gold,cream,lemon,navy,type V} from './kit.ts'
+import {midnight} from './tour.ts'
 import {tau} from './motion.ts'
 import type {Lightmap} from './lightmap.ts'
 
@@ -13,7 +14,7 @@ const rim=new T.TorusGeometry(1,.053,6,44)
 const faceAngle=(i:number)=>yaw-i*Math.PI/2
 // The tower uses the free winter joints on either side of the deer.
 const hands=18,pendulum=22,bell=56
-export const midnight=106
+export {midnight}
 const cue=(d:number)=>-160-d
 
 export function clockTower(k:Kit,map?:Lightmap){

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {fireScore,fires,portals,shellType} from './fire-score.ts'
+import {ascent,fireScore,fires,portals,shellType} from './fire-score.ts'
 import {glintFragment} from './glints.ts'
 import type {Section,Passage} from './journey.ts'
 import {turbulence} from './ride-smoke.ts'
@@ -7,7 +7,6 @@ import {turbulence} from './ride-smoke.ts'
 // All trajectories are evaluated analytically on the ride clock. One
 // instance per active firework, including the whole history of its stars.
 const burstTails=24
-const ascent=.85
 // Solve for the velocity needed to reach the authored break position.
 // Use the same path for the GPU trail and the travelling point light.
 const drag=1.8,fall=9.81/drag

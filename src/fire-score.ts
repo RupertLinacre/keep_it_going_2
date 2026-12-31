@@ -4,6 +4,8 @@ import {leadOffset} from './train.ts'
 import {hearth,pinwheel,fireStops,type FireStop} from './bonfire-route.ts'
 import {tau} from './motion.ts'
 
+export const ascent=.85
+
 export function portals(part:Section){
   const c=part.cues!
   return [[c.roll,c.shore,7],[c.forge+5,c.forge+28,5]].flatMap(([start,end,n])=>

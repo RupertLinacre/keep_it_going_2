@@ -1,4 +1,6 @@
-import {allTables,chimePitch,type Grade,levels,MathsRide,tablesFor} from './arithmetic.ts'
+import {RideAudio} from './ride-audio.ts'
+import type {Route} from './ride-cues.ts'
+import {allTables,type Grade,levels,MathsRide,tablesFor} from './arithmetic.ts'
 import './maths.css'
 
 const find=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
@@ -22,26 +24,12 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   const metres=find('metres'),prompt=find('prompt')
   let ride=new MathsRide(tables,level)
   let inputPending=false
-  let audio:AudioContext|undefined
-  function chime(success:boolean){
-    if(!sound||!window.AudioContext)return
-    const ctx=audio??=new AudioContext()
-    if(ctx.state==='suspended')void ctx.resume()
-    const pitch=chimePitch(ride.quick)
-    for(const [i,hz] of (success?[pitch,pitch*1.5]:[246,196]).entries()){
-      const osc=ctx.createOscillator(),amp=ctx.createGain(),t=ctx.currentTime+i*.078
-      osc.frequency.value=hz
-      amp.gain.setValueAtTime(0,t)
-      amp.gain.linearRampToValueAtTime(.064*Math.min(1,Math.sqrt(880/hz)),t+.012)
-      amp.gain.exponentialRampToValueAtTime(.0001,t+.35)
-      osc.connect(amp).connect(ctx.destination)
-      osc.start(t);osc.stop(t+.38)
-    }
-  }
+  const audio=new RideAudio(sound)
   const soundButton=find('sound')
   soundButton.setAttribute('aria-pressed',String(sound))
   soundButton.onclick=()=>{
     sound=!sound
+    audio.setEnabled(sound)
     soundButton.setAttribute('aria-pressed',String(sound))
     save()
   }
@@ -82,7 +70,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     }
     button.onpointerup=()=>{
       // Some browsers only grant audio activation when the finger lifts.
-      if(audio?.state==='suspended')void audio.resume()
+      audio.unlock()
     }
     button.onclick=e=>{
       if(!pressed||e.detail===0)answer(key)
@@ -104,13 +92,15 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
     inputPending=true
     const first=ride.state==='ready'
+    const before=ride.answer
     const result=ride.input(key)
     if(result==='correct'&&first){
       document.body.dataset.ride='riding'
       update(0)
     }
     question()
-    if(result)chime(result==='correct')
+    if(result)audio.answer(result==='correct'?ride.quick:0)
+    else if(before!==ride.answer)audio.tap()
   }
 
   const difficulty=find<HTMLSelectElement>('difficulty')
@@ -149,6 +139,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   find('chooseTables').onclick=()=>{
     difficulty.value=String(level)
     preset(tables)
+    audio.quiet()
     setup.showModal()
   }
   find('dismiss').onclick=()=>setup.close()
@@ -162,6 +153,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   }
 
   function reset(){
+    audio.reset()
     setup.close();card.close()
     travelled=0
     metres.textContent='0 m'
@@ -178,6 +170,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     const key='keep-going-tour-best-'+level+'-'+tables.join('-')
     const previous=Number(read(key))||0
     const best=Math.max(distance,previous)
+    if(over)audio.finish(best>previous)
     if(over&&best>previous)write(key,best)
     find('breakTitle').textContent=over?'You rode '+distance.toLocaleString()+' m':'Ride paused'
     const [a,b]=ride.shown
@@ -197,11 +190,13 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
   let travelled=0
   function pause(){
     if(ride.state!=='riding'||setup.open)return
+    audio.quiet()
     ride.pause()
     report(travelled)
   }
   function resume(){
     card.close()
+    audio.unlock()
     ride.resume()
   }
   find('hold').onclick=pause
@@ -213,7 +208,12 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(ride.state==='paused')resume()
     else reset()
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){
+      audio.quiet()
+      pause()
+    }
+  })
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.altKey||e.ctrlKey||e.repeat||setup.open)return
     if((e.key==='Enter'||e.key===' ')&&e.target instanceof HTMLButtonElement)return
@@ -233,6 +233,10 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(feedback!==ride.feedback||fact!==ride.shown)question()
     return delta
   }
+  function move(distance:number,world:Route,position:number){
+    if(ride.state==='riding')audio.move(world,position,ride.speed)
+    update(distance)
+  }
   function update(distance:number){
     if(ride.state!=='riding'&&ride.state!=='over')return
     travelled=Math.max(0,Math.floor(distance))
@@ -245,6 +249,7 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     }
     const low=ride.coastingTime(grade,3)<3
     if(power.classList.contains('low')!==low){
+      if(low&&ride.state==='riding')audio.lowMomentum()
       power.classList.toggle('low',low)
       challenge.classList.toggle('low',low)
     }
@@ -259,6 +264,6 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     inputPending=false
     return pending
   }
-  return {advance,update,consumeInput,get boost(){return ride.boost},
+  return {advance,move,consumeInput,get boost(){return ride.boost},
     get waiting(){return setup.open||card.open}}
 }

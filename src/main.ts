@@ -163,7 +163,7 @@ function tick(now:number){
         index=next()
         syncWorld()
       }
-      maths.update(previousMetres+position)
+      maths.move(previousMetres+position,stats(index),position)
       redraw()
     }
   }

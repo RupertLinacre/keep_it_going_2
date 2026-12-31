@@ -79,6 +79,24 @@ Choose **Settings → Display settings** to adjust lighting quality
 and background light. Auto starts at Balanced on touch devices and
 High on desktop, then adapts to frame time.
 
+## Sound effects
+
+Use **Settings → Sound** to mute the ride. Sound starts with your first
+input. The game remembers your choice on this device. The answer chime
+rises with a quick chain, and the background dips briefly each time you
+answer. A pair of soft clicks marks the moment the momentum bar turns red.
+
+The 23 files in `public/audio/` are edited Sound recordings. The four
+continuous sounds use mono WAV with crossfaded seams. Short effects use
+MP3. `src/ride-audio.ts` mixes them locally with Web Audio. The pitch and
+volume of the wheels, sleigh runners and wind follow the speed of the ride.
+
+`src/ride-cues.ts` places sounds on the same timeline as the lights and
+animations. The clock strikes at midnight, the wheel rings at its crown
+and selected firework launches and bursts follow `src/fire-score.ts`.
+Changing speed or pausing between a launch and its burst keeps the sound
+in time with the display. The lighting gallery stays silent.
+
 ## World tour
 
 Twilight Lapland leads into Midnight Midway, then Bonfire Night, then back
