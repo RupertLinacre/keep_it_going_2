@@ -86,16 +86,24 @@ input. The game remembers your choice on this device. The answer chime
 rises with a quick chain, and the background dips briefly each time you
 answer. A pair of soft clicks marks the moment the momentum bar turns red.
 
-The 23 files in `public/audio/` are edited Sound recordings. The four
-continuous sounds use mono WAV with crossfaded seams. Short effects use
-MP3. `src/ride-audio.ts` mixes them locally with Web Audio. The pitch and
-volume of the wheels, sleigh runners and wind follow the speed of the ride.
+The 36 files in `public/audio/` are edited Sound recordings. The eight
+continuous sounds use mono WAV for seamless loops. Short effects use MP3.
+`src/ride-audio.ts` loads the answer sounds first, then the current world.
+It preloads the next world as its scenery comes into view. All mixing,
+filtering and stereo movement happen locally with Web Audio.
 
-`src/ride-cues.ts` places sounds on the same timeline as the lights and
-animations. The clock strikes at midnight, the wheel rings at its crown
-and selected firework launches and bursts follow `src/fire-score.ts`.
-Changing speed or pausing between a launch and its burst keeps the sound
-in time with the display. The lighting gallery stays silent.
+`src/soundscape.ts` sets the levels as the train moves. Wheel, sleigh and
+wind sounds follow the speed of the ride. In Midnight Midway, the 120 BPM
+beat stays steady as you pass the loudspeakers. Higher frequencies fade
+faster than the bass with distance. On Bonfire Night, the fire pans as
+you circle it, and the sound of waves rises near the lake.
+
+`src/ride-cues.ts` places individual sounds on the same timeline as the
+lights and animations. Listen for passing riders at the inversions, an owl
+on the tree climb and hoofbeats as the reindeer touch down. The rockets,
+bursts and finale follow `src/fire-score.ts`. Changing speed or pausing
+between a launch and its burst keeps the sound in time with the display.
+The lighting gallery stays silent.
 
 ## World tour
 

@@ -22,6 +22,7 @@ const worlds=[
 ]
 const first=Math.max(0,worlds.findIndex(w=>w.id===params.get('start')))
 let index=first
+const approach=250
 const next=()=>(index+1)%worlds.length
 const seed=(i:number)=>worlds[i].id===bonfireSeed?bonfireSeed:tourSeed
 const snowy=(i:number)=>worlds[i].id==='lapland'
@@ -163,7 +164,8 @@ function tick(now:number){
         index=next()
         syncWorld()
       }
-      maths.move(previousMetres+position,stats(index),position)
+      const current=stats(index)
+      maths.move(previousMetres+position,current,position,position>=current.length-approach?stats(next()):undefined)
       redraw()
     }
   }
@@ -176,7 +178,7 @@ function tick(now:number){
       ...tours[index],time:world.timeAt(position),quality:adaptive.level,
       boost:maths.boost,ambient:ambient.valueAsNumber/100,
       resize:resize?viewport(canvas):undefined,
-      next:position>=world.length-250?tours[next()]:undefined
+      next:position>=world.length-approach?tours[next()]:undefined
     }
     resize=false
     draw(frame)

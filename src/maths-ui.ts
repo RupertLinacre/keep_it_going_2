@@ -233,8 +233,8 @@ export function mathsUI(resetTrack:()=>void,grade:Grade){
     if(feedback!==ride.feedback||fact!==ride.shown)question()
     return delta
   }
-  function move(distance:number,world:Route,position:number){
-    if(ride.state==='riding')audio.move(world,position,ride.speed)
+  function move(distance:number,world:Route,position:number,upcoming?:Route){
+    if(ride.state==='riding')audio.move(world,position,ride.speed,upcoming)
     update(distance)
   }
   function update(distance:number){
