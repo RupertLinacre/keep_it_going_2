@@ -1,3 +1,4 @@
+import {listener,bearing,type Listener} from './listener.ts'
 import {lake} from './bonfire-route.ts'
 import {leadOffset} from './train.ts'
 import {fireScore,fires} from './fire-score.ts'
@@ -11,14 +12,13 @@ export type Mix=Partial<Record<Texture,Layer>>
 
 // Approach gently, then fall away quickly beyond the attraction.
 const near=(distance:number,radius:number)=>1/(1+(distance/radius)**4)
-const side=(dx:number)=>.54*Math.tanh(dx/10)
 
 function smooth(x:number,from:number,to:number){
   const t=Math.min(1,Math.max(0,(x-from)/(to-from)))
   return t*t*(3-2*t)
 }
 
-function midway(mix:Mix,route:Route,d:number){
+function midway(mix:Mix,route:Route,d:number,p:Listener){
   // Section coordinates are local. Listen across the joins so a sound
   // system on the next plot can be heard before we round the bend.
   let part=route.parts[0]
@@ -26,18 +26,18 @@ function midway(mix:Mix,route:Route,d:number){
     if(d<=part.length)break
     d-=part.length
   }
-  const p=part.point(d).add(part.origin)
   let music=0,crowd=0,pan=0,spin=0,spinPan=0
   for(const area of route.parts){
     for(const ride of stops(area.district??'tunnel')){
       const x=ride.x+area.origin.x-p.x,z=ride.z+area.origin.z-p.z
-      const distance=Math.hypot(x,p.y-2,z)
+      const distance=Math.sqrt(x*x+(p.y-2)**2+z*z)
+      const side=bearing(p,x,2-p.y,z)
       const weight=near(distance,19)
       crowd+=weight
-      pan+=weight*side(x)
+      pan+=weight*side
       if(ride.name==='sizzler'||ride.name==='swing'||ride.name==='waltzer'){
         const motor=near(distance,16)
-        spinPan+=motor*side(x)
+        spinPan+=motor*side
         spin+=motor
       }
       if(ride.name==='sizzler'||ride.name==='surf'||ride.name==='waltzer'){
@@ -81,14 +81,13 @@ function spray(route:Route,time:number){
   return level
 }
 
-function bonfire(mix:Mix,route:Route,d:number){
-  const p=route.parts[0].point(d)
+function bonfire(mix:Mix,route:Route,d:number,p:Listener){
   let heat=0,pan=0
   for(const [x,z,size] of fires){
     const distance=Math.hypot(x-p.x,p.y-2,z-p.z)
     const weight=size*near(distance,5+10*size)
     heat+=weight
-    pan+=weight*side(x-p.x)
+    pan+=weight*bearing(p,x-p.x,2-p.y,z-p.z)
   }
   // Two independent loops keep the close log snaps irregular as we
   // circle the main fire. Smaller braziers stay audible on the return.
@@ -97,10 +96,10 @@ function bonfire(mix:Mix,route:Route,d:number){
   mix.hearth={level:.38*Math.min(1,heat),pan}
   mix.fountain={level:spray(route,route.timeAt(d)),rate:.9}
   const shore=Math.hypot((lake.x-p.x)/lake.rx,(lake.z-p.z)/lake.rz,p.y/12)
-  mix.water={level:.24*near(shore,1.35),pan:side(lake.x-p.x)}
+  mix.water={level:.24*near(shore,1.35),pan:bearing(p,lake.x-p.x,-p.y,lake.z-p.z)}
 }
 
-export function soundscape(route:Route,position:number,speed:number):Mix{
+export function soundscape(route:Route,position:number,speed:number,ear=listener(route,position)):Mix{
   const district=route.parts[0].district
   const pace=Math.min(1,Math.max(0,speed/26)),volume=Math.sqrt(pace)
   const flying=position>=route.liftStart&&position<route.length-12
@@ -119,8 +118,8 @@ export function soundscape(route:Route,position:number,speed:number):Mix{
     if(!flying)mix.runner={level:volume*.113*(1-flight)*(1-.48*cave),rate:.58+pace*.75}
   }else{
     mix.rails={level:volume*.18,rate:.42+pace*1.05}
-    if(district==='midway')midway(mix,route,position)
-    if(district==='bonfire')bonfire(mix,route,position)
+    if(district==='midway')midway(mix,route,position,ear)
+    if(district==='bonfire')bonfire(mix,route,position,ear)
   }
   return mix
 }
@@ -130,8 +129,8 @@ export function textures(mix:Mix){return Object.keys(mix) as Texture[]}
 // A single, continuous passage through two joined half-stations. Carry
 // the neighbouring soundscape across the seam for about one second on
 // either side at cruising speed, even if we slow down under the roof.
-export function passage(route:Route,d:number,speed:number,previous?:Route,next?:Route):Mix{
-  const here=soundscape(route,d,speed)
+export function passage(route:Route,d:number,speed:number,previous?:Route,next?:Route,ear=listener(route,d)):Mix{
+  const here=soundscape(route,d,speed,ear)
   const entering=d<24&&previous,leaving=route.length-d<24&&next
   const other=entering||leaving
   const edge=entering?d:route.length-d

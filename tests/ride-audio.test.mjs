@@ -123,6 +123,9 @@ test('Bonfire selects distinct shell families, sharing the exact visual launch a
     assert.equal(bursts[i].sound,sounds[shell.style])
     assert.equal(bursts[i].time,cue.time+ascent)
     assert.equal(bursts[i].pan,cue.pan)
+    if(bursts[i].sound!=='finale'){
+      assert.ok(shells.some(s=>s.time===cue.time&&s.p.clone().add(s.axis).equals(bursts[i].spot)))
+    }
     if(i)assert.ok(cue.time-launches[i-1].time>5)
   })
   assert.deepEqual(styles,new Set(shells.map(e=>e.style)))
@@ -151,4 +154,25 @@ test('environmental accents follow encounters in the right order',()=>{
   between(winter,'hooves','flurry','swoop')
   between(midway,'prize','tokens','ratchet')
   between(festival,'thunder','gasps','zipper')
+})
+
+test('new landmark sounds belong to the approaching scene',()=>{
+  for(const [route,names] of [
+    [winter,['tock','finch','tiny','lantern']],
+    [midway,['arcade','chains','tins']],
+    [festival,['whirligig','flare','rowboat']]
+  ]){
+    for(const name of names){
+      const matching=rideCues(route).filter(e=>e.sound===name)
+      assert.equal(matching.length,1,name)
+      const [{time,spot}]=matching
+      let t=time
+      for(const part of route.parts){
+        if(t>part.duration){t-=part.duration;continue}
+        const p=part.point(part.distance(t)).add(part.origin)
+        assert.ok(p.distanceTo(spot)<25,name)
+        break
+      }
+    }
+  }
 })

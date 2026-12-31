@@ -24,6 +24,7 @@ import {sampleTransport,transportUniforms,type Transport} from './transport'
 import {sampleTour,type TourLighting} from './tour-light'
 import {advance,leadOffset} from './train'
 import {drive,fair,winter} from './motion'
+import {cameraOffset} from './tour-view'
 import {width,tourSeed,tourStats} from './journey'
 import {midnight} from './clock-tower'
 import {caveGlitter,globeEffects} from './winter-effects'
@@ -460,10 +461,7 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       aimY+=1.65
     }
     // Hold the whole spiral in frame through the rear turn and touchdown.
-    const glass=(pass?.winter?.globe??-100)-leadOffset
-    const exit=u.globeExit.value-leadOffset
-    const close=T.MathUtils.smoothstep(Math.min(glass,-exit),-29,0)
-    const descent=T.MathUtils.smoothstep(pass?.winter?.descent??0,0,1)
+    const close=pass?.view?.close??0,descent=pass?.view?.descent??0
     if(close){
       const span=u.fov.value*97*Math.min(1,camera.aspect)
       zoom=T.MathUtils.lerp(zoom,(29.7-3*descent)/span,close)
@@ -472,16 +470,9 @@ export function createRenderer(canvas:HTMLCanvasElement|OffscreenCanvas,fast=tru
       lookZ=T.MathUtils.lerp(lookZ,globe.z-u.surfaceOrigin.value.y,close)
     }
     u.focusDepth.value=97*zoom
-    // Swing round towards the cutaway during the approach, then settle
-    // back to the usual tabletop angle before the snow globe.
-    const grotto=pass?.winter?1-T.MathUtils.smoothstep(Math.abs(pass.winter.cave),9,39):0
-    const festival=pass?.view?.festival??0,skyward=pass?.view?.sky??0
-    u.lanternSky.value=skyward
-    const lakeside=pass?.piece.cues&&pass.d>pass.piece.cues.shore
-    const twist=pass?.view?.twist??0
-    const tilt=48-(4+13*descent)*close+17*twist-20*(pass?.view?.rollView??0)-(fire?8:0)-20*grotto-6*festival-(lakeside?30:38)*skyward+(tour?6*(1-flight):0)-flight*(12+18*T.MathUtils.smoothstep(teamY,4,18))
-    const side=12+close*(40*descent-34)+36*grotto+54*festival-70*twist+(pass?.view?.sideOffset??0)
-    const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+Math.sqrt(9504-tilt*tilt-side*side)*zoom
+    u.lanternSky.value=pass?.view?.sky??0
+    const {tilt,side,depth:eyeDepth}=cameraOffset(pass?.view,tour,fire,flight,teamY)
+    const eyeX=lookX-side*zoom,eyeY=aimY+tilt*zoom,eyeZ=lookZ+eyeDepth*zoom
     camera.position.set(eyeX,eyeY,eyeZ)
     camera.lookAt(lookX,aimY,lookZ)
     u.tilt.value=tilt/Math.sqrt(9360-tilt*tilt)

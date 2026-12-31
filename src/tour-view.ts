@@ -1,8 +1,57 @@
 import {MathUtils,type Vector3} from 'three'
 import type {Section} from './journey.ts'
+import {leadOffset} from './train.ts'
 import {cave,globe} from './tour.ts'
 import {fir} from './tree-climb.ts'
 import {wheelHeight,wheelZ,swingZ} from './midway-layout.ts'
+
+// The listener and the camera share the angular cues. Computing them
+// alone skips the 17 rail samples used to smooth the camera translation.
+export function tourAngles(piece:Section,d:number){
+  const {smoothstep}=MathUtils
+  const {length,cues:c,crossings,inversion}=piece
+  let festival=0,sky=0,twist=0,sideOffset=0,rollView=0,lake=0,inversionMix=0
+  let close=0,descent=0,grotto=0
+  if(c){
+    lake=smoothstep(d,c.lakeLoop-22,c.lakeLoop)*smoothstep(c.returnBend-d,-22,0)
+    twist=smoothstep(d,c.corkscrew-20,c.corkscrew+4)*smoothstep(c.finale-d,-18,2)
+    sky=Math.max(.38*lake,smoothstep(d,c.ridge+8,c.ridge+38)*smoothstep(c.forge-d,4,28),
+      smoothstep(d,c.corkscrew-16,c.corkscrew+5)*smoothstep(length-d,4,21))
+  }
+  if(piece.tree){
+    const left=length-d
+    festival=smoothstep(-left,-120,-73)*smoothstep(left,0,32)
+    sky=festival*smoothstep(-left,-66,-29)
+  }
+  if(crossings){
+    const {cave,globe,globeExit}=crossings
+    close=smoothstep(Math.min(d-globe,globeExit-d),-29,0)
+    descent=smoothstep(d,globe,globeExit)
+    grotto=1-smoothstep(Math.abs(d+leadOffset-cave),9,39)
+  }
+  if(inversion&&piece.district!=='midway'){
+    // Keep the horizon still across the loop. Slide alongside the
+    // corkscrew so its far rail and near rail visibly exchange places.
+    const {entry,exit,kind,right}=inversion
+    inversionMix=smoothstep(d,Math.max(0,entry-24),entry)*smoothstep(exit-d,Math.max(exit-length,-24),0)
+    if(kind==='loop')sideOffset=-68*right.x*inversionMix
+    else{
+      rollView=smoothstep(d,entry-36,entry+14)*smoothstep(exit-d,Math.max(exit-length,-36),14)
+      sideOffset=62*rollView
+    }
+  }
+  return {festival,sky,twist,sideOffset,rollView,lake,inversionMix,close,descent,grotto,lakeside:c&&d>c.shore}
+}
+
+export function cameraOffset(view:ReturnType<typeof tourAngles>|null|undefined,
+  tour:boolean,fire:boolean,flight:number,teamY:number){
+  const {festival=0,sky=0,twist=0,sideOffset=0,rollView=0,close=0,descent=0,grotto=0,lakeside}=view??{}
+  const tilt=48-(4+13*descent)*close+17*twist-20*rollView-(fire?8:0)
+    -20*grotto-6*festival-(lakeside?30:38)*sky+(tour?6*(1-flight):0)
+    -flight*(12+18*MathUtils.smoothstep(teamY,4,18))
+  const side=12+close*(40*descent-34)+36*grotto+54*festival-70*twist+sideOffset
+  return {tilt,side,depth:Math.sqrt(9504-tilt*tilt-side*side)}
+}
 
 // The model slides under a fixed light volume centred on Z = -8.
 // Smooth the dolly in both axes, holding useful views of each landmark.
@@ -15,7 +64,9 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     const q=point(d+1.6*i)
     x+=q.x/17;z+=q.z/17;y+=q.y/17
   }
-  let zoom=1.065,festival=0,sky=0,twist=0,sideOffset=0,rollView=0
+  let zoom=1.065
+  const angles=tourAngles(piece,d)
+  const {festival,sky,twist,lake,inversionMix}=angles
   y=3+.42*y
   z-=4
   function hold(cx:number,cy:number,cz:number,size:number,mix:number){
@@ -38,12 +89,8 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     hold(-24+(p.x+24)*.29,8.2,8+(p.z-9)*.22,1.09,around)
     const wheel=smoothstep(d,c.wheel-28,c.wheel)*smoothstep(c.ridge-d,-26,0)
     hold(-6,8,-39,1.02,wheel)
-    const lake=smoothstep(d,c.lakeLoop-22,c.lakeLoop)*smoothstep(c.returnBend-d,-22,0)
     hold(18,11.6,22,1.13,lake)
-    twist=smoothstep(d,c.corkscrew-20,c.corkscrew+4)*smoothstep(c.finale-d,-18,2)
     hold(6+(p.x-6)*.81,6.6,34,.91,twist)
-    sky=Math.max(.38*lake,smoothstep(d,c.ridge+8,c.ridge+38)*smoothstep(c.forge-d,4,28),
-      smoothstep(d,c.corkscrew-16,c.corkscrew+5)*smoothstep(length-d,4,21))
     y+=sky*3.4
     zoom+=.13*sky
   }
@@ -82,32 +129,20 @@ export function tourView(piece:Section,d:number,point:(s:number)=>Vector3){
     hold(0,6,fir.z,1.2,smoothstep(d,tree.entry-48,tree.entry-19)*smoothstep(tree.entry-d,0,23)*.83)
     // Pan along the western snowfield. As the lanterns rise, follow
     // the crest up to the skyline, then ease back into the runway view.
-    const left=length-d
-    festival=smoothstep(-left,-120,-73)*smoothstep(left,0,32)
-    sky=festival*smoothstep(-left,-66,-29)
     hold(-60+.55*(p.x+60),4.3+sky*8.3,32+.6*(p.z-32),.92+.26*sky,festival)
     const climb=smoothstep(tree.turn(d),1.1,fir.turns)
     hold(0,8.7+2.74*climb,fir.z,1.04,smoothstep(Math.min(d-tree.entry,tree.exit+9-d),-24,0))
   }
   // The midway uses the same wide view from the Sizzler to the slide.
   if(piece.inversion&&piece.district!=='midway'){
-    const {entry,exit,center,kind}=piece.inversion
-    // Keep the horizon still across the loop. Slide alongside the
-    // corkscrew so its far rail and near rail visibly exchange places.
-    const mix=smoothstep(d,Math.max(0,entry-24),entry)*smoothstep(exit-d,Math.max(exit-length,-24),0)
-    if(kind==='loop'){
-      sideOffset=-68*piece.inversion.right.x*mix
-      hold(center.x,center.y,center.z,1.01,mix)
-    }else{
-      rollView=smoothstep(d,entry-36,entry+14)*smoothstep(exit-d,Math.max(exit-length,-36),14)
-      sideOffset=62*rollView
-      hold(lerp(center.x,p.x,.65),center.y,center.z-2,.9,mix)
-    }
+    const {center,kind}=piece.inversion
+    if(kind==='loop')hold(center.x,center.y,center.z,1.01,inversionMix)
+    else hold(lerp(center.x,p.x,.65),center.y,center.z-2,.9,inversionMix)
   }
   if(piece.flight){
     const edge=Math.abs(piece.flightPhase(p.x))
     const air=1-smoothstep(edge,36,56)
     hold(p.x+4,p.y+2.1,p.z,.69,air)
   }
-  return {x,z:z+8,y,zoom,festival,sky,twist,sideOffset,rollView}
+  return {x,z:z+8,y,zoom,...angles}
 }

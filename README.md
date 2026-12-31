@@ -86,11 +86,21 @@ input. The game remembers your choice on this device. The answer chime
 rises with a quick chain, and the background dips briefly each time you
 answer. A pair of soft clicks marks the moment the momentum bar turns red.
 
-The 50 files in `public/audio/` are edited Sound recordings. The 13
+The 60 files in `public/audio/` are edited Sound recordings. The 13
 continuous sounds use mono WAV for seamless loops. Short effects use MP3.
 `src/ride-audio.ts` loads the answer sounds first, then the current world.
 It preloads the next world as its scenery comes into view. All mixing,
-filtering and stereo movement happen locally with Web Audio.
+filtering and stereo movement happen locally with Web Audio. The loader
+handles up to four background files at a time. Immediate sounds can jump
+the queue. A shared offline decoder keeps the loops at 24 kHz on supported
+devices, leaving the output and short effects at the device rate.
+
+`src/listener.ts` positions the listener in the centre carriage and uses
+the camera angles from `src/tour-view.ts`. The clock, arcade stalls, boats
+and individual firework bursts stay at their world coordinates as the
+camera turns. Distant effects lose volume and high frequencies. Stereo
+panners and low-pass filters handle the movement without a 3D audio
+library. The mixer stops inaudible loops and skips tiny parameter changes.
 
 The latch releases at departure. A steep descent brings up the wind.
 As the train loses momentum, the background eases back over its last

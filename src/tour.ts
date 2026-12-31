@@ -4,6 +4,7 @@ import {spiralPitch} from './tree-climb.ts'
 import {tau} from './motion.ts'
 
 export const midnight=106
+export const clockSite={x:12,z:-9}
 export const bonfireSeed='bonfire'
 const bonfire=['bonfire'] as const
 const midway=['midway','wheel','swing'] as const

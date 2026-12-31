@@ -1,6 +1,9 @@
 import {ascent,fireScore,shellType} from './fire-score.ts'
 import type {tourStats} from './journey.ts'
-import {midnight,stops} from './tour.ts'
+import {skating} from './festive.ts'
+import {pinwheel} from './bonfire-route.ts'
+import type {Spot} from './listener.ts'
+import {clockSite,globe,midnight,stops} from './tour.ts'
 import {leadOffset} from './train.ts'
 
 export type Route=ReturnType<typeof tourStats>
@@ -8,8 +11,9 @@ type Rocket='launch'|'whizz'|'zipper'
 type Burst='bloom'|'willow'|'thunder'|'crackle'|'finale'
 export type Accent=Rocket|Burst|'sparks'|'station'|'swoop'|'ratchet'|
   'grotto'|'flurry'|'glee'|'gasps'|'tokens'|
+  'tock'|'tiny'|'finch'|'lantern'|'arcade'|'chains'|'tins'|'flare'|'whirligig'|'rowboat'|
   'clock'|'skates'|'crystal'|'sleigh'|'snowfall'|'owl'|'hooves'|'motor'|'prize'|'scream'|'whoop'
-export type RideCue={time:number,sound:Accent,rate:number,pan:number}
+export type RideCue={time:number,sound:Accent,rate:number,pan:number,spot?:Spot}
 
 // Use the same authored clock as the scenery. No wall-clock timers: slowing
 // down between a launch and its burst slows the wait for the sound too.
@@ -17,12 +21,16 @@ export function rideCues(route:Route){
   const events:RideCue[]=[]
   let start=0
   for(const part of route.parts){
-    const at=(time:number,sound:Accent,rate=1,pan=0)=>events.push({time:start+time,sound,rate,pan})
+    const at=(time:number,sound:Accent,rate=1,pan=0,spot?:Spot)=>events.push({time:start+time,sound,rate,pan,spot})
     const pass=(d:number,sound:Accent,rate=1,pan=0)=>at(part.timeAt(d),sound,rate,pan)
+    const place=(d:number,sound:Accent,spot:Spot,rate=1)=>at(part.timeAt(d),sound,rate,0,spot)
     const {district,tree,crossings,feature,inversion,cues}=part
     if(district==='village'){
-      pass(20,'skates',1,-.25)
-      pass(midnight,'clock',1,.2)
+      const tower={x:clockSite.x,y:7.47,z:clockSite.z+part.origin.z}
+      place(20,'skates',{x:skating.x,y:.2,z:skating.z+part.origin.z})
+      place(65,'tock',tower)
+      place(midnight,'clock',tower)
+      place(153,'finch',{x:-22,y:10,z:-7})
     }
     if(inversion){
       // Start on the side the train is leaving as it tips over the crown.
@@ -35,11 +43,14 @@ export function rideCues(route:Route){
       pass(crossings.cave-leadOffset-9,'grotto',1,-.28)
       pass(crossings.cave-leadOffset,'crystal')
       pass(crossings.globe-leadOffset,'snowfall',1,-.2)
+      // A second, smaller train runs on its own track inside the glass.
+      place(crossings.globe+.58*(crossings.globeExit-crossings.globe),'tiny',globe)
       pass(crossings.globeExit-leadOffset,'sleigh',1.08,.22)
       pass(tree.entry,'crystal',.86)
       pass((tree.entry+tree.exit)*.5,'owl',1,-.38)
       at(tree.summit,'bloom')
       at(tree.summit+.45,'sparks',1.1)
+      at(part.duration-15,'lantern',1,0,{x:-60,y:6,z:8})
       at(part.duration-11,'snowfall',.87,.15)
     }
     if(district==='takeoff'){
@@ -54,29 +65,33 @@ export function rideCues(route:Route){
     if(district==='landing')pass(0,'swoop',.8)
     if(feature?.name==='wheel'){
       pass(7,'ratchet',.91)
+      place(89-leadOffset,'arcade',{x:-28,y:1.5,z:-30})
       pass(feature.entry-leadOffset,'sparks')
       pass((feature.entry+feature.exit)*.5,'prize')
       pass(feature.exit-leadOffset-12,'sparks',1.12)
     }
     if(feature?.name==='swing'){
       const turn=feature.exit-feature.entry
+      place(feature.entry-10,'chains',{x:30,y:7,z:part.origin.z+feature.depth})
+      place(79.5-leadOffset,'tins',{x:45,y:1.5,z:14})
       pass(feature.entry+.1*turn,'ratchet',1.08)
       pass(feature.entry+.75*turn,'glee',.94,-.56)
     }
     for(const ride of stops(district??'tunnel')){
       const d=part.length*ride.start+ride.offset
+      const base={x:ride.x+part.origin.x,y:2,z:ride.z+part.origin.z}
       switch(ride.name){
-        case 'sizzler':pass(25,'motor',1.12,-.22);break
+        case 'sizzler':place(25,'motor',base,1.12);break
         // Match the distance-driven poses in stream.animate. Ring for
         // the first mat landing, then catch the surf bench on its return.
         case 'helter':
-          pass(d+56*(.03+.55),'prize',.83,.23)
-          pass(d+56*(.03+.55)+6,'tokens',.96,.33)
+          place(d+56*(.03+.55),'prize',base,.83)
+          place(d+56*(.03+.55)+6,'tokens',base,.96)
           break
-        case 'surf':pass(d+52*.8,'swoop',.92,.23);break
+        case 'surf':place(d+52*.8,'swoop',base,.92);break
         // First full-height release from the right, above the promenade.
         case 'pendulum':pass(d+63*.5,'scream',1.06,.63);break
-        case 'waltzer':pass(d+50*.2,'motor',.93,.2);break
+        case 'waltzer':place(d+50*.2,'motor',base,.93);break
       }
     }
     if(cues){
@@ -89,7 +104,9 @@ export function rideCues(route:Route){
         if(!shot)return
         const pan=burst==='finale'?0:Math.max(-.36,Math.min(.36,shot.axis.x*.04))
         at(shot.time,rocket,rate,pan)
-        at(shot.time+ascent,burst,rate,pan)
+        // The burst stays at the actual shell apex as the train passes.
+        const apex=shot.p.clone().add(shot.axis)
+        at(shot.time+ascent,burst,rate,pan,burst==='finale'?undefined:apex)
         if(style===shellType.pistil)at(shot.time+ascent+.45,'gasps',1,-.22)
       }
       salute(shellType.chrysanthemum,0,'launch','bloom',.93)
@@ -105,6 +122,10 @@ export function rideCues(route:Route){
       salute(shellType.crossette,0,'launch','crackle')
       salute(shellType.brocade,0,'whizz','finale')
       pass(cues.spiral+(cues.village-cues.spiral)/3,'ratchet',.98)
+      place(cues.ridge-9,'whirligig',pinwheel)
+      const hoop=cues.roll+7
+      place(hoop-leadOffset,'flare',part.point(hoop))
+      place(cues.lakeLoop-12-leadOffset,'rowboat',{x:30,y:.5,z:19})
       const wheel=score.find(e=>e.type==='wheel')
       const shower=score.find(e=>e.type==='shower'&&e.at>cues.forge)
       if(wheel)at(wheel.time,'sparks')

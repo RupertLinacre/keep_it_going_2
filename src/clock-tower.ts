@@ -1,10 +1,10 @@
 import * as T from 'three'
 import {Kit,origin,gold,cream,lemon,navy,type V} from './kit.ts'
-import {midnight} from './tour.ts'
+import {midnight,clockSite} from './tour.ts'
 import {tau} from './motion.ts'
 import type {Lightmap} from './lightmap.ts'
 
-export const clockSite={x:12,z:-9}
+export {clockSite}
 const {x,z}=clockSite,yaw=.33,dial=7.47
 const brass=0xf5a126,snow=0xf3f7ff,teal=0x0b6067,red=0xb32439,wood=0x673038
 const front:V=[Math.PI/2,0,0]
